@@ -244,11 +244,11 @@ impl KeyAudio {
     }
 }
 
-fn bin_hz() -> f64 {
+pub(crate) fn bin_hz() -> f64 {
     f64::from(SAMPLE_RATE) / FFT_SIZE as f64
 }
 
-fn bin_at(hz: f64) -> usize {
+pub(crate) fn bin_at(hz: f64) -> usize {
     (hz / bin_hz()).round() as usize
 }
 
@@ -257,7 +257,7 @@ fn bin_at(hz: f64) -> usize {
 /// lobe almost a parabola, where the usual log magnitudes leave a bias of a few cents at 200 Hz
 /// (Werner and Germain, "Sinusoidal parameter estimation using quadratic interpolation around
 /// power-scaled magnitude spectrum peaks", Applied Sciences 2016).
-fn vertex_offset(before: f32, here: f32, after: f32) -> f64 {
+pub(crate) fn vertex_offset(before: f32, here: f32, after: f32) -> f64 {
     let scale = |magnitude: f32| f64::from(magnitude.max(0.0)).powf(HANN_PEAK_POWER);
     let (a, b, c) = (scale(before), scale(here), scale(after));
     let curve = a - 2.0 * b + c;
@@ -268,7 +268,7 @@ fn vertex_offset(before: f32, here: f32, after: f32) -> f64 {
     }
 }
 
-fn cents_from_a440(hz: f32) -> f64 {
+pub(crate) fn cents_from_a440(hz: f32) -> f64 {
     1_200.0 * (f64::from(hz) / 440.0).log2()
 }
 

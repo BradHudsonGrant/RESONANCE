@@ -7,3 +7,5 @@ extend-exclude = ["app/THIRD-PARTY-NOTICES.txt", "ui/dev/licences/**"]
 trak = "trak"
 # The ID3 frames for the artist and album artist
 TPE = "TPE"
+# The resonant bands of a voice
+formant = "formant"

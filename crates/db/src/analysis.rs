@@ -2,6 +2,9 @@ use resonance_core::analysis::{
     AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus, BeatGrid, KeyReading,
     decode_beats, encode_beats,
 };
+use resonance_core::bar_summary::{
+    AudioTraits, BarSummary, EnergyProfile, MasteringCrest, decode_bars, encode_bars,
+};
 use resonance_core::identity::{AssetAlignment, ContentHash};
 use resonance_core::key::Key;
 use rusqlite::{OptionalExtension, params};
@@ -161,6 +164,119 @@ impl Database {
         }))
     }
 
+    /// Replaces the bar summaries of a recording, packed 48 bytes a bar.
+    pub fn store_bar_features_auto(
+        &mut self,
+        audio_hash: &ContentHash,
+        bars: &[BarSummary],
+    ) -> Result<(), DbError> {
+        self.connection.execute(
+            "INSERT INTO bar_features_auto (audio_hash, bars) VALUES (?1, ?2)
+             ON CONFLICT (audio_hash) DO UPDATE SET bars = excluded.bars",
+            params![audio_hash.as_bytes().as_slice(), encode_bars(bars)],
+        )?;
+        Ok(())
+    }
+
+    pub fn bar_features_auto(
+        &self,
+        audio_hash: &ContentHash,
+    ) -> Result<Option<Vec<BarSummary>>, DbError> {
+        let bytes = self
+            .connection
+            .query_row(
+                "SELECT bars FROM bar_features_auto WHERE audio_hash = ?1",
+                [audio_hash.as_bytes().as_slice()],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()?;
+        let Some(bytes) = bytes else {
+            return Ok(None);
+        };
+        decode_bars(&bytes)
+            .map(Some)
+            .ok_or_else(|| DbError::UnknownName {
+                column: "bar_features_auto.bars",
+                name: format!("{} bytes (expected a multiple of 48)", bytes.len()),
+            })
+    }
+
+    /// Replaces the energy curve, traits and crest factor of a recording.
+    pub fn store_energy_auto(
+        &mut self,
+        audio_hash: &ContentHash,
+        profile: &EnergyProfile,
+        confidence: f32,
+    ) -> Result<(), DbError> {
+        let traits = &profile.traits;
+        self.connection.execute(
+            "INSERT INTO energy_auto (
+                 audio_hash, curve, energy, danceability, warmth, vocal_presence, groove,
+                 crest_low_db, crest_mid_db, confidence
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT (audio_hash) DO UPDATE SET
+                 curve = excluded.curve,
+                 energy = excluded.energy,
+                 danceability = excluded.danceability,
+                 warmth = excluded.warmth,
+                 vocal_presence = excluded.vocal_presence,
+                 groove = excluded.groove,
+                 crest_low_db = excluded.crest_low_db,
+                 crest_mid_db = excluded.crest_mid_db,
+                 confidence = excluded.confidence",
+            params![
+                audio_hash.as_bytes().as_slice(),
+                profile.curve,
+                f64::from(traits.energy),
+                f64::from(traits.danceability),
+                f64::from(traits.warmth),
+                f64::from(traits.vocal_presence),
+                f64::from(traits.groove),
+                f64::from(profile.crest.low_db),
+                f64::from(profile.crest.mid_db),
+                f64::from(confidence)
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The energy profile of a recording and the confidence of the grid its bars came from.
+    pub fn energy_auto(
+        &self,
+        audio_hash: &ContentHash,
+    ) -> Result<Option<(EnergyProfile, f32)>, DbError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT curve, energy, danceability, warmth, vocal_presence, groove,
+                        crest_low_db, crest_mid_db, confidence
+                 FROM energy_auto WHERE audio_hash = ?1",
+                [audio_hash.as_bytes().as_slice()],
+                |row| {
+                    let real = |index: usize| row.get::<_, f64>(index).map(|value| value as f32);
+                    Ok((
+                        EnergyProfile {
+                            curve: row.get(0)?,
+                            traits: AudioTraits {
+                                energy: real(1)?,
+                                danceability: real(2)?,
+                                warmth: real(3)?,
+                                vocal_presence: real(4)?,
+                                groove: real(5)?,
+                            },
+                            crest: MasteringCrest {
+                                low_db: real(6)?,
+                                mid_db: real(7)?,
+                            },
+                        },
+                        real(8)?,
+                    ))
+                },
+            )
+            .optional()?)
+    }
+
     /// Stores the user's grid for a track, in track time.
     pub fn set_beat_grid_user(&mut self, track_id: i64, grid: &BeatGrid) -> Result<(), DbError> {
         self.connection.execute(
@@ -284,5 +400,61 @@ mod tests {
         };
         db.store_key_auto(&hash, &second).expect("replaced");
         assert_eq!(db.key_auto(&hash).expect("lookup"), Some(second));
+    }
+
+    #[test]
+    fn bars_and_energy_round_trip_and_a_new_run_replaces_them() {
+        let mut db = Database::open_in_memory().expect("db");
+        let hash = ContentHash::from_bytes([4; 32]);
+        assert_eq!(db.bar_features_auto(&hash).expect("lookup"), None);
+        assert_eq!(db.energy_auto(&hash).expect("lookup"), None);
+        let bar = BarSummary {
+            vocal_activity: 200,
+            sub_bass_f0_cents: 1_935,
+            local_bpm_x100: 12_800,
+            ..BarSummary::EMPTY
+        };
+        let bars = vec![bar; 192];
+        db.store_bar_features_auto(&hash, &bars).expect("stored");
+        let stored: Vec<u8> = db
+            .connection
+            .query_row("SELECT bars FROM bar_features_auto", [], |row| row.get(0))
+            .expect("blob");
+        assert_eq!(stored.len(), 9_216);
+        assert_eq!(db.bar_features_auto(&hash).expect("lookup"), Some(bars));
+        db.store_bar_features_auto(&hash, &[BarSummary::EMPTY])
+            .expect("replaced");
+        assert_eq!(
+            db.bar_features_auto(&hash).expect("lookup"),
+            Some(vec![BarSummary::EMPTY])
+        );
+
+        let profile = EnergyProfile {
+            curve: vec![10, 200, 255],
+            traits: AudioTraits {
+                danceability: 0.75,
+                energy: 0.5,
+                warmth: 0.25,
+                vocal_presence: 0.125,
+                groove: 1.0,
+            },
+            crest: MasteringCrest {
+                low_db: 11.5,
+                mid_db: 14.25,
+            },
+        };
+        db.store_energy_auto(&hash, &profile, 0.875)
+            .expect("stored");
+        assert_eq!(
+            db.energy_auto(&hash).expect("lookup"),
+            Some((profile.clone(), 0.875))
+        );
+        let flatter = EnergyProfile {
+            curve: vec![1],
+            ..profile
+        };
+        db.store_energy_auto(&hash, &flatter, 0.5)
+            .expect("replaced");
+        assert_eq!(db.energy_auto(&hash).expect("lookup"), Some((flatter, 0.5)));
     }
 }
