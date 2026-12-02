@@ -6,6 +6,7 @@ pub mod columns;
 pub mod convert;
 pub mod duplicates;
 pub mod filter;
+pub mod harmony;
 pub mod identify;
 pub mod identity;
 pub mod jobs;

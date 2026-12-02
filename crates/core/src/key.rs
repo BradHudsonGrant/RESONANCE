@@ -128,6 +128,35 @@ impl Key {
         out
     }
 
+    /// The key with this tonic, as a pitch class from C = 0 to B = 11.
+    pub fn from_tonic(pitch_class: u8, mode: Mode) -> Key {
+        // Hour 1 is Ab minor and B major, and each hour on is a fifth up, seven semitones.
+        let hour_one = match mode {
+            Mode::Minor => 8,
+            Mode::Major => 11,
+        };
+        let fifths = (i16::from(pitch_class) - hour_one).rem_euclid(12) * 7 % 12;
+        Key {
+            hour: (fifths + 1) as u8,
+            mode,
+        }
+    }
+
+    /// The tonic as a pitch class from C = 0 to B = 11.
+    pub fn tonic(self) -> u8 {
+        let hour_one = match self.mode {
+            Mode::Minor => 8,
+            Mode::Major => 11,
+        };
+        ((hour_one + 7 * u16::from(self.hour - 1)) % 12) as u8
+    }
+
+    /// The same mode moved up by `semitones`, or down when it is negative.
+    pub fn transposed(self, semitones: i32) -> Key {
+        let pitch_class = (i32::from(self.tonic()) + semitones).rem_euclid(12) as u8;
+        Key::from_tonic(pitch_class, self.mode)
+    }
+
     pub fn all() -> impl Iterator<Item = Key> {
         [Mode::Minor, Mode::Major]
             .into_iter()
@@ -350,6 +379,26 @@ mod tests {
             assert_eq!(key.name().parse::<Key>().unwrap(), key);
         }
         assert_eq!(Key::all().count(), 24);
+    }
+
+    #[test]
+    fn tonics_match_the_musical_names() {
+        assert_eq!("8A".parse::<Key>().map(Key::tonic), Ok(9));
+        assert_eq!("8B".parse::<Key>().map(Key::tonic), Ok(0));
+        assert_eq!("1A".parse::<Key>().map(Key::tonic), Ok(8));
+        for key in Key::all() {
+            assert_eq!(Key::from_tonic(key.tonic(), key.mode()), key);
+            let by_name: Key = key.name().parse().expect("name");
+            assert_eq!(by_name.tonic(), key.tonic());
+        }
+    }
+
+    #[test]
+    fn a_semitone_up_moves_seven_hours_round_the_wheel() {
+        let g_sharp_minor: Key = "1A".parse().expect("key");
+        assert_eq!(g_sharp_minor.transposed(1).camelot(), "8A");
+        assert_eq!(g_sharp_minor.transposed(-11).camelot(), "8A");
+        assert_eq!(g_sharp_minor.transposed(12), g_sharp_minor);
     }
 
     #[test]
