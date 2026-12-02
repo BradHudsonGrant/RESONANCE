@@ -557,26 +557,8 @@ impl BeatAudio {
         (low, mid, harmonic)
     }
 
-    /// The upward zero-crossing at or up to 0.5 ms before `sample`. When the mix has none
-    /// there, the onset estimate may sit a few samples ahead of the kick, so the first one up
-    /// to 0.5 ms after it is the kick's own start. With neither, the quietest sample before it.
     fn zero_crossing(&self, sample: usize) -> usize {
-        let sample = sample.min(self.mono.len().saturating_sub(1));
-        if sample == 0 {
-            return 0;
-        }
-        let rises_at = |at: usize| self.mono[at - 1] <= 0.0 && self.mono[at] > 0.0;
-        let back = ZERO_CROSSING_REACH.min(sample - 1);
-        if let Some(at) = (sample - back..=sample).rev().find(|at| rises_at(*at)) {
-            return at;
-        }
-        let ahead = (sample + ZERO_CROSSING_REACH).min(self.mono.len() - 1);
-        if let Some(at) = (sample + 1..=ahead).find(|at| rises_at(*at)) {
-            return at;
-        }
-        (sample - back..=sample)
-            .min_by(|a, b| self.mono[*a].abs().total_cmp(&self.mono[*b].abs()))
-            .unwrap_or(sample)
+        upward_zero_crossing(&self.mono, sample, ZERO_CROSSING_REACH)
     }
 
     /// The steepest rise in the kick envelope near `centre`, and how steep it is against the
@@ -771,6 +753,28 @@ enum Snap {
     Kick,
     Attack,
     None,
+}
+
+/// The upward zero-crossing at or up to `reach` samples before `sample`. When the mix has none
+/// there, the onset estimate may sit a few samples ahead of the kick, so the first one up
+/// to `reach` after it is the kick's own start. With neither, the quietest sample before it.
+pub(crate) fn upward_zero_crossing(mono: &[f32], sample: usize, reach: usize) -> usize {
+    let sample = sample.min(mono.len().saturating_sub(1));
+    if sample == 0 {
+        return 0;
+    }
+    let rises_at = |at: usize| mono[at - 1] <= 0.0 && mono[at] > 0.0;
+    let back = reach.min(sample - 1);
+    if let Some(at) = (sample - back..=sample).rev().find(|at| rises_at(*at)) {
+        return at;
+    }
+    let ahead = (sample + reach).min(mono.len() - 1);
+    if let Some(at) = (sample + 1..=ahead).find(|at| rises_at(*at)) {
+        return at;
+    }
+    (sample - back..=sample)
+        .min_by(|a, b| mono[*a].abs().total_cmp(&mono[*b].abs()))
+        .unwrap_or(sample)
 }
 
 /// Moves coarse beats onto their kicks, chooses the bar phase and fits the tempo.

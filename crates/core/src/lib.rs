@@ -15,6 +15,7 @@ pub mod journal;
 pub mod key;
 pub mod library;
 pub mod meter;
+pub mod phrase;
 pub mod playlist;
 pub mod prep;
 pub mod preview;

@@ -69,6 +69,31 @@ impl SectionRole {
         }
     }
 
+    pub const ALL: [SectionRole; 6] = [
+        Self::Intro,
+        Self::Buildup,
+        Self::Drop,
+        Self::Breakdown,
+        Self::Cooldown,
+        Self::Outro,
+    ];
+
+    /// The name stored in `phrase_auto` and `phrase_user`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Intro => "intro",
+            Self::Buildup => "buildup",
+            Self::Drop => "drop",
+            Self::Breakdown => "breakdown",
+            Self::Cooldown => "cooldown",
+            Self::Outro => "outro",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|role| role.name() == name)
+    }
+
     /// `None` for [`SECTION_UNKNOWN`] or any other byte.
     pub const fn from_byte(byte: u8) -> Option<Self> {
         match byte {
