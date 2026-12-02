@@ -139,7 +139,7 @@ Accept:
 - [x] Key ([#191](https://github.com/BradHudsonGrant/RESONANCE/issues/191)). Evidence: merged in [#192](https://github.com/BradHudsonGrant/RESONANCE/pull/192); `crates/analysis/src/key.rs` takes the tuning offset from the circular mean of harmonic peaks between 100 Hz and 2 kHz, builds chroma above 200 Hz moved by that offset from stretches at least a quarter harmonic, and scores it against natural-minor dance profiles ([ADR 0031](adr/0031-key-profiles-and-tuning.md)), stored in `key_auto`; `crates/analysis/tests/key.rs` reads synthetic A minor as 8A at +1.3 cents, the same chords 32 cents flat as 8A at -30.3 cents, keeps 8A behind a 32-second drum intro and gives a drum tool no key; `crates/core/src/harmony.rs` covers `delta_cents`, the quarter-tone clash, 1A played 5.8% fast sounding in 8A, and Bernardes tonal interval vectors where a semitone cluster raises `D_AB`.
 - [x] Loudness and energy ([#193](https://github.com/BradHudsonGrant/RESONANCE/issues/193)). Evidence: merged in [#194](https://github.com/BradHudsonGrant/RESONANCE/pull/194); `crates/core/src/bar_summary.rs` packs each bar into a 48-byte `BarSummary`, 9,216 bytes for 192 bars, stored in `bar_features_auto` with the energy curve, five traits and mastering crest factor in `energy_auto` ([ADR 0032](adr/0032-bar-summary-and-energy-traits.md)); `crates/analysis/tests/bars.rs` reads straight sixteenths at 24.9% and swung ones at 28.6%, LHL syncopation 0 on four-on-the-floor and 5 on a broken beat, sub-bass duty 0.18 for a short kick and 1.0 for a held 808 at 49.9 Hz, and vocal activity 1.0 for a sung vowel with vibrato, 0.45 for a steady lead and 0 for drums.
 - [ ] Phrases
-- [ ] Grid editor
+- [x] Grid editor ([#197](https://github.com/BradHudsonGrant/RESONANCE/issues/197)). Evidence: merged in [#198](https://github.com/BradHudsonGrant/RESONANCE/pull/198); `crates/core/src/grid_edit.rs` shifts, halves, doubles, sets the downbeat, taps a tempo with stray taps dropped and bends drifting grids with warp markers, stored in `beat_grid_user` ([ADR 0034](adr/0034-beat-grid-editor.md)); the preview metronome clicks on each beat's sample without allocating; the Inspector draws the grid over the zoomed waveform, and the Playwright test taps, corrects and reloads a grid.
 - [ ] Confidence shown throughout
 - [ ] Benchmarks
 
@@ -147,7 +147,7 @@ Accept:
 
 - [ ] Grid and key accuracy reported against references on the local fixtures.
 - [ ] Analysis throughput and VRAM recorded.
-- [ ] Corrections survive re-analysis.
+- [x] Corrections survive re-analysis. Evidence: `corrections_survive_a_new_analysis_until_reset` in `crates/api/src/beat_grid.rs` keeps a doubled, re-barred and warped grid after a new analyser run finds 90 BPM, until the user resets it ([#198](https://github.com/BradHudsonGrant/RESONANCE/pull/198)).
 
 ## M6 Discovery, v0.7.0
 
