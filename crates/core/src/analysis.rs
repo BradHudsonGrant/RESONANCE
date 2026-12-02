@@ -1,4 +1,5 @@
 use crate::identity::AssetAlignment;
+use crate::key::Key;
 
 /// What an analysis result is cached under. The audio hash it pairs with ignores tags, paths and
 /// lossless containers, so renaming, moving or retagging a file finds the same result, while a
@@ -55,6 +56,16 @@ pub enum AnalysisProvenance {
 /// on models that are free for non-commercial use only (ADR 0005).
 pub const fn may_fetch_model(commercial_ok: bool, non_commercial_allowed: bool) -> bool {
     commercial_ok || non_commercial_allowed
+}
+
+/// A key analysis estimated for a recording. The user's own key is the user layer of the key tag
+/// and always wins over this.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KeyReading {
+    pub key: Key,
+    /// How far the recording sits from A4 = 440 Hz, in -50 to +50 cents.
+    pub tuning_cents: f32,
+    pub confidence: f32,
 }
 
 /// Beat positions in seconds. An automatic grid is in the time of the decoded audio it was made

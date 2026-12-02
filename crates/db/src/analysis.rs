@@ -1,8 +1,9 @@
 use resonance_core::analysis::{
-    AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus, BeatGrid, decode_beats,
-    encode_beats,
+    AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus, BeatGrid, KeyReading,
+    decode_beats, encode_beats,
 };
 use resonance_core::identity::{AssetAlignment, ContentHash};
+use resonance_core::key::Key;
 use rusqlite::{OptionalExtension, params};
 
 use crate::{Database, DbError};
@@ -108,6 +109,58 @@ impl Database {
         Ok(())
     }
 
+    /// Replaces the estimated key of a recording.
+    pub fn store_key_auto(
+        &mut self,
+        audio_hash: &ContentHash,
+        reading: &KeyReading,
+    ) -> Result<(), DbError> {
+        self.connection.execute(
+            "INSERT INTO key_auto (audio_hash, key, tuning_cents, confidence)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (audio_hash) DO UPDATE SET
+                 key = excluded.key,
+                 tuning_cents = excluded.tuning_cents,
+                 confidence = excluded.confidence",
+            params![
+                audio_hash.as_bytes().as_slice(),
+                reading.key.camelot(),
+                f64::from(reading.tuning_cents),
+                f64::from(reading.confidence)
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn key_auto(&self, audio_hash: &ContentHash) -> Result<Option<KeyReading>, DbError> {
+        let row = self
+            .connection
+            .query_row(
+                "SELECT key, tuning_cents, confidence FROM key_auto WHERE audio_hash = ?1",
+                [audio_hash.as_bytes().as_slice()],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, f64>(1)?,
+                        row.get::<_, f64>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((code, tuning_cents, confidence)) = row else {
+            return Ok(None);
+        };
+        let key = code.parse::<Key>().map_err(|_| DbError::UnknownName {
+            column: "key_auto.key",
+            name: code,
+        })?;
+        Ok(Some(KeyReading {
+            key,
+            tuning_cents: tuning_cents as f32,
+            confidence: confidence as f32,
+        }))
+    }
+
     /// Stores the user's grid for a track, in track time.
     pub fn set_beat_grid_user(&mut self, track_id: i64, grid: &BeatGrid) -> Result<(), DbError> {
         self.connection.execute(
@@ -206,4 +259,30 @@ fn stored_grid(bpm: f64, beats: &[u8], first_downbeat: u32) -> Result<BeatGrid, 
         beats_s,
         first_downbeat,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_key_estimate_replaces_the_old_one() {
+        let mut db = Database::open_in_memory().expect("db");
+        let hash = ContentHash::from_bytes([3; 32]);
+        assert_eq!(db.key_auto(&hash).expect("lookup"), None);
+        let first = KeyReading {
+            key: "8A".parse().expect("key"),
+            tuning_cents: -32.0,
+            confidence: 0.9,
+        };
+        db.store_key_auto(&hash, &first).expect("stored");
+        assert_eq!(db.key_auto(&hash).expect("lookup"), Some(first));
+        let second = KeyReading {
+            key: "1B".parse().expect("key"),
+            tuning_cents: 4.5,
+            confidence: 0.25,
+        };
+        db.store_key_auto(&hash, &second).expect("replaced");
+        assert_eq!(db.key_auto(&hash).expect("lookup"), Some(second));
+    }
 }
