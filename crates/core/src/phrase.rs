@@ -631,8 +631,11 @@ fn loop_candidate(
             if (start as i64 - phase_origin as i64).rem_euclid(4) != 0 {
                 continue;
             }
-            let bars = &readings[start..start + length];
-            if bars.len() < length || !bars.iter().all(clean) {
+            // A track shorter than the loop still yields start 0 from the range above.
+            let Some(bars) = readings.get(start..start + length) else {
+                continue;
+            };
+            if !bars.iter().all(clean) {
                 continue;
             }
             let (first, last) = (&bars[0], &bars[length - 1]);
@@ -822,6 +825,22 @@ mod tests {
             .iter()
             .map(|phrase| (phrase.start_bar, phrase.bar_count, phrase.role))
             .collect()
+    }
+
+    #[test]
+    fn a_track_shorter_than_a_loop_gets_only_loops_that_fit() {
+        for count in 0..=9 {
+            let mut bars = vec![bar(-18.0, 0.2, true, true, false, 0.05); count];
+            let analysis = analyse(&mut bars);
+            assert!(
+                analysis
+                    .cues
+                    .iter()
+                    .all(|cue| cue.bar + cue.bar_count <= count),
+                "{count} bars: {:?}",
+                analysis.cues
+            );
+        }
     }
 
     #[test]

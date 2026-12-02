@@ -23,6 +23,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+resonance-analysis = { path = "crates/analysis" }
 resonance-api = { path = "crates/api" }
 resonance-core = { path = "crates/core" }
 resonance-db = { path = "crates/db" }
@@ -90,6 +91,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# Analysis runs in the dev core that `just serve` builds, and its DSP is far too slow unoptimised.
+[profile.dev.package.resonance-analysis]
+opt-level = 3
 
 [profile.release]
 debug = "line-tables-only"

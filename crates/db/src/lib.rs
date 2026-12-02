@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 
 use resonance_core::quality::QualityFlag;
 
-pub use analysis::EffectiveBeatGrid;
+pub use analysis::{AnalysisCandidate, EffectiveBeatGrid};
 pub use artwork::{
     ARTWORK_FOLDER, ArtworkError, ArtworkStore, CachedArtworkSource, ProposedArtwork,
     StoredArtwork, TrackArtworkState,
@@ -79,7 +79,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 30] = [
+const MIGRATIONS: [&str; 31] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -110,6 +110,7 @@ const MIGRATIONS: [&str; 30] = [
     include_str!("../migrations/0028_waveform_overview.sql"),
     include_str!("../migrations/0029_energy_traits.sql"),
     include_str!("../migrations/0030_phrase_cues.sql"),
+    include_str!("../migrations/0031_dismissed_cue_proposals.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;

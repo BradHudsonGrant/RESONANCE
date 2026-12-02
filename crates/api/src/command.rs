@@ -139,6 +139,33 @@ pub enum Request {
         track_id: i64,
         url: String,
     },
+    /// Runs beats, key, bar features and phrases as one Activity job: on the given tracks, or on
+    /// every track when `track_ids` is empty. A recording analysed before by the same analysers
+    /// is skipped.
+    Analyse {
+        #[serde(default)]
+        #[ts(type = "Array<number>")]
+        track_ids: Vec<i64>,
+    },
+    /// Everything analysis knows about a track, in track time.
+    TrackAnalysis {
+        #[ts(type = "number")]
+        track_id: i64,
+    },
+    /// Makes a proposed cue one of the track's memory cues.
+    AcceptProposedCue {
+        #[ts(type = "number")]
+        track_id: i64,
+        #[ts(type = "number")]
+        proposal_id: i64,
+    },
+    /// Hides a proposed cue on this track, also after the track is analysed again.
+    DismissProposedCue {
+        #[ts(type = "number")]
+        track_id: i64,
+        #[ts(type = "number")]
+        proposal_id: i64,
+    },
     /// Active and recent background jobs for the Activity drawer.
     JobsSnapshot,
     /// Cancels a queued or running job.
@@ -620,6 +647,10 @@ pub enum Response {
     Identify(IdentifyReport),
     IdentifyOnline(ActivitySnapshot),
     IdentifyWithUrl(TrackIdentification),
+    Analyse(ActivitySnapshot),
+    TrackAnalysis(TrackAnalysis),
+    AcceptProposedCue(TrackAnalysis),
+    DismissProposedCue(TrackAnalysis),
     JobsSnapshot(ActivitySnapshot),
     CancelJob(ActivitySnapshot),
     PauseJob(ActivitySnapshot),
@@ -2343,4 +2374,137 @@ pub enum BatchTagTool {
         #[serde(default)]
         fields: Vec<TagName>,
     },
+}
+
+/// Where an analysed value came from. An estimate carries how sure analysis is of it, from 0
+/// to 1. A value the user set always wins over an estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum AnalysisSource {
+    Estimated { confidence: f32 },
+    Confirmed,
+}
+
+/// The beat grid a track plays to, in track time.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedGrid {
+    pub bpm: f64,
+    pub beats_s: Vec<f64>,
+    /// Index into `beats_s` of bar 1, beat 1.
+    pub first_downbeat: u32,
+    pub source: AnalysisSource,
+}
+
+/// The estimated key and how far the recording sits from A4 = 440 Hz.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedKey {
+    /// A Camelot code such as `8A`.
+    pub camelot: String,
+    pub tuning_cents: f32,
+    pub confidence: f32,
+}
+
+/// Track-wide traits, each from 0 to 1.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedTraits {
+    pub energy: f32,
+    pub danceability: f32,
+    pub warmth: f32,
+    pub vocal_presence: f32,
+    pub groove: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedEnergy {
+    /// One value a bar from bar 1, from 0 to 255.
+    pub curve: Vec<u8>,
+    /// When each bar of `curve` starts, in track time.
+    pub bar_starts_s: Vec<f64>,
+    pub traits: AnalysedTraits,
+    /// Peak to RMS under 150 Hz and from 400 Hz to 4 kHz, in decibels.
+    pub crest_low_db: f32,
+    pub crest_mid_db: f32,
+    /// The confidence of the grid the bars were cut on.
+    pub confidence: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PhraseRoleName {
+    Intro,
+    Buildup,
+    Drop,
+    Breakdown,
+    Cooldown,
+    Outro,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedPhrase {
+    /// Counting bar 1 as 0.
+    pub start_bar: u32,
+    pub bar_count: u32,
+    pub role: PhraseRoleName,
+    pub confidence: f32,
+    pub start_s: f64,
+    pub end_s: f64,
+}
+
+/// How a recording starts and ends, where that changes how it is mixed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysedEdges {
+    pub cold_vocal_intro: bool,
+    pub beatless_intro: bool,
+    pub beatless_outro: bool,
+    pub sustained_bass_outro: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CueProposalKindName {
+    MixIn,
+    GrooveIn,
+    Breakdown,
+    Buildup,
+    Drop,
+    MixOut,
+    Loop,
+}
+
+/// A cue analysis proposes, in track time. Only a loop has an end.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct TrackCueProposal {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub kind: CueProposalKindName,
+    pub label: String,
+    pub position_s: f64,
+    pub end_s: Option<f64>,
+    pub confidence: f32,
+}
+
+/// Everything analysis knows about a track. A part analysis has not produced is absent.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct TrackAnalysis {
+    #[ts(type = "number")]
+    pub track_id: i64,
+    /// Every analyser has run on the track's recording with its current version and settings.
+    pub analysed: bool,
+    pub grid: Option<AnalysedGrid>,
+    pub key: Option<AnalysedKey>,
+    pub energy: Option<AnalysedEnergy>,
+    pub phrases: Vec<AnalysedPhrase>,
+    pub edges: Option<AnalysedEdges>,
+    pub proposed_cues: Vec<TrackCueProposal>,
 }

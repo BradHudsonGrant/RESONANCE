@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+resonance-analysis.workspace = true
 resonance-core.workspace = true
 resonance-db.workspace = true
 resonance-engine.workspace = true

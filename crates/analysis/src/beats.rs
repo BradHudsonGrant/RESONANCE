@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
-use resonance_core::analysis::BeatGrid;
+use resonance_core::analysis::{AnalysisKey, BeatGrid};
 use resonance_core::beat_grid::{
     BarPhase, BeatEvidence, GridEvidence, choose_bar_phase, fit_tempo, grid_confidence,
 };
@@ -942,13 +942,26 @@ impl BeatTracker {
     }
 }
 
+const ANALYSER_NAME: &str = "beat_grid";
+const ANALYSER_VERSION: &str = "1";
+
+/// The key a grid is cached under. It depends only on the analyser's version and settings, so
+/// a recording can be found already analysed without loading the model.
+pub fn analyser_key() -> AnalysisKey {
+    AnalysisKey {
+        analyser: ANALYSER_NAME.to_owned(),
+        version: ANALYSER_VERSION.to_owned(),
+        param_hash: blake3::hash(SETTINGS.as_bytes()).into(),
+    }
+}
+
 impl Analyser for BeatTracker {
     fn name(&self) -> &'static str {
-        "beat_grid"
+        ANALYSER_NAME
     }
 
     fn version(&self) -> &'static str {
-        "1"
+        ANALYSER_VERSION
     }
 
     fn param_hash(&self) -> [u8; 32] {

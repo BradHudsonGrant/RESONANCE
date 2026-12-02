@@ -18,7 +18,92 @@ pub struct EffectiveBeatGrid {
     pub provenance: AnalysisProvenance,
 }
 
+/// A track's primary file, ready to be decoded for analysis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnalysisCandidate {
+    pub track_id: i64,
+    pub audio_hash: ContentHash,
+    pub source_folder: String,
+    pub path: String,
+}
+
 impl Database {
+    /// The primary file of every track that has an audio hash and is on disk, or of only
+    /// `track_ids` when given, in track order. Tracks that share a recording each appear, so the
+    /// caller decodes a recording once and skips it the second time.
+    pub fn analysis_candidates(
+        &self,
+        track_ids: Option<&[i64]>,
+    ) -> Result<Vec<AnalysisCandidate>, DbError> {
+        const SELECT: &str = "SELECT asset.track_id, asset.audio_hash, source.folder, asset.path
+             FROM asset
+             JOIN source ON source.id = asset.source_id
+             WHERE asset.is_primary = 1 AND asset.included = 1
+               AND asset.missing_since IS NULL AND asset.audio_hash IS NOT NULL";
+        let read = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, Vec<u8>>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        };
+        let mut rows = Vec::new();
+        match track_ids {
+            None => {
+                let mut statement = self
+                    .connection
+                    .prepare(&format!("{SELECT} ORDER BY asset.track_id"))?;
+                rows = statement.query_map([], read)?.collect::<Result<_, _>>()?;
+            }
+            Some(ids) => {
+                for chunk in ids.chunks(500) {
+                    let placeholders = vec!["?"; chunk.len()].join(", ");
+                    let mut statement = self.connection.prepare(&format!(
+                        "{SELECT} AND asset.track_id IN ({placeholders}) ORDER BY asset.track_id"
+                    ))?;
+                    let found: Vec<_> = statement
+                        .query_map(rusqlite::params_from_iter(chunk), read)?
+                        .collect::<Result<_, _>>()?;
+                    rows.extend(found);
+                }
+            }
+        }
+        rows.into_iter()
+            .map(|(track_id, hash, source_folder, path)| {
+                let bytes: [u8; 32] =
+                    hash.try_into()
+                        .map_err(|bytes: Vec<u8>| DbError::UnknownName {
+                            column: "asset.audio_hash",
+                            name: format!("{} bytes", bytes.len()),
+                        })?;
+                Ok(AnalysisCandidate {
+                    track_id,
+                    audio_hash: ContentHash::from_bytes(bytes),
+                    source_folder,
+                    path,
+                })
+            })
+            .collect()
+    }
+
+    /// The audio hash of a track's primary file, once it has one.
+    pub fn primary_audio_hash(&self, track_id: i64) -> Result<Option<ContentHash>, DbError> {
+        let hash = self
+            .connection
+            .query_row(
+                "SELECT audio_hash FROM asset
+                 WHERE track_id = ?1 AND is_primary = 1 AND included = 1
+                   AND audio_hash IS NOT NULL",
+                [track_id],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()?;
+        Ok(hash
+            .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+            .map(ContentHash::from_bytes))
+    }
+
     /// The run cached for this recording under `key`, if any.
     pub fn analysis_run(
         &self,

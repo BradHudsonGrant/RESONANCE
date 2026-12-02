@@ -1,3 +1,4 @@
+mod analyse;
 mod bench;
 mod identify;
 mod library_file;
@@ -41,6 +42,10 @@ enum Command {
         #[arg(long)]
         online: bool,
     },
+    /// Find the beat grid, key, bar features, phrases and proposed cues of every track. A
+    /// recording analysed before by the same analysers is skipped. Fetches the beat model
+    /// (83 MB) into the data folder on first use
+    Analyse,
     /// Play both decks through the audio device and write every performance budget to
     /// docs/benchmarks. `just bench` takes the page measurements first and then runs this
     Bench {
@@ -90,6 +95,7 @@ fn main() -> ExitCode {
         Command::Key { tags } => show_keys(&tags),
         Command::Scan { folder } => finished(scan::run(&folder, cli.data_folder.as_deref())),
         Command::Identify { online } => finished(identify::run(cli.data_folder.as_deref(), online)),
+        Command::Analyse => finished(analyse::run(cli.data_folder.as_deref())),
         Command::Bench {
             page,
             audio_seconds,

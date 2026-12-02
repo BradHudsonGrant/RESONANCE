@@ -160,6 +160,67 @@ pub(crate) fn decode_mono(
     Ok(sample_rate)
 }
 
+/// A whole file decoded gaplessly to interleaved samples between -1 and 1. Sample `n` is
+/// sample `n` of the decoded audio its audio hash covers, so times read from it are in the
+/// time the analysis tables store.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecodedFile {
+    pub samples: Vec<f32>,
+    pub sample_rate: u32,
+    pub channels: usize,
+}
+
+/// Decodes a whole file for analysis. A file is opened through [`open_audio_reader`], so an
+/// ID3 tag in front of an MP4 is skipped.
+pub fn decode_file(path: &Path) -> Result<DecodedFile, LibraryAudioError> {
+    let reader = open_audio_reader(path).map_err(LibraryAudioError::Open)?;
+    let ext = path.extension().and_then(|ext| ext.to_str());
+    let OpenedAudio {
+        mut format,
+        mut decoder,
+        track_id,
+        sample_rate,
+        channels,
+        total_frames,
+        ..
+    } = open_audio_decoder(Box::new(reader), ext, false)?;
+    let mut interleaved: Vec<i32> = Vec::new();
+    let mut samples: Vec<f32> = Vec::with_capacity(
+        total_frames
+            .and_then(|frames| usize::try_from(frames).ok())
+            .map_or(0, |frames| frames.saturating_mul(channels)),
+    );
+    loop {
+        let packet = match format.next_packet() {
+            Ok(Some(packet)) => packet,
+            Ok(None) => break,
+            Err(_) => return Err(LibraryAudioError::Decode),
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(audio) => audio,
+            Err(DecodeError::DecodeError(_)) => continue,
+            Err(_) => return Err(LibraryAudioError::Decode),
+        };
+        decoded.copy_to_vec_interleaved(&mut interleaved);
+        samples.extend(
+            interleaved
+                .iter()
+                .map(|&sample| sample as f32 / I32_FULL_SCALE),
+        );
+    }
+    if samples.is_empty() {
+        return Err(LibraryAudioError::EmptyAudio);
+    }
+    Ok(DecodedFile {
+        samples,
+        sample_rate,
+        channels,
+    })
+}
+
 /// Errors returned when decoding audio bytes or excerpts for identification.
 #[derive(Debug)]
 pub enum LibraryAudioError {
