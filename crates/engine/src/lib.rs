@@ -7,6 +7,7 @@
 
 mod decode;
 mod error;
+mod metronome;
 mod output;
 mod preview;
 mod published;
@@ -22,10 +23,12 @@ use resonance_core::waveform::Waveform;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::decode::Decoder;
+use crate::metronome::MetronomeBeats;
 use crate::output::{Control, Output, RetiredFeed};
 use crate::preview::{PreviewFeed, PreviewWorker, WorkerRequest};
 use crate::published::{ClockReading, Published};
 
+pub use decode::track_waveform;
 pub use error::EngineError;
 pub use output::{Device, OutputMode, REQUESTED_BUFFER_FRAMES};
 
@@ -161,6 +164,8 @@ struct PreviewLoaded {
     desired_playing: bool,
     fallback_position_ms: u64,
     floor_position_seconds: f64,
+    /// The metronome clicks on this file's beats.
+    clicking: bool,
 }
 
 #[derive(Default)]
@@ -376,6 +381,35 @@ impl Mix {
         }
         self.seek_preview_locked(&mut running, position_ms, Some(current.playing))?;
         Ok(self.preview_status_of(&running))
+    }
+
+    /// Clicks on `beats_s`, in seconds of `path`, while the preview plays `path`; `None` stops.
+    /// Beat `first_downbeat` and every 4th from it get the higher click. Returns whether the
+    /// metronome is clicking, which it is not when `path` is not the file in the preview.
+    /// Loading another file into the preview stops it.
+    pub fn preview_metronome(
+        &self,
+        path: &Path,
+        beats: Option<(Vec<f64>, u32)>,
+    ) -> Result<bool, EngineError> {
+        let mut running = self.lock();
+        let Some(state) = running.as_mut() else {
+            return Ok(false);
+        };
+        let previewing = state.preview.path.as_deref() == Some(path);
+        let beats = beats.filter(|_| previewing);
+        let clicking = beats.is_some();
+        if !clicking && !state.preview.clicking {
+            return Ok(false);
+        }
+        state.send(Control::PreviewMetronome {
+            beats: beats.map(|(beats_s, first_downbeat)| MetronomeBeats {
+                beats_s: beats_s.into_boxed_slice(),
+                first_downbeat,
+            }),
+        })?;
+        state.preview.clicking = clicking;
+        Ok(clicking)
     }
 
     pub fn preview_set_volume(&self, gain_linear: f32) -> Result<PreviewStatus, EngineError> {
@@ -705,6 +739,10 @@ fn start_preview_feed(
             initial_decoder,
         });
     }
+    let clicking = state.preview.clicking && state.preview.path.as_deref() == Some(path);
+    if state.preview.clicking && !clicking {
+        state.send(Control::PreviewMetronome { beats: None })?;
+    }
     state.send(Control::PreviewLoad {
         feed: PreviewFeed {
             samples,
@@ -723,6 +761,7 @@ fn start_preview_feed(
         desired_playing: play,
         fallback_position_ms: start_ms,
         floor_position_seconds: start_ms as f64 / 1000.0,
+        clicking,
     };
     Ok(())
 }

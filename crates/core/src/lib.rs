@@ -7,6 +7,7 @@ pub mod columns;
 pub mod convert;
 pub mod duplicates;
 pub mod filter;
+pub mod grid_edit;
 pub mod harmony;
 pub mod identify;
 pub mod identity;

@@ -225,13 +225,13 @@ fn serve_artwork(writer: &mut std::net::TcpStream, api: &Api, hash: &str) {
     }
 }
 
-/// Overviews change when a file is read again, so the browser keeps none of them.
+/// Waveforms change when a file is read again or replaced, so the browser keeps none of them.
 fn serve_overviews(writer: &mut std::net::TcpStream, api: &Api, query: &str) {
-    let Some(track_ids) = overviews::track_ids(query) else {
+    let Some(query) = overviews::WaveformQuery::parse(query) else {
         respond(writer, "400 Bad Request", "", b"");
         return;
     };
-    match api.waveform_overviews(&track_ids) {
+    match api.waveforms(&query) {
         Ok(body) => respond(
             writer,
             "200 OK",

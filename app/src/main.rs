@@ -203,19 +203,24 @@ fn artwork_response(
     }
 }
 
-/// Waveform overviews for `waveforms://localhost/?tracks=<id>,<id>`, the desktop's way to the
-/// same body the local socket serves at `/waveforms`.
+/// Waveform overviews for `waveforms://localhost/?tracks=<id>,<id>`, and one track's whole
+/// waveform for `?track=<id>`: the desktop's way to the same bodies the local socket serves at
+/// `/waveforms`.
 fn overviews_response(
     api: Option<&Api>,
     request: &ProtocolRequest<Vec<u8>>,
 ) -> ProtocolResponse<Vec<u8>> {
-    let Some(track_ids) = request.uri().query().and_then(overviews::track_ids) else {
+    let Some(query) = request
+        .uri()
+        .query()
+        .and_then(overviews::WaveformQuery::parse)
+    else {
         return ProtocolResponse::builder()
             .status(StatusCode::BAD_REQUEST)
             .body(Vec::new())
             .unwrap_or_default();
     };
-    match api.map(|api| api.waveform_overviews(&track_ids)) {
+    match api.map(|api| api.waveforms(&query)) {
         Some(Ok(body)) => ProtocolResponse::builder()
             .header(CONTENT_TYPE, "application/octet-stream")
             .header(CACHE_CONTROL, "no-store")

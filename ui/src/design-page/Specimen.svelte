@@ -70,6 +70,7 @@
     'info',
     'chevron-up',
     'chevron-down',
+    'chevron-left',
     'chevron-right',
     'headphones',
     'sidebar-collapse',

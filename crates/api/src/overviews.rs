@@ -14,6 +14,9 @@
 //! Then, for each track asked for and in the same order, a byte that is 1 when the track has an
 //! overview and 0 when it has none yet, followed by four bytes a column (peak, low, mid, high,
 //! with 255 at full scale), all zero for a track without one.
+//!
+//! `GET /waveforms?track=<id>` answers instead with one track's whole waveform, as the waveform
+//! frame `mix_frame` documents, for the grid editor to zoom into.
 
 use std::sync::PoisonError;
 
@@ -38,6 +41,29 @@ pub fn track_ids(query: &str) -> Option<Vec<i64>> {
         .map(|id| id.parse::<i64>().ok())
         .collect::<Option<Vec<_>>>()?;
     (!ids.is_empty() && ids.len() <= MOST_TRACKS).then_some(ids)
+}
+
+/// What a waveforms query asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WaveformQuery {
+    /// The overviews of these tracks, for table rows.
+    Overviews(Vec<i64>),
+    /// One track's whole waveform.
+    Track(i64),
+}
+
+impl WaveformQuery {
+    /// `None` when the query names no track, too many, or something that is not an id.
+    pub fn parse(query: &str) -> Option<Self> {
+        if let Some(ids) = track_ids(query) {
+            return Some(Self::Overviews(ids));
+        }
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("track="))
+            .and_then(|id| id.parse().ok())
+            .map(Self::Track)
+    }
 }
 
 pub fn encode(overviews: &[Option<Overview>]) -> Vec<u8> {
@@ -65,6 +91,13 @@ pub fn encode(overviews: &[Option<Overview>]) -> Vec<u8> {
 }
 
 impl Api {
+    pub fn waveforms(&self, query: &WaveformQuery) -> Result<Vec<u8>, ApiError> {
+        match query {
+            WaveformQuery::Overviews(track_ids) => self.waveform_overviews(track_ids),
+            WaveformQuery::Track(track_id) => self.track_waveform(*track_id),
+        }
+    }
+
     /// The overviews of `track_ids`, encoded as the module documents.
     pub fn waveform_overviews(&self, track_ids: &[i64]) -> Result<Vec<u8>, ApiError> {
         let library = self
@@ -94,6 +127,20 @@ mod tests {
         assert_eq!(track_ids("other=1"), None);
         let too_many = vec!["1"; MOST_TRACKS + 1].join(",");
         assert_eq!(track_ids(&format!("tracks={too_many}")), None);
+    }
+
+    #[test]
+    fn a_query_asks_for_overviews_or_one_tracks_whole_waveform() {
+        assert_eq!(
+            WaveformQuery::parse("tracks=4,5"),
+            Some(WaveformQuery::Overviews(vec![4, 5]))
+        );
+        assert_eq!(
+            WaveformQuery::parse("track=9"),
+            Some(WaveformQuery::Track(9))
+        );
+        assert_eq!(WaveformQuery::parse("track=x"), None);
+        assert_eq!(WaveformQuery::parse("other=1"), None);
     }
 
     #[test]

@@ -26,6 +26,7 @@
     | 'info'
     | 'chevron-up'
     | 'chevron-down'
+    | 'chevron-left'
     | 'chevron-right'
     | 'headphones'
     | 'sidebar-collapse'
@@ -48,6 +49,7 @@
   import ChartLine from '@lucide/svelte/icons/chart-line';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import Circle from '@lucide/svelte/icons/circle';
@@ -117,6 +119,7 @@
     info: Info,
     'chevron-up': ChevronUp,
     'chevron-down': ChevronDown,
+    'chevron-left': ChevronLeft,
     'chevron-right': ChevronRight,
     headphones: Headphones,
     'sidebar-collapse': PanelLeftClose,
