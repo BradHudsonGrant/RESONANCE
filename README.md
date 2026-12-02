@@ -76,11 +76,12 @@ That writes `target/release/bundle/nsis/Resonance_<version>_x64-setup.exe` with 
    npm ci --prefix ui
    ```
 
-2. Load tracks into the development library. Scan a music folder read-only into `target/dev/data` (and optionally run a foreground identity pass with `just identify`):
+2. Load tracks into the development library. Scan a music folder read-only into `target/dev/data`, then optionally run the identity pass with `just identify` and find beat grids, keys, phrases and proposed cues with `just analyse`. The first `just analyse` fetches the 83 MB beat model into the data folder:
 
    ```powershell
    just scan C:\path\to\music
    just identify
+   just analyse
    ```
 
    Or generate a 100,000-track synthetic library in `target/dev/synthetic`:

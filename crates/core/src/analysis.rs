@@ -1,3 +1,4 @@
+use crate::bar_summary::BEATS_PER_BAR;
 use crate::identity::AssetAlignment;
 use crate::key::Key;
 
@@ -79,6 +80,23 @@ pub struct BeatGrid {
 }
 
 impl BeatGrid {
+    /// When bar `index` starts, counting bar 1 as index 0. A bar past the last beat starts
+    /// where the last bar's tempo carries on to, so the end of the last phrase has a time.
+    /// `None` when the grid has less than a bar from bar 1 on.
+    pub fn bar_start_s(&self, index: usize) -> Option<f64> {
+        let beat = (self.first_downbeat as usize).checked_add(index.checked_mul(BEATS_PER_BAR)?)?;
+        if let Some(at) = self.beats_s.get(beat) {
+            return Some(*at);
+        }
+        let last = self.beats_s.len().checked_sub(1)?;
+        if last < self.first_downbeat as usize + BEATS_PER_BAR {
+            return None;
+        }
+        let period =
+            (self.beats_s[last] - self.beats_s[last - BEATS_PER_BAR]) / BEATS_PER_BAR as f64;
+        Some(self.beats_s[last] + period * (beat - last) as f64)
+    }
+
     /// The same grid on a track whose file maps onto track time through `alignment`.
     pub fn asset_to_track(&self, alignment: &AssetAlignment, sample_rate: u32) -> Self {
         Self {
@@ -114,6 +132,25 @@ pub fn decode_beats(bytes: &[u8]) -> Option<Vec<f64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bars_start_on_every_fourth_beat_from_bar_1_and_carry_on_past_the_end() {
+        let grid = BeatGrid {
+            bpm: 120.0,
+            beats_s: (0..10).map(|beat| 0.25 + f64::from(beat) * 0.5).collect(),
+            first_downbeat: 1,
+        };
+        assert_eq!(grid.bar_start_s(0), Some(0.75));
+        assert_eq!(grid.bar_start_s(1), Some(2.75));
+        assert_eq!(grid.bar_start_s(2), Some(4.75));
+        assert_eq!(grid.bar_start_s(3), Some(6.75));
+        let short = BeatGrid {
+            beats_s: vec![0.0, 0.5, 1.0],
+            ..grid
+        };
+        assert_eq!(short.bar_start_s(0), Some(0.5));
+        assert_eq!(short.bar_start_s(1), None);
+    }
 
     #[test]
     fn only_commercial_models_fetch_by_default() {

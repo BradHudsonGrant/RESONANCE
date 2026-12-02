@@ -139,13 +139,15 @@ impl Database {
     }
 
     /// The proposed cues of a track's primary file, moved into track time, earliest first.
-    /// A proposal on one of the user's cues is left out: it was accepted or set by hand.
+    /// A proposal on one of the user's cues is left out: it was accepted or set by hand. So is
+    /// one the user dismissed.
     pub fn proposed_cues(&self, track_id: i64) -> Result<Vec<TrackCueProposal>, DbError> {
-        let user_cues: Vec<f64> = self
+        let mut settled: Vec<f64> = self
             .cues(track_id)?
             .iter()
             .map(|cue| cue.position_s)
             .collect();
+        settled.extend(self.dismissed_cue_proposals(track_id)?);
         let mut statement = self.connection.prepare_cached(
             "SELECT proposal.id, proposal.kind, proposal.position_s, proposal.end_s,
                     proposal.confidence, asset.offset_samples, asset.tempo_ratio,
@@ -192,7 +194,7 @@ impl Database {
                 end_s: end_s.map(to_track),
                 confidence: confidence as f32,
             };
-            if !already_cued(cue.position_s, &user_cues) {
+            if !already_cued(cue.position_s, &settled) {
                 proposals.push(TrackCueProposal {
                     id,
                     label: kind.label(drops),
@@ -220,6 +222,37 @@ impl Database {
         };
         self.add_cue(track_id, kind, proposal.cue.position_s.max(0.0))
             .map(Some)
+    }
+
+    /// Turns a proposal down for this track. It stays hidden after the recording is analysed
+    /// again. `false` when the proposal is not on this track.
+    pub fn dismiss_proposed_cue(
+        &mut self,
+        track_id: i64,
+        proposal_id: i64,
+    ) -> Result<bool, DbError> {
+        let Some(proposal) = self
+            .proposed_cues(track_id)?
+            .into_iter()
+            .find(|proposal| proposal.id == proposal_id)
+        else {
+            return Ok(false);
+        };
+        self.connection.execute(
+            "INSERT OR IGNORE INTO cue_proposal_dismissed (track_id, position_s) VALUES (?1, ?2)",
+            params![track_id, proposal.cue.position_s.max(0.0)],
+        )?;
+        Ok(true)
+    }
+
+    fn dismissed_cue_proposals(&self, track_id: i64) -> Result<Vec<f64>, DbError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT position_s FROM cue_proposal_dismissed WHERE track_id = ?1")?;
+        let positions = statement
+            .query_map([track_id], |row| row.get::<_, f64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(positions)
     }
 }
 

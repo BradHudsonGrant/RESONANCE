@@ -1,3 +1,4 @@
+pub mod analysis;
 pub mod artwork;
 mod auto_preview;
 mod collections;
@@ -80,6 +81,8 @@ pub(crate) struct LibraryCore {
     pub(crate) jobs: OnceLock<Weak<JobRunner>>,
     /// Rebuilt when the credential store or HTTP client changes.
     pub(crate) pipeline: Mutex<Arc<Pipeline>>,
+    /// Where models are kept. Unset for an in-memory library, which cannot analyse.
+    pub(crate) data_folder: Mutex<Option<PathBuf>>,
 }
 
 /// Everything the commands act on. The Tauri shell and the local socket each hold one.
@@ -124,6 +127,7 @@ impl Api {
             scan_outcomes: Mutex::new(HashMap::new()),
             jobs: OnceLock::new(),
             pipeline: Mutex::new(online::pipeline(&http, &database, &credentials)),
+            data_folder: Mutex::new(None),
         });
         let mix = Arc::new(if silent {
             Mix::new_silent()
@@ -256,8 +260,13 @@ impl Api {
                 .own_files
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            own.push(folder);
+            own.push(folder.clone());
         }
+        *self
+            .core
+            .data_folder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(folder);
         {
             let guard = self
                 .core
@@ -365,6 +374,22 @@ impl Api {
             Request::IdentifyWithUrl { track_id, url } => self
                 .identify_with_url(track_id, &url)
                 .map(Response::IdentifyWithUrl),
+            Request::Analyse { track_ids } => self.analyse(&track_ids).map(Response::Analyse),
+            Request::TrackAnalysis { track_id } => {
+                self.track_analysis(track_id).map(Response::TrackAnalysis)
+            }
+            Request::AcceptProposedCue {
+                track_id,
+                proposal_id,
+            } => self
+                .accept_proposed_cue(track_id, proposal_id)
+                .map(Response::AcceptProposedCue),
+            Request::DismissProposedCue {
+                track_id,
+                proposal_id,
+            } => self
+                .dismiss_proposed_cue(track_id, proposal_id)
+                .map(Response::DismissProposedCue),
             Request::JobsSnapshot => self.jobs_snapshot().map(Response::JobsSnapshot),
             Request::CancelJob { job_id } => self.cancel_job(job_id).map(Response::CancelJob),
             Request::PauseJob { job_id } => self.pause_job(job_id).map(Response::PauseJob),
