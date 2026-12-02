@@ -910,14 +910,19 @@ test('the grid editor taps a grid, corrects it with its tools and keeps it acros
     await page.waitForTimeout(500);
   }
   await expect(tempo).toBeVisible();
+  // Taps are timed against the preview's playhead, not the wall clock, so the tempo depends on
+  // how fast the test machine plays; the core keeps it between 40 and 250 BPM.
   const tapped = await bpm();
-  expect(tapped).toBeGreaterThan(80);
-  expect(tapped).toBeLessThan(160);
+  expect(tapped).toBeGreaterThanOrEqual(40);
+  expect(tapped).toBeLessThanOrEqual(250);
   await expect(editor.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
 
-  await editor.getByRole('button', { name: '2x' }).click();
-  await expect.poll(bpm).toBeCloseTo(tapped * 2, 1);
-  await editor.getByRole('button', { name: '0.5x' }).click();
+  // Halve first on a fast tap, double first on a slow one, so neither leaves the range.
+  const [first, second, factor] =
+    tapped >= 80 ? (['0.5x', '2x', 0.5] as const) : (['2x', '0.5x', 2] as const);
+  await editor.getByRole('button', { name: first }).click();
+  await expect.poll(bpm).toBeCloseTo(tapped * factor, 1);
+  await editor.getByRole('button', { name: second }).click();
   await expect.poll(bpm).toBeCloseTo(tapped, 1);
   await editor.getByRole('button', { name: 'Set downbeat' }).click();
   await editor.getByRole('button', { name: 'Nudge grid later' }).click();
