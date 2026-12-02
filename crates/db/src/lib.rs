@@ -9,6 +9,7 @@ mod identification_settings;
 mod identity;
 mod jobs;
 mod operations;
+mod phrases;
 mod prep;
 mod prep_writes;
 mod preview_settings;
@@ -49,6 +50,7 @@ pub use identity::{
     StoredTrackRelinkTarget,
 };
 pub use operations::{AssetFile, StoredOperation, StoredStep};
+pub use phrases::TrackCueProposal;
 pub use prep::{BatchTagOperation, PrepStageFacts};
 pub use prep_writes::{FileDecision, FileRevision};
 pub use quality::StoredQuality;
@@ -77,7 +79,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 29] = [
+const MIGRATIONS: [&str; 30] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -107,6 +109,7 @@ const MIGRATIONS: [&str; 29] = [
     include_str!("../migrations/0027_analysis.sql"),
     include_str!("../migrations/0028_waveform_overview.sql"),
     include_str!("../migrations/0029_energy_traits.sql"),
+    include_str!("../migrations/0030_phrase_cues.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
