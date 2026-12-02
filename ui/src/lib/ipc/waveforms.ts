@@ -1,6 +1,6 @@
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 
-import { readOverviews } from '../mix/frames';
+import { readOverviews, readWaveform, type WaveformFrame } from '../mix/frames';
 
 /**
  * Where the page loads the waveform overviews of some tracks: the desktop's `waveforms` scheme,
@@ -16,4 +16,13 @@ export async function fetchOverviews(trackIds: readonly number[]): Promise<(Uint
   const response = await fetch(overviewsUrl(trackIds));
   if (!response.ok) throw new Error(`Waveforms did not load (${response.status}).`);
   return readOverviews(await response.arrayBuffer());
+}
+
+/** One track's whole waveform, for the grid editor to zoom into. */
+export async function fetchTrackWaveform(trackId: number): Promise<WaveformFrame> {
+  const query = `?track=${trackId}`;
+  const url = isTauri() ? `${convertFileSrc('', 'waveforms')}${query}` : `/waveforms${query}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The waveform did not load (${response.status}).`);
+  return readWaveform(await response.arrayBuffer());
 }

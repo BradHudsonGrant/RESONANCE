@@ -4,12 +4,12 @@ import { BIN_BYTES, type WaveformFrame } from './frames';
 export const SECONDS_IN_VIEW = 10;
 
 /** Bins in one row of a waveform texture. Rows keep long tracks inside the texture size limit. */
-const ROW = 4096;
+export const LANE_ROW = 4096;
 
 /** The most bins one column reads. Past this the lane is zoomed out further than it ever is. */
 const MOST_BINS_PER_COLUMN = 32;
 
-const VERTEX = `#version 300 es
+export const LANE_VERTEX = `#version 300 es
 void main() {
   // One triangle that covers the viewport.
   vec2 corner = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
@@ -21,7 +21,7 @@ void main() {
 // band inside it is brighter the lower it is, so kicks and bass read as the solid core and hats as
 // a fringe, with no colour. Columns are whole device pixels and nothing is blended, so the bars
 // are one pixel wide with hard edges. Played bars use Text; upcoming bars use Text 2.
-const FRAGMENT = `#version 300 es
+export const LANE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uBins;
@@ -38,7 +38,7 @@ uniform vec3 uPlayed;
 uniform vec3 uPlayhead;
 out vec4 outColor;
 
-const int ROW = ${ROW};
+const int ROW = ${LANE_ROW};
 const int MOST_BINS = ${MOST_BINS_PER_COLUMN};
 
 void main() {
@@ -73,7 +73,7 @@ void main() {
   outColor = vec4(mix(uBackground, tone, brightness), 1.0);
 }`;
 
-const UNIFORMS = [
+export const LANE_UNIFORMS = [
   'uBins',
   'uLane',
   'uBinCount',
@@ -88,8 +88,8 @@ const UNIFORMS = [
   'uPlayhead',
 ] as const;
 
-type Rgb = [number, number, number];
-type Locations = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
+export type Rgb = [number, number, number];
+type Locations = Record<(typeof LANE_UNIFORMS)[number], WebGLUniformLocation | null>;
 
 export interface Palette {
   background: Rgb;
@@ -154,8 +154,8 @@ export class MixRenderer {
     this.#gl = gl;
     const program = gl.createProgram();
     for (const [type, source] of [
-      [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, FRAGMENT],
+      [gl.VERTEX_SHADER, LANE_VERTEX],
+      [gl.FRAGMENT_SHADER, LANE_FRAGMENT],
     ] as const) {
       const shader = gl.createShader(type);
       if (!shader) throw new Error('The mix view could not make a shader.');
@@ -170,7 +170,7 @@ export class MixRenderer {
       throw new Error(gl.getProgramInfoLog(program) ?? 'The mix view shaders did not link.');
     gl.useProgram(program);
     this.#at = Object.fromEntries(
-      UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+      LANE_UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
     ) as Locations;
     gl.uniform1i(this.#at.uBins, 0);
     gl.bindVertexArray(gl.createVertexArray());
@@ -205,11 +205,11 @@ export class MixRenderer {
     const gl = this.#gl;
     const lane = this.#lanes[frame.deck];
     const count = frame.bins.length / BIN_BYTES;
-    const rows = Math.max(1, Math.ceil(count / ROW));
-    const padded = new Uint8Array(ROW * rows * BIN_BYTES);
+    const rows = Math.max(1, Math.ceil(count / LANE_ROW));
+    const padded = new Uint8Array(LANE_ROW * rows * BIN_BYTES);
     padded.set(frame.bins);
     gl.bindTexture(gl.TEXTURE_2D, lane.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ROW, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, padded);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, LANE_ROW, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, padded);
     lane.binCount = count;
     lane.binsPerSecond = frame.binsPerSecond;
   }

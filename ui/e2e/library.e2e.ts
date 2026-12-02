@@ -882,6 +882,71 @@ test('auto-preview plays each row arrowed to from 30 % in, and is kept across a 
   await player.getByRole('slider', { name: 'Volume' }).fill('100');
 });
 
+test('the grid editor taps a grid, corrects it with its tools and keeps it across a reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  const player = page.getByRole('contentinfo', { name: 'Player' });
+  const editor = inspector.getByRole('region', { name: 'Beat grid' });
+  const tempo = editor.getByText(/^\d+\.\d\d BPM$/);
+  const bpm = async () => Number.parseFloat((await tempo.textContent()) ?? '');
+
+  // The test stays silent: the preview and its clicks play at zero volume.
+  await player.getByRole('slider', { name: 'Volume' }).fill('0');
+  await table.getByText('Ada Marsh - First Light').click();
+  await expect(editor).toContainText('No beat grid yet');
+  await expect(editor.getByRole('button', { name: 'Set downbeat' })).toBeDisabled();
+
+  await inspector.getByRole('button', { name: 'Play Ada Marsh - First Light' }).click();
+  await expect(player.locator('.time.elapsed')).not.toHaveText('0:00', { timeout: 5_000 });
+  const tap = editor.getByRole('button', { name: 'Tap' });
+  for (let beat = 0; beat < 4; beat += 1) {
+    await tap.click();
+    await page.waitForTimeout(500);
+  }
+  await expect(tempo).toBeVisible();
+  const tapped = await bpm();
+  expect(tapped).toBeGreaterThan(80);
+  expect(tapped).toBeLessThan(160);
+  await expect(editor.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
+
+  await editor.getByRole('button', { name: '2x' }).click();
+  await expect.poll(bpm).toBeCloseTo(tapped * 2, 1);
+  await editor.getByRole('button', { name: '0.5x' }).click();
+  await expect.poll(bpm).toBeCloseTo(tapped, 1);
+  await editor.getByRole('button', { name: 'Set downbeat' }).click();
+  await editor.getByRole('button', { name: 'Nudge grid later' }).click();
+  await editor.getByRole('button', { name: 'Warp marker' }).click();
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+
+  const metronome = editor.getByRole('button', { name: 'Metronome' });
+  await metronome.click();
+  await expect(metronome).toHaveAttribute('aria-pressed', 'true');
+  // The editor's keys stay in the editor: M turns the metronome off and the shell ignores it.
+  await metronome.press('m');
+  await expect(metronome).toHaveAttribute('aria-pressed', 'false');
+
+  await player.getByRole('button', { name: 'Pause', exact: true }).click();
+  const corrected = await tempo.textContent();
+
+  await page.reload();
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await table.getByText('Ada Marsh - First Light').click();
+  await expect(tempo).toHaveText(corrected ?? '');
+  await expect(editor.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
+
+  // At the smallest window the editor's tools wrap inside the inspector sheet.
+  await page.setViewportSize({ width: 1100, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1100);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await player.getByRole('slider', { name: 'Volume' }).fill('100');
+});
+
 test('missing files stay in the library and collections, warn on mismatched audio, and relink to moved copies', async ({
   page,
 }) => {

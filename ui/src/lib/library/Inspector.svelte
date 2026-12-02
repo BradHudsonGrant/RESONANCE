@@ -14,6 +14,7 @@
   import type { TrackQuality } from '../ipc/bindings/TrackQuality';
   import CollectionMenu from './CollectionMenu.svelte';
   import CopiesAndVersions from './CopiesAndVersions.svelte';
+  import GridEditor, { type GridClient } from './GridEditor.svelte';
   import { copyGroup } from './copies';
   import { audioSummary, duration, fileSize, level, tempo, trackSeed } from './format';
   import { keyDetail } from './key-notation.svelte';
@@ -24,6 +25,10 @@
     inSheet?: boolean;
     previewTrackId?: number | null;
     previewPlaying?: boolean;
+    previewPositionMs?: number;
+    onpreviewseek?: (positionMs: number) => void;
+    /** The core, for the beat grid editor. No editor without it. */
+    gridClient?: GridClient;
     collections?: LibraryCollection[];
     activeCollection?: LibraryCollection | null;
     onclose: () => void;
@@ -55,6 +60,9 @@
     inSheet = false,
     previewTrackId = null,
     previewPlaying = false,
+    previewPositionMs = 0,
+    onpreviewseek,
+    gridClient,
     collections = [],
     activeCollection = null,
     onclose,
@@ -370,6 +378,19 @@
           {/each}
         </div>
       </div>
+
+      {#if gridClient && !isMissing}
+        <ModularDivider />
+
+        <GridEditor
+          trackId={track.id}
+          client={gridClient}
+          previewing={isPreviewTrack}
+          playing={isPreviewPlaying}
+          positionMs={isPreviewTrack ? previewPositionMs : 0}
+          onseek={onpreviewseek}
+        />
+      {/if}
 
       {#if checked?.checked}
         <ModularDivider />

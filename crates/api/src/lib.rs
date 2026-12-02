@@ -1,5 +1,6 @@
 pub mod artwork;
 mod auto_preview;
+mod beat_grid;
 mod collections;
 pub mod command;
 mod copies;
@@ -521,6 +522,16 @@ impl Api {
             Request::TrackQuality { track_id } => {
                 self.track_quality(track_id).map(Response::TrackQuality)
             }
+            Request::BeatGrid { track_id } => self.beat_grid(track_id).map(Response::BeatGrid),
+            Request::EditBeatGrid { track_id, edit } => self
+                .edit_beat_grid(track_id, edit)
+                .map(Response::EditBeatGrid),
+            Request::ResetBeatGrid { track_id } => {
+                self.reset_beat_grid(track_id).map(Response::ResetBeatGrid)
+            }
+            Request::PreviewMetronome { track_id, on } => self
+                .preview_metronome(track_id, on)
+                .map(Response::PreviewMetronome),
             Request::TrackArtwork { track_id } => {
                 self.track_artwork(track_id).map(Response::TrackArtwork)
             }
