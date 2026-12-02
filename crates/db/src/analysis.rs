@@ -382,6 +382,13 @@ impl Database {
         Ok(())
     }
 
+    /// Drops the user's grid, so the track shows the automatic one again.
+    pub fn clear_beat_grid_user(&mut self, track_id: i64) -> Result<(), DbError> {
+        self.connection
+            .execute("DELETE FROM beat_grid_user WHERE track_id = ?1", [track_id])?;
+        Ok(())
+    }
+
     /// The user's grid if there is one, else the automatic grid of the track's primary file
     /// moved into track time.
     pub fn effective_beat_grid(&self, track_id: i64) -> Result<Option<EffectiveBeatGrid>, DbError> {
@@ -405,7 +412,12 @@ impl Database {
                 provenance: AnalysisProvenance::ConfirmedByUser,
             }));
         }
+        self.auto_beat_grid(track_id)
+    }
 
+    /// The automatic grid of the track's primary file, moved into track time, whether or not
+    /// the user has corrected it.
+    pub fn auto_beat_grid(&self, track_id: i64) -> Result<Option<EffectiveBeatGrid>, DbError> {
         let auto = self
             .connection
             .query_row(

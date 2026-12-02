@@ -20,6 +20,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use crate::DECKS;
 use crate::decode::DeckFeed;
 use crate::error::EngineError;
+use crate::metronome::{Metronome, MetronomeBeats};
 use crate::preview::PreviewFeed;
 use crate::published::{ClockReading, Published};
 
@@ -41,6 +42,7 @@ const CONTROL_CAPACITY: usize = 128;
 pub(crate) enum RetiredFeed {
     Deck(DeckFeed),
     Preview(PreviewFeed),
+    Metronome(MetronomeBeats),
 }
 
 impl RetiredFeed {
@@ -48,6 +50,7 @@ impl RetiredFeed {
         match self {
             Self::Deck(feed) => drop(feed),
             Self::Preview(feed) => drop(feed),
+            Self::Metronome(beats) => drop(beats),
         }
     }
 }
@@ -73,6 +76,10 @@ pub(crate) enum Control {
     },
     PreviewSetGain {
         gain: f32,
+    },
+    /// Beats to click on in the preview channel, or none to stop.
+    PreviewMetronome {
+        beats: Option<MetronomeBeats>,
     },
 }
 
@@ -308,6 +315,7 @@ struct Renderer {
     retired: Producer<RetiredFeed>,
     decks: [Deck; DECKS],
     preview: PreviewChannel,
+    metronome: Metronome,
     published: Arc<Published>,
     channels: usize,
     gain_alpha: f32,
@@ -334,6 +342,7 @@ impl Renderer {
                 target_gain: 1.0,
                 ..PreviewChannel::default()
             },
+            metronome: Metronome::new(48_000),
             published: Arc::clone(published),
             channels: 2,
             gain_alpha: 0.0,
@@ -348,6 +357,7 @@ impl Renderer {
 
     fn set_format(&mut self, sample_rate: u32, channels: usize) {
         self.channels = channels.max(1);
+        self.metronome.set_rate(sample_rate);
         let tau_samples = GAIN_RAMP_TAU_SECONDS * (sample_rate.max(1) as f32);
         self.gain_alpha = 1.0 - (-1.0 / tau_samples).exp();
     }
@@ -381,13 +391,22 @@ impl Renderer {
             reading.deck_state_seq[index] = deck.state_seq;
             deck.render(index, out, self.channels, frames, &self.published);
         }
-        self.preview.render(
+        let heard = self.preview.render(
             out,
             self.channels,
             frames,
             &mut self.retired,
             self.gain_alpha,
         );
+        if let Some((from_frame, played)) = heard {
+            self.metronome.render(
+                out,
+                self.channels,
+                from_frame,
+                played,
+                self.preview.target_gain,
+            );
+        }
         self.published.clock.publish(&reading);
         self.count(u32::try_from(frames).unwrap_or(u32::MAX), entered);
     }
@@ -445,6 +464,11 @@ impl Renderer {
             }
             Control::PreviewSetGain { gain } => {
                 self.preview.target_gain = gain.clamp(0.0, 1.0);
+            }
+            Control::PreviewMetronome { beats } => {
+                if let Some(old) = self.metronome.replace(beats) {
+                    let _ = self.retired.push(RetiredFeed::Metronome(old));
+                }
             }
         }
     }
@@ -584,7 +608,7 @@ impl PreviewChannel {
         frames: usize,
         retired: &mut Producer<RetiredFeed>,
         alpha: f32,
-    ) {
+    ) -> Option<(u64, usize)> {
         if let Some(mut fading) = self.fading_feed.take() {
             let faded_frames = mix_chunk_with_ramp(
                 &mut fading.samples,
@@ -609,12 +633,14 @@ impl PreviewChannel {
         let Some(feed) = self.feed.as_mut() else {
             self.playing = false;
             self.current_gain = 0.0;
-            return;
+            return None;
         };
         let desired_gain = if self.playing { self.target_gain } else { 0.0 };
         if !self.playing && self.current_gain == 0.0 {
-            return;
+            return None;
         }
+        let from_frame = self.played_frames;
+        let was_playing = self.playing;
 
         let consumed = mix_chunk_with_ramp(
             &mut feed.samples,
@@ -640,6 +666,7 @@ impl PreviewChannel {
             self.ended = true;
             self.current_gain = 0.0;
         }
+        (was_playing && consumed > 0).then_some((from_frame, consumed))
     }
 }
 
@@ -957,6 +984,40 @@ mod tests {
             retired += 1;
         }
         assert_eq!(retired, 3, "two skipped tracks and the faded one");
+    }
+
+    #[test]
+    fn the_metronome_clicks_on_its_beat_sample_only_while_the_preview_plays() {
+        let mut harness = Harness::new();
+        harness.send(Control::PreviewLoad {
+            feed: preview_feed(2000, 0.0, 0.0, false),
+            play: true,
+        });
+        // 2 ms in at 48 kHz is frame 96.
+        harness.send(Control::PreviewMetronome {
+            beats: Some(MetronomeBeats {
+                beats_s: vec![0.002, 0.05].into_boxed_slice(),
+                first_downbeat: 0,
+            }),
+        });
+        let out = harness.render(480);
+        let sounding = out.chunks(2).position(|frame| frame[0] != 0.0);
+        assert_eq!(sounding, Some(97));
+        assert!(out.chunks(2).all(|frame| frame[0] == frame[1]));
+
+        harness.send(Control::PreviewPlay {
+            playing: false,
+            state_seq: 2,
+        });
+        let paused = harness.render(2400);
+        assert!(paused.iter().all(|sample| *sample == 0.0));
+
+        harness.send(Control::PreviewMetronome { beats: None });
+        harness.render(16);
+        assert!(matches!(
+            harness.retired.pop(),
+            Ok(RetiredFeed::Metronome(_))
+        ));
     }
 
     #[test]

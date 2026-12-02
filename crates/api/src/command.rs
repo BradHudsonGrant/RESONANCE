@@ -385,6 +385,29 @@ pub enum Request {
         #[ts(type = "number")]
         track_id: i64,
     },
+    /// The beat grid a track shows, and where it came from.
+    BeatGrid {
+        #[ts(type = "number")]
+        track_id: i64,
+    },
+    /// Corrects a track's grid. The result is stored as the user's grid, which every later
+    /// analysis leaves alone.
+    EditBeatGrid {
+        #[ts(type = "number")]
+        track_id: i64,
+        edit: BeatGridEdit,
+    },
+    /// Drops the user's grid, so the track shows the automatic one again.
+    ResetBeatGrid {
+        #[ts(type = "number")]
+        track_id: i64,
+    },
+    /// Clicks on every beat of the previewed track's grid while it plays, or stops clicking.
+    PreviewMetronome {
+        #[ts(type = "number")]
+        track_id: i64,
+        on: bool,
+    },
     /// The picture a track shows and the release picture identification proposes for it.
     TrackArtwork {
         #[ts(type = "number")]
@@ -673,6 +696,10 @@ pub enum Response {
     ConvertTrack(ConvertedFile),
     RepairTrack(ConvertedFile),
     TrackQuality(TrackQuality),
+    BeatGrid(TrackBeatGrid),
+    EditBeatGrid(TrackBeatGrid),
+    ResetBeatGrid(TrackBeatGrid),
+    PreviewMetronome(bool),
     TrackArtwork(TrackArtwork),
     AcceptProposedArtwork(TrackArtwork),
     SkipProposedArtwork(TrackArtwork),
@@ -1153,6 +1180,69 @@ pub struct TrackQuality {
     pub spectral_cutoff_hz: Option<f64>,
     /// Most serious first.
     pub flags: Vec<TrackQualityFlag>,
+}
+
+/// One beat-grid correction. Times are in seconds of the track's file, as its waveform and the
+/// preview show them.
+#[derive(Debug, Clone, PartialEq, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum BeatGridEdit {
+    /// Moves every beat; positive is later.
+    Shift {
+        delta_ms: f64,
+    },
+    Halve,
+    Double,
+    /// Makes the beat nearest `at_s` beat 1 of its bar.
+    SetDownbeat {
+        at_s: f64,
+    },
+    /// Builds a constant grid from tapped beats.
+    TapTempo {
+        taps_s: Vec<f64>,
+    },
+    /// Moves the beat nearest `at_s` there and pins it.
+    AddWarpMarker {
+        at_s: f64,
+    },
+    /// Moves the pinned beat at index `beat` to `to_s`.
+    MoveWarpMarker {
+        beat: u32,
+        to_s: f64,
+    },
+}
+
+/// The grid a track shows, in seconds of the track's file.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct ShownBeatGrid {
+    pub bpm: f64,
+    pub beats_s: Vec<f64>,
+    /// Index into `beats_s` of bar 1, beat 1. Beats before it are the pickup.
+    pub first_downbeat: u32,
+    /// Indexes into `beats_s` of the beats warp markers pin.
+    pub warp_markers: Vec<u32>,
+    /// The tempo drifts, as on a vinyl rip.
+    pub variable: bool,
+    /// The user made or corrected it.
+    pub confirmed: bool,
+    /// How sure the analysis was, for a grid the user has not touched.
+    pub confidence: Option<f32>,
+    /// The analysis was unsure enough that the user should check the grid.
+    pub needs_check: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct TrackBeatGrid {
+    #[ts(type = "number")]
+    pub track_id: i64,
+    pub duration_s: f64,
+    /// None until the track is analysed or tapped.
+    pub grid: Option<ShownBeatGrid>,
+    /// Whether an analysed grid sits under the user's, for Reset to go back to.
+    pub has_auto: bool,
 }
 
 /// A track's picture by hash. The page loads the bytes from `/artwork/<hash>`.

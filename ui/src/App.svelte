@@ -20,6 +20,7 @@
   import { core } from './lib/ipc/core';
   import { audioPaths, onFileDrop } from './lib/ipc/file-drop';
   import { FilterState } from './lib/library/filters.svelte';
+  import type { GridClient } from './lib/library/GridEditor.svelte';
   import Inspector from './lib/library/Inspector.svelte';
   import Library from './lib/library/Library.svelte';
   import DeleteSheet, { type DeleteClient } from './lib/library/DeleteSheet.svelte';
@@ -92,6 +93,13 @@
       core.call('set_identification_settings', { settings }),
   };
   const desktop = isTauri();
+  const gridClient: GridClient = {
+    load: (trackId) => core.call('beat_grid', { track_id: trackId }),
+    edit: (trackId, edit) => core.call('edit_beat_grid', { track_id: trackId, edit }),
+    reset: (trackId) => core.call('reset_beat_grid', { track_id: trackId }),
+    metronome: (trackId, on) => core.call('preview_metronome', { track_id: trackId, on }),
+  };
+
   const relinkClient: RelinkClient = {
     candidates: (track_id, search_folder) =>
       core.call('relink_candidates', { track_id, search_folder: search_folder ?? null }),
@@ -1070,6 +1078,9 @@
         {track}
         previewTrackId={preview.trackId}
         previewPlaying={preview.playing}
+        previewPositionMs={preview.positionMs}
+        onpreviewseek={(positionMs) => void preview.seek(positionMs)}
+        {gridClient}
         {collections}
         {activeCollection}
         onclose={() => (inspectorHidden = true)}
@@ -1138,6 +1149,9 @@
       inSheet
       previewTrackId={preview.trackId}
       previewPlaying={preview.playing}
+      previewPositionMs={preview.positionMs}
+      onpreviewseek={(positionMs) => void preview.seek(positionMs)}
+      {gridClient}
       {collections}
       {activeCollection}
       onclose={() => (sheetOpen = false)}

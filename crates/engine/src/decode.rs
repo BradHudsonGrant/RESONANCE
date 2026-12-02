@@ -319,6 +319,19 @@ impl Resampler {
     }
 }
 
+/// Decodes the whole file on this thread into the waveform a deck draws, for views that zoom
+/// into a track that is not on a deck.
+pub fn track_waveform(path: &Path) -> Result<Waveform, EngineError> {
+    let mut decoder = Decoder::open(path)?;
+    let mut summariser = Summariser::new(decoder.sample_rate, decoder.channels);
+    let channels = decoder.channels;
+    while let Some(samples) = decoder.next_packet() {
+        let whole = samples.len() - samples.len() % channels;
+        summariser.push(&samples[..whole]);
+    }
+    Ok(summariser.finish())
+}
+
 /// Decodes the whole file on its own thread and leaves its waveform in the returned cell. The
 /// cell stays empty if the file stops decoding before the end of the first packet.
 pub(crate) fn summarise(path: &Path) -> Result<Arc<OnceLock<Arc<Waveform>>>, EngineError> {
