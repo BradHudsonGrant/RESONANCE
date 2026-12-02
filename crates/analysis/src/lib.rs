@@ -1,8 +1,10 @@
+pub mod bars;
 pub mod beats;
 pub mod frontend;
 pub mod key;
 pub mod registry;
 pub mod runtime;
+mod vocal;
 
 use std::fmt;
 use std::io;
