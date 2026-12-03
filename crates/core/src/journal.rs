@@ -16,6 +16,9 @@ pub enum OperationKind {
     AddFile,
     /// Rewrote another app's playlist to name the files that moved, keeping a backup.
     UpdatePlaylist,
+    /// Kept one copy of a recording, moved the others to the bin and folded their tracks into
+    /// the kept one.
+    KeepCopy,
 }
 
 impl OperationKind {
@@ -28,6 +31,7 @@ impl OperationKind {
             Self::ReplaceFile => "replace_file",
             Self::AddFile => "add_file",
             Self::UpdatePlaylist => "update_playlist",
+            Self::KeepCopy => "keep_copy",
         }
     }
 
@@ -40,6 +44,7 @@ impl OperationKind {
             "replace_file" => Some(Self::ReplaceFile),
             "add_file" => Some(Self::AddFile),
             "update_playlist" => Some(Self::UpdatePlaylist),
+            "keep_copy" => Some(Self::KeepCopy),
             _ => None,
         }
     }
@@ -224,6 +229,7 @@ mod tests {
             OperationKind::ReplaceFile,
             OperationKind::AddFile,
             OperationKind::UpdatePlaylist,
+            OperationKind::KeepCopy,
         ] {
             assert_eq!(OperationKind::from_name(kind.name()), Some(kind));
         }

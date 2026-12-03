@@ -790,6 +790,7 @@ pub enum OperationKindName {
     ReplaceFile,
     AddFile,
     UpdatePlaylist,
+    KeepCopy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

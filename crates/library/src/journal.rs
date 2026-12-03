@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use resonance_core::duplicates::Fold;
 use resonance_core::identity::AssetAlignment;
 use resonance_core::journal::{OperationKind, OperationState, Recovery, StepState, recovery};
 use resonance_db::{Database, DbError, StoredOperation, StoredStep};
@@ -54,6 +55,16 @@ pub enum Step {
     },
     /// Adds the file at `path`, relative to `beside_asset_id`'s source, as a track of its own.
     AddTrack { beside_asset_id: i64, path: String },
+    /// Carries the favourite, collections and edited fields that `fold` names from the `folded`
+    /// track over to the `kept` one.
+    FoldTrack {
+        kept: i64,
+        folded: i64,
+        #[serde(with = "fold_json")]
+        fold: Fold,
+    },
+    /// Makes `asset_id` the file its track plays. `before` played until now.
+    MakePrimary { asset_id: i64, before: i64 },
 }
 
 /// What puts one step back.
@@ -90,6 +101,47 @@ pub enum Inverse {
         beside_asset_id: i64,
         path: String,
     },
+    UnfoldTrack {
+        kept: i64,
+        folded: i64,
+        #[serde(with = "fold_json")]
+        fold: Fold,
+    },
+    /// Makes `asset_id` the file its track plays again.
+    RestorePrimary {
+        asset_id: i64,
+    },
+}
+
+/// A fold as the journal stores it.
+mod fold_json {
+    use resonance_core::duplicates::Fold;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Stored {
+        favourite: bool,
+        collection_ids: Vec<i64>,
+        edited_fields: Vec<String>,
+    }
+
+    pub fn serialize<S: Serializer>(fold: &Fold, serializer: S) -> Result<S::Ok, S::Error> {
+        Stored {
+            favourite: fold.favourite,
+            collection_ids: fold.collection_ids.clone(),
+            edited_fields: fold.edited_fields.clone(),
+        }
+        .serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Fold, D::Error> {
+        let stored = Stored::deserialize(deserializer)?;
+        Ok(Fold {
+            favourite: stored.favourite,
+            collection_ids: stored.collection_ids,
+            edited_fields: stored.edited_fields,
+        })
+    }
 }
 
 impl Step {
@@ -132,6 +184,12 @@ impl Step {
                 beside_asset_id: *beside_asset_id,
                 path: path.clone(),
             },
+            Self::FoldTrack { kept, folded, fold } => Inverse::UnfoldTrack {
+                kept: *kept,
+                folded: *folded,
+                fold: fold.clone(),
+            },
+            Self::MakePrimary { before, .. } => Inverse::RestorePrimary { asset_id: *before },
         }
     }
 
@@ -146,7 +204,9 @@ impl Step {
             Self::HideAsset { .. }
             | Self::TagFile { .. }
             | Self::AttachReplacement { .. }
-            | Self::AddTrack { .. } => false,
+            | Self::AddTrack { .. }
+            | Self::FoldTrack { .. }
+            | Self::MakePrimary { .. } => false,
             Self::TrashFile { path, .. } | Self::RemoveFile { path, .. } => !exists(path),
         }
     }
@@ -449,6 +509,17 @@ pub fn run_step(
         } => {
             return replace::add_beside(database, operation_id, position, *beside_asset_id, path);
         }
+        Step::FoldTrack { kept, folded, fold } => {
+            return Ok(database.fold_track_into(operation_id, position, *kept, *folded, fold)?);
+        }
+        Step::MakePrimary { asset_id, .. } => {
+            return Ok(database.make_primary_asset(
+                operation_id,
+                position,
+                *asset_id,
+                StepState::Done,
+            )?);
+        }
     }
     Ok(database.set_step(operation_id, position, StepState::Done)?)
 }
@@ -591,6 +662,17 @@ fn put_back(
                 position,
                 *beside_asset_id,
                 path,
+            )?);
+        }
+        Inverse::UnfoldTrack { kept, folded, fold } => {
+            return Ok(database.unfold_track(operation_id, position, *kept, *folded, fold)?);
+        }
+        Inverse::RestorePrimary { asset_id } => {
+            return Ok(database.make_primary_asset(
+                operation_id,
+                position,
+                *asset_id,
+                StepState::Undone,
             )?);
         }
     }
@@ -750,7 +832,8 @@ pub fn recover(database: &mut Database) -> Result<Vec<Recovered>, JournalError> 
             OperationKind::DeleteFiles
             | OperationKind::DeleteFilesForGood
             | OperationKind::ReplaceFile
-            | OperationKind::AddFile => recover_steps(database, &operation),
+            | OperationKind::AddFile
+            | OperationKind::KeepCopy => recover_steps(database, &operation),
             OperationKind::UpdatePlaylist => playlist_update::recover(database, &operation),
         };
         match outcome {

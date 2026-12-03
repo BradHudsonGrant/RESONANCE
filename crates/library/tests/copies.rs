@@ -6,10 +6,14 @@ use lofty::config::WriteOptions;
 use lofty::prelude::{Accessor, AudioFile, TaggedFileExt};
 use lofty::tag::{Tag, TagType};
 use resonance_core::duplicates::{PairKind, VersionEvidence, shared_segment};
+use resonance_core::journal::{OperationKind, OperationState};
+use resonance_core::library::TagField;
+use resonance_core::replace::CueKind;
 use resonance_db::Database;
 use resonance_fixtures::signal::Signal;
 use resonance_library::copies::{CopiesError, TrackCopies, find_copies, keep_copy};
 use resonance_library::identity::identify_pending;
+use resonance_library::journal::{Step, begin, byte_hash_hex, recover, run_step, undo};
 use resonance_library::scan::scan;
 
 fn test_folder(name: &str) -> PathBuf {
@@ -227,22 +231,56 @@ fn a_radio_edit_and_an_extended_mix_of_one_stem_are_versions_and_never_removed()
         .expect("extended mix")
         .file
         .asset_id;
-    let mut removed = Vec::new();
-    let kept = keep_copy(&mut database, radio_track, extended_asset, |path| {
-        removed.push(path.to_owned());
-        Ok(())
-    });
+    let kept = keep_copy(&mut database, radio_track, extended_asset);
     assert!(
         matches!(kept, Err(CopiesError::NotACopy { .. })),
         "{kept:?}"
     );
-    assert!(removed.is_empty());
     assert_eq!(database.tracks().expect("tracks").len(), 3);
 }
 
-#[test]
-fn keeping_one_copy_moves_the_others_out_and_keeps_collections_and_versions() {
-    let folder = test_folder("copies-keep");
+/// What a track shows that keeping a copy must carry over and undo must split again.
+#[derive(Debug, PartialEq)]
+struct Shown {
+    favourite: bool,
+    collections: Vec<i64>,
+    user_tags: Vec<(TagField, String)>,
+}
+
+fn shown(database: &Database, track_id: i64) -> Option<Shown> {
+    database
+        .tracks()
+        .expect("tracks")
+        .into_iter()
+        .find(|track| track.track_id == track_id)
+        .map(|track| Shown {
+            favourite: track.favourite,
+            collections: track
+                .collections
+                .iter()
+                .map(|collection| collection.id)
+                .collect(),
+            user_tags: track.user_tags,
+        })
+}
+
+struct ThreeCopies {
+    wav: PathBuf,
+    copy: PathBuf,
+    flac: PathBuf,
+    dub: PathBuf,
+    database: Database,
+    wav_track: i64,
+    copy_track: i64,
+    flac_track: i64,
+    warm_up: i64,
+}
+
+/// Three copies of one recording on three tracks, and a version of it. The copy is a favourite
+/// in a collection with a hot cue, and the FLAC has an edited genre. The folder is named after
+/// the test so two runs never share a bin entry.
+fn three_copies(test: &str) -> ThreeCopies {
+    let folder = test_folder(test);
     let master = song(40.0, 22_050, 23);
     let wav = folder.join("First Light.wav");
     master.write_wav(&wav).expect("wav");
@@ -256,48 +294,175 @@ fn keeping_one_copy_moves_the_others_out_and_keeps_collections_and_versions() {
     tag(&dub, "First Light (Dub)", "Ada Marsh");
 
     let mut database = library(&folder);
+    let wav_track = track_of(&database, "First Light.wav");
     let copy_track = track_of(&database, "First Light copy.wav");
+    let flac_track = track_of(&database, "First Light.flac");
     database
         .set_track_favourite(copy_track, true)
         .expect("favourite");
-    let crate_collection = database.create_collection("Warm up").expect("collection");
+    let warm_up = database
+        .create_collection("Warm up")
+        .expect("collection")
+        .id;
     database
-        .add_tracks_to_collection(crate_collection.id, &[copy_track])
+        .add_tracks_to_collection(warm_up, &[copy_track])
         .expect("added");
+    database
+        .set_user_tags(
+            &[flac_track],
+            &[(TagField::Genre, Some("Deep house".to_owned()))],
+        )
+        .expect("user tag");
+    database
+        .add_cue(copy_track, CueKind::Hot, 12.0)
+        .expect("cue");
+    ThreeCopies {
+        wav,
+        copy,
+        flac,
+        dub,
+        database,
+        wav_track,
+        copy_track,
+        flac_track,
+        warm_up,
+    }
+}
 
-    let wav_track = track_of(&database, "First Light.wav");
+#[test]
+fn keeping_one_of_three_copies_and_undoing_splits_the_tracks_again() {
+    let ThreeCopies {
+        wav,
+        copy,
+        flac,
+        dub,
+        mut database,
+        wav_track,
+        copy_track,
+        flac_track,
+        warm_up,
+    } = three_copies("copies-keep-undo");
+    let before: Vec<Option<Shown>> = [wav_track, copy_track, flac_track]
+        .iter()
+        .map(|track| shown(&database, *track))
+        .collect();
+    let copy_hash = byte_hash_hex(&copy).expect("hash");
+    let flac_hash = byte_hash_hex(&flac).expect("hash");
+
     let found = find_copies(&database, wav_track).expect("copies");
     assert_eq!(found.copies.len(), 2, "{found:#?}");
     assert_eq!(found.versions.len(), 1, "{found:#?}");
     let keep = found.files[0].file.asset_id;
 
-    let mut removed = Vec::new();
-    let kept = keep_copy(&mut database, copy_track, keep, |path| {
-        removed.push(path.to_owned());
-        fs::remove_file(path)
-    })
-    .expect("kept");
+    let kept = keep_copy(&mut database, copy_track, keep).expect("kept");
     assert_eq!(kept.track_id, wav_track);
-    assert_eq!(removed.len(), 2);
+    assert_eq!(kept.removed.len(), 2);
+    let operation = kept.operation.expect("journaled");
+    assert_eq!(operation.kind, OperationKind::KeepCopy);
+    assert_eq!(operation.state, OperationState::Applied);
+    assert_eq!(
+        operation.summary,
+        "Kept 1 copy of First Light and moved 2 files to the bin"
+    );
     assert!(wav.is_file() && dub.is_file());
     assert!(!copy.exists() && !flac.exists());
 
-    let tracks = database.tracks().expect("tracks");
-    assert_eq!(tracks.len(), 2);
-    let kept_row = tracks
-        .iter()
-        .find(|track| track.track_id == wav_track)
-        .expect("kept track");
-    assert!(kept_row.favourite);
+    assert_eq!(database.tracks().expect("tracks").len(), 2);
     assert_eq!(
-        kept_row
-            .collections
-            .iter()
-            .map(|collection| collection.id)
-            .collect::<Vec<_>>(),
-        vec![crate_collection.id]
+        shown(&database, wav_track),
+        Some(Shown {
+            favourite: true,
+            collections: vec![warm_up],
+            user_tags: vec![(TagField::Genre, "Deep house".to_owned())],
+        })
     );
+    assert_eq!(shown(&database, copy_track), None);
+    assert_eq!(shown(&database, flac_track), None);
     let after = find_copies(&database, wav_track).expect("copies");
     assert!(after.copies.is_empty());
     assert_eq!(after.versions.len(), 1);
+    assert_eq!(
+        database.recent_operations(10).expect("history")[0].id,
+        operation.id
+    );
+
+    let undone = undo(&mut database, operation.id).expect("undone");
+    assert_eq!(undone.state, OperationState::Undone);
+    assert_eq!(byte_hash_hex(&copy).expect("copy back"), copy_hash);
+    assert_eq!(byte_hash_hex(&flac).expect("flac back"), flac_hash);
+    assert_eq!(database.tracks().expect("tracks").len(), 4);
+    let restored: Vec<Option<Shown>> = [wav_track, copy_track, flac_track]
+        .iter()
+        .map(|track| shown(&database, *track))
+        .collect();
+    assert_eq!(restored, before);
+    assert_eq!(database.cues(copy_track).expect("cues").len(), 1);
+    let again = find_copies(&database, wav_track).expect("copies");
+    assert_eq!(again.copies.len(), 2, "{again:#?}");
+    assert_eq!(again.files[0].file.asset_id, keep);
+}
+
+#[test]
+fn keeping_a_copy_the_app_stopped_in_the_middle_of_is_put_back() {
+    let ThreeCopies {
+        copy,
+        flac,
+        mut database,
+        wav_track,
+        copy_track,
+        flac_track,
+        ..
+    } = three_copies("copies-keep-crash");
+    let before: Vec<Option<Shown>> = [wav_track, copy_track, flac_track]
+        .iter()
+        .map(|track| shown(&database, *track))
+        .collect();
+    let keep = find_copies(&database, wav_track).expect("copies").files[0]
+        .file
+        .asset_id;
+
+    // Keep the copy, then put it back by hand and replay its steps up to the first file in the
+    // bin, as if the app stopped there.
+    let operation = keep_copy(&mut database, wav_track, keep)
+        .expect("kept")
+        .operation
+        .expect("journaled");
+    undo(&mut database, operation.id).expect("undone");
+    let steps = database.operation_steps(operation.id).expect("steps");
+    let plan: Vec<Step> = steps
+        .iter()
+        .map(|stored| serde_json::from_str(&stored.forward_json).expect("step"))
+        .collect();
+    let first_trash = plan
+        .iter()
+        .position(|step| matches!(step, Step::TrashFile { .. }))
+        .expect("a file to the bin");
+    let crashed = begin(
+        &mut database,
+        OperationKind::KeepCopy,
+        &operation.summary,
+        "{}",
+        &plan,
+    )
+    .expect("journaled");
+    for position in 0..=first_trash {
+        run_step(
+            &mut database,
+            crashed,
+            u32::try_from(position).expect("position"),
+        )
+        .expect("step runs");
+    }
+    assert!(!copy.exists() || !flac.exists());
+
+    let recovered = recover(&mut database).expect("recovered");
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].state, OperationState::RolledBack);
+    assert!(copy.is_file() && flac.is_file());
+    let restored: Vec<Option<Shown>> = [wav_track, copy_track, flac_track]
+        .iter()
+        .map(|track| shown(&database, *track))
+        .collect();
+    assert_eq!(restored, before);
+    assert!(recover(&mut database).expect("nothing left").is_empty());
 }
