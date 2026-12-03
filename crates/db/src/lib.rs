@@ -28,6 +28,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use resonance_core::analysis_display::energy_level;
 use resonance_core::quality::QualityFlag;
 
 pub use analysis::{AnalysisCandidate, EffectiveBeatGrid};
@@ -79,7 +80,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 31] = [
+const MIGRATIONS: [&str; 32] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -111,6 +112,7 @@ const MIGRATIONS: [&str; 31] = [
     include_str!("../migrations/0029_energy_traits.sql"),
     include_str!("../migrations/0030_phrase_cues.sql"),
     include_str!("../migrations/0031_dismissed_cue_proposals.sql"),
+    include_str!("../migrations/0032_analysed_pills.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -243,6 +245,10 @@ pub struct TrackRow {
     pub added_ns: i64,
     /// The most serious problem the quality check found in the file.
     pub quality: Option<QualityFlag>,
+    /// Every analyser has been through the file's recording.
+    pub analysed: bool,
+    /// The recording's analysed energy as a meter level from 1 to 5.
+    pub energy_level: Option<u8>,
 }
 
 /// The connection that writes. Readers open their own.
@@ -665,6 +671,8 @@ const TRACKS_IN_ORDER: &str = concat!(
          asset.channels, asset.bit_depth, asset.bitrate_kbps, track.favourite, asset.missing_since,
          asset.artwork_hash, track.added_ns, ",
     quality::worst_flag_sql!(),
+    ", ",
+    analysis::analysis_columns_sql!(),
     "
      FROM source
      CROSS JOIN asset ON asset.source_id = source.id
@@ -703,6 +711,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
     let artwork: Option<String> = row.get(14)?;
     let added_ns: i64 = row.get(15)?;
     let quality = quality::parse_worst_flag(row.get(16)?)?;
+    let analysed: bool = row.get(17)?;
+    let energy: Option<f64> = row.get(18)?;
     let track = TrackRow {
         track_id: row.get(1)?,
         source_folder: row.get(2)?,
@@ -721,6 +731,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
         artwork,
         added_ns,
         quality,
+        analysed,
+        energy_level: energy.map(|value| energy_level(value as f32)),
     };
     Ok((row.get(0)?, track))
 }

@@ -23,6 +23,8 @@ fn pill_name(pill: FilterPill) -> Option<&'static str> {
         FilterPill::All => None,
         FilterPill::Favourites => Some("favourites"),
         FilterPill::Recent => Some("recent"),
+        FilterPill::Analysed => Some("analysed"),
+        FilterPill::Unanalysed => Some("unanalysed"),
     }
 }
 
@@ -30,6 +32,8 @@ fn pill_from_name(name: Option<&str>) -> FilterPill {
     match name {
         Some("favourites") => FilterPill::Favourites,
         Some("recent") => FilterPill::Recent,
+        Some("analysed") => FilterPill::Analysed,
+        Some("unanalysed") => FilterPill::Unanalysed,
         _ => FilterPill::All,
     }
 }

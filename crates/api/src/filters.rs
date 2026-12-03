@@ -190,6 +190,8 @@ fn smart_views(library: &Database) -> Result<Vec<SmartView>, ApiError> {
                     FilterPill::All => None,
                     FilterPill::Favourites => Some(TrackFilterPill::Favourites),
                     FilterPill::Recent => Some(TrackFilterPill::Recent),
+                    FilterPill::Analysed => Some(TrackFilterPill::Analysed),
+                    FilterPill::Unanalysed => Some(TrackFilterPill::Unanalysed),
                 },
                 filters: Some(view.terms.iter().map(api_term).collect()),
                 ..TrackQuery::default()

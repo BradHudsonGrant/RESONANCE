@@ -10,6 +10,9 @@ pub enum FilterPill {
     All,
     Favourites,
     Recent,
+    /// Tracks whose recording has been through every analyser.
+    Analysed,
+    Unanalysed,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

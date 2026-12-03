@@ -127,6 +127,18 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "removable": true
     },
     {
+      "id": "energy",
+      "label": "Energy",
+      "group": "track",
+      "shown": false,
+      "width_px": null,
+      "default_width_px": 54,
+      "floor_width_px": 54,
+      "numeric": false,
+      "sortable": false,
+      "removable": true
+    },
+    {
       "id": "composer",
       "label": "Composer",
       "group": "track",

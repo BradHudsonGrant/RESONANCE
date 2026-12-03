@@ -33,6 +33,8 @@ pub enum LibraryColumn {
     Bpm,
     Key,
     Time,
+    /// The track's analysed energy, as a meter.
+    Energy,
     Composer,
     Remixer,
     Mix,
@@ -61,12 +63,13 @@ pub enum LibraryColumn {
     Tag(TagField),
 }
 
-const FIXED: [LibraryColumn; 27] = [
+const FIXED: [LibraryColumn; 28] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
     LibraryColumn::Time,
+    LibraryColumn::Energy,
     LibraryColumn::Composer,
     LibraryColumn::Remixer,
     LibraryColumn::Mix,
@@ -143,6 +146,7 @@ impl LibraryColumn {
             Self::Bpm => "bpm",
             Self::Key => "key",
             Self::Time => "time",
+            Self::Energy => "energy",
             Self::Composer => "composer",
             Self::Remixer => "remixer",
             Self::Mix => "mix",
@@ -194,6 +198,7 @@ impl LibraryColumn {
             Self::Bpm => "BPM",
             Self::Key => "Key",
             Self::Time => "Time",
+            Self::Energy => "Energy",
             Self::Composer => "Composer",
             Self::Remixer => "Remixer",
             Self::Mix => "Mix",
@@ -227,6 +232,7 @@ impl LibraryColumn {
             | Self::Bpm
             | Self::Key
             | Self::Time
+            | Self::Energy
             | Self::Composer
             | Self::Remixer
             | Self::Mix
@@ -255,6 +261,7 @@ impl LibraryColumn {
             Self::Bpm => Some(58),
             Self::Key => Some(52),
             Self::Time => Some(56),
+            Self::Energy => Some(54),
             Self::Artwork => Some(44),
             Self::Waveform => Some(140),
             Self::Channels | Self::BitDepth => Some(64),
@@ -299,7 +306,8 @@ impl LibraryColumn {
         )
     }
 
-    /// How a click on the column's header sorts. Artwork, the waveform and quality have no order.
+    /// How a click on the column's header sorts. Artwork, the waveform, quality and energy have no
+    /// order.
     pub fn sort_field(self) -> Option<TrackSortField> {
         Some(match self {
             Self::Title => TrackSortField::Title,
@@ -316,7 +324,7 @@ impl LibraryColumn {
             Self::Label => TrackSortField::Label,
             Self::CatNo => TrackSortField::CatNo,
             Self::Year => TrackSortField::Year,
-            Self::Artwork | Self::Waveform | Self::Quality => return None,
+            Self::Artwork | Self::Waveform | Self::Quality | Self::Energy => return None,
             Self::Format => TrackSortField::Format,
             Self::Bitrate => TrackSortField::Bitrate,
             Self::SampleRate => TrackSortField::SampleRate,

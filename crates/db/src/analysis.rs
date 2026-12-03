@@ -11,6 +11,31 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::{Database, DbError};
 
+/// Whether the listed file's recording has been through every analyser. Phrases run last, so a
+/// run of theirs, done or failed, at any version, means the whole pass reached the recording.
+/// Spelled out because `concat!` takes only literals; a test holds it to
+/// [`resonance_core::phrase::ANALYSER_NAME`].
+macro_rules! analysed_sql {
+    () => {
+        "EXISTS (SELECT 1 FROM analysis_run
+             WHERE analysis_run.audio_hash = asset.audio_hash
+               AND analysis_run.analyser = 'phrases')"
+    };
+}
+
+/// A listed track's analysis columns: whether it is analysed, and its energy.
+macro_rules! analysis_columns_sql {
+    () => {
+        concat!(
+            $crate::analysis::analysed_sql!(),
+            ", (SELECT energy FROM energy_auto WHERE energy_auto.audio_hash = asset.audio_hash)"
+        )
+    };
+}
+pub(crate) use {analysed_sql, analysis_columns_sql};
+
+pub(crate) const ANALYSED_SQL: &str = analysed_sql!();
+
 /// The grid a track shows, in track time, and where it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectiveBeatGrid {
@@ -477,6 +502,85 @@ fn stored_grid(bpm: f64, beats: &[u8], first_downbeat: u32) -> Result<BeatGrid, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_analysed_test_names_the_analyser_that_runs_last() {
+        let name = format!("'{}'", resonance_core::phrase::ANALYSER_NAME);
+        assert!(ANALYSED_SQL.contains(&name));
+    }
+
+    #[test]
+    fn listed_tracks_carry_analysis_and_the_pills_split_on_it() {
+        use resonance_core::library::{AudioFormat, ScannedFile};
+        use resonance_core::search::{FilterPill, TrackQuery};
+
+        let mut db = Database::open_in_memory().expect("db");
+        let source = db.source("music").expect("source");
+        let file = |path: &str| ScannedFile {
+            path: path.to_owned(),
+            size_bytes: 1,
+            modified_ns: 1,
+            format: AudioFormat::Flac,
+            audio: None,
+            tags: Vec::new(),
+        };
+        db.record_scan(source, &[file("a.flac"), file("b.flac"), file("c.flac")])
+            .expect("scan");
+        let hash = ContentHash::from_bytes([9; 32]);
+        db.connection
+            .execute(
+                "UPDATE asset SET audio_hash = ?1 WHERE path IN ('a.flac', 'b.flac')",
+                [hash.as_bytes().as_slice()],
+            )
+            .expect("hashes");
+        let run = |analyser: &str| AnalysisRun {
+            key: AnalysisKey {
+                analyser: analyser.to_owned(),
+                version: "1".to_owned(),
+                param_hash: [0; 32],
+            },
+            status: AnalysisStatus::Done,
+            confidence: Some(0.9),
+            completed_ns: 1,
+        };
+        // A pass stopped after beats has not analysed the recording.
+        db.record_analysis_run(&hash, &run("beat_grid")).expect("run");
+        let paths = |db: &Database, pill| -> Vec<String> {
+            let query = TrackQuery {
+                pill,
+                ..TrackQuery::default()
+            };
+            db.query_tracks_page(&query, 0, 10)
+                .expect("page")
+                .into_iter()
+                .map(|track| track.file.path)
+                .collect()
+        };
+        assert!(paths(&db, FilterPill::Analysed).is_empty());
+
+        db.record_analysis_run(&hash, &run(resonance_core::phrase::ANALYSER_NAME))
+            .expect("run");
+        let profile = EnergyProfile {
+            curve: vec![1],
+            traits: AudioTraits {
+                energy: 0.5,
+                ..AudioTraits::default()
+            },
+            crest: MasteringCrest {
+                low_db: 1.0,
+                mid_db: 1.0,
+            },
+        };
+        db.store_energy_auto(&hash, &profile, 0.9).expect("energy");
+        assert_eq!(paths(&db, FilterPill::Analysed), ["a.flac", "b.flac"]);
+        assert_eq!(paths(&db, FilterPill::Unanalysed), ["c.flac"]);
+        let tracks = db.tracks().expect("tracks");
+        let shown: Vec<(bool, Option<u8>)> = tracks
+            .iter()
+            .map(|track| (track.analysed, track.energy_level))
+            .collect();
+        assert_eq!(shown, [(true, Some(3)), (true, Some(3)), (false, None)]);
+    }
 
     #[test]
     fn a_new_key_estimate_replaces_the_old_one() {

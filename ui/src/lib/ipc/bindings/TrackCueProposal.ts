@@ -4,4 +4,8 @@ import type { CueProposalKindName } from "./CueProposalKindName";
 /**
  * A cue analysis proposes, in track time. Only a loop has an end.
  */
-export type TrackCueProposal = { id: number, kind: CueProposalKindName, label: string, position_s: number, end_s: number | null, confidence: number, };
+export type TrackCueProposal = { id: number, kind: CueProposalKindName, label: string, position_s: number, end_s: number | null, 
+/**
+ * Where it sits, such as `0:45.5`, or a loop's span, such as `3:15 – 3:30`.
+ */
+time_label: string, confidence: number, };

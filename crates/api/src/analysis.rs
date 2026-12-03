@@ -16,10 +16,15 @@ use resonance_analysis::registry::ModelRegistry;
 use resonance_analysis::runtime::ModelSession;
 use resonance_analysis::{Analyser, AnalysisError};
 use resonance_core::analysis::{AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus};
+use resonance_core::analysis_display::{
+    NoteFacts, analysis_notes, bar_at, cue_time_label, is_low_confidence, phrase_label,
+    span_label, tempo_drift_bpm, tuning_hint,
+};
+use resonance_core::beat_grid::needs_grid_check;
 use resonance_core::bar_summary::SectionRole;
 use resonance_core::identity::ContentHash;
 use resonance_core::jobs::{JOB_KIND_ANALYSE_LIBRARY, JobTier, NewJob};
-use resonance_core::phrase::CueProposalKind;
+use resonance_core::phrase::{CueProposalKind, PhraseEdges};
 use resonance_core::replace::CueKind;
 use resonance_db::{AnalysisCandidate, Database, DbError};
 use resonance_jobs::{JobExecution, JobInterrupt, JobOutcome};
@@ -28,7 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::{
     ActivitySnapshot, AnalysedEdges, AnalysedEnergy, AnalysedGrid, AnalysedKey, AnalysedPhrase,
-    AnalysedTraits, AnalysisSource, CueProposalKindName, PhraseRoleName, TrackAnalysis,
+    AnalysedTraits, AnalysisNote, AnalysisSource, CueProposalKindName, PhraseRoleName, TrackAnalysis,
     TrackCueProposal,
 };
 use crate::error::ApiError;
@@ -426,9 +431,10 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
             beats_s: effective.grid.beats_s.clone(),
             first_downbeat: effective.grid.first_downbeat,
             source: match effective.provenance {
-                AnalysisProvenance::Estimated { confidence } => {
-                    AnalysisSource::Estimated { confidence }
-                }
+                AnalysisProvenance::Estimated { confidence } => AnalysisSource::Estimated {
+                    confidence,
+                    low: needs_grid_check(effective.provenance),
+                },
                 AnalysisProvenance::ConfirmedByUser => AnalysisSource::Confirmed,
             },
         }),
@@ -437,6 +443,7 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
         phrases: Vec::new(),
         edges: None,
         proposed_cues: Vec::new(),
+        notes: Vec::new(),
     };
     let Some(hash) = db.primary_audio_hash(track_id)? else {
         return Ok(analysis);
@@ -445,7 +452,8 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
     analysis.key = db.key_auto(&hash)?.map(|reading| AnalysedKey {
         camelot: reading.key.camelot(),
         tuning_cents: reading.tuning_cents,
-        confidence: reading.confidence,
+        tuning_hint: tuning_hint(reading.tuning_cents),
+        source: estimated(reading.confidence),
     });
     let bar_start = |bar: usize| {
         grid.as_ref()
@@ -476,13 +484,15 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
                 start_bar: u32::try_from(phrase.start_bar).ok()?,
                 bar_count: u32::try_from(phrase.bar_count).ok()?,
                 role: role_name(phrase.role),
-                confidence: phrase.confidence,
+                label: phrase_label(phrase.role, phrase.bar_count),
+                source: estimated(phrase.confidence),
                 start_s: bar_start(phrase.start_bar)?,
                 end_s: bar_start(phrase.end_bar())?,
             })
         })
         .collect();
-    analysis.edges = db.phrase_edges_auto(&hash)?.map(|edges| AnalysedEdges {
+    let edges = db.phrase_edges_auto(&hash)?;
+    analysis.edges = edges.map(|edges| AnalysedEdges {
         cold_vocal_intro: edges.cold_vocal_intro,
         beatless_intro: edges.beatless_intro,
         beatless_outro: edges.beatless_outro,
@@ -497,10 +507,52 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
             label: proposal.label,
             position_s: proposal.cue.position_s,
             end_s: proposal.cue.end_s,
+            time_label: match proposal.cue.end_s {
+                Some(end_s) => span_label(proposal.cue.position_s, end_s),
+                None => cue_time_label(proposal.cue.position_s),
+            },
             confidence: proposal.cue.confidence,
         })
         .collect();
+    analysis.notes = notes(&analysis, edges);
     Ok(analysis)
+}
+
+fn estimated(confidence: f32) -> AnalysisSource {
+    AnalysisSource::Estimated {
+        confidence,
+        low: is_low_confidence(confidence),
+    }
+}
+
+fn notes(analysis: &TrackAnalysis, edges: Option<PhraseEdges>) -> Vec<AnalysisNote> {
+    let grid = analysis.grid.as_ref();
+    let bar_starts = analysis
+        .energy
+        .as_ref()
+        .map_or(&[][..], |energy| energy.bar_starts_s.as_slice());
+    let outro_loop_bar = analysis
+        .proposed_cues
+        .iter()
+        .rev()
+        .find(|cue| cue.kind == CueProposalKindName::Loop)
+        .and_then(|cue| bar_at(bar_starts, cue.position_s));
+    let facts = NoteFacts {
+        grid_needs_check: grid.is_some_and(|grid| {
+            matches!(grid.source, AnalysisSource::Estimated { low: true, .. })
+        }),
+        tempo_drift_bpm: grid
+            .and_then(|grid| tempo_drift_bpm(&grid.beats_s, grid.first_downbeat as usize)),
+        edges,
+        outro_loop_bar,
+    };
+    analysis_notes(&facts)
+        .into_iter()
+        .map(|note| AnalysisNote {
+            text: note.text,
+            warning: note.warning,
+        })
+        .collect()
 }
 
 fn role_name(role: SectionRole) -> PhraseRoleName {
