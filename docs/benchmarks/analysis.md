@@ -1,6 +1,6 @@
 # Analysis
 
-There is no budget for analysis yet. These are the numbers to compare against as the analysers land.
+The analysis budget is in [architecture.md](../architecture.md#performance-budgets). These are the numbers behind it.
 
 ## 26 November 2026, spectral front end ([#186](https://github.com/BradHudsonGrant/RESONANCE/issues/186))
 
@@ -52,3 +52,42 @@ Tried, one at a time:
 - The same, with ONNX Runtime capped at one thread fewer than the cores. Medians unchanged, worst times 1.1 to 2.5 ms, 25 ms loop at worst 60 ms. 207 s for the track.
 
 Neither helped measurably, so both were reverted. On this machine the core does not slow the app while a track analyses, so the next place to look is the UI. `accept_and_write` here had no proposals to save, so it times the command and not a file write.
+
+## 3 December 2026, time per track ([#202](https://github.com/BradHudsonGrant/RESONANCE/issues/202))
+
+Machine as above. Release build.
+
+`resonance analyse` now prints where the beat model runs and the time spent in each stage. The model ran on the CPU: TensorRT and CUDA both failed to load because the CUDA 13 libraries (`cublas64_13.dll` and others) are not installed.
+
+Trace of one 4.4-minute MP3 at 48 kHz, before any change, 101.9 s in all:
+
+| Step | Time | Share |
+| --- | --- | --- |
+| Decoding | 0.2 s | 0% |
+| Spectrum for the beat grid | 31.6 s | 31% |
+| Beat model, with its log-mel input | 5.1 s | 5% |
+| Grid refinement | 0.03 s | 0% |
+| Spectrum for the key | 31.8 s | 31% |
+| Key from the spectrum | 0.03 s | 0% |
+| Spectrum and time pass for the bars | 33.2 s | 33% |
+| Bar features and phrases | under 0.1 s | 0% |
+
+The spectrum is what the front end benchmark above measured at 50 times faster than real time, yet here each pass took 32 s. The front end was fed 8,192 samples at a time in that benchmark, and a whole track at once in the job. The STFT dropped each 512-sample hop from the front of a buffer holding the whole track, so every frame moved the rest of the track along.
+
+Tried, one at a time:
+
+1. Drop the hops a push has used in one go at the end of the push. Each spectrum pass fell to about 4 s. A test checks that a whole track in one push gives the same frames as the same track in pieces.
+2. Read the spectrum once and feed the beat grid, key and bar features from it. They all used the same 44.1 kHz mono spectrum and median split, and only the bar chroma needs the key's tuning, so each frame keeps its chroma peaks until the tuning is known. A test checks that the key and bar features come out identical to separate passes. The track took 10.1 s: 9.8 s for the spectrum, the model and the time pass, and well under 0.1 s for each later stage.
+
+Method as in "the library job" above, on the 50 fixture tracks and then on 100 tracks of a real house library, stopped after 100. Time per track is the gap between consecutive `phrases` rows.
+
+| Build | Tracks | Mean length | Mean per track | Median | Fastest | Slowest |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before, dev build (2 December) | 27 | 5.6 min | 179 s | 141 s | 52 s | 702 s |
+| Change 1 | 46 | 5.5 min | 24.2 s | 25.4 s | 0.2 s | 51.5 s |
+| Changes 1 and 2 | 46 | 5.5 min | 13.3 s | 13.8 s | 0.2 s | 30.0 s |
+| Changes 1 and 2, house library | 100 | 6.2 min | 14.8 s | 15.2 s | 7.6 s | 20.9 s |
+
+The 0.2 s fixture track has no beat grid, so nothing after the model runs. The house run had the browser UI open on the same library.
+
+Both changes are kept. A track now analyses about 25 times faster than real time on the CPU, and 1,000 tracks take about 4 hours instead of 50. That sets the budget. The model is now about a third of each track; running it on the GPU is [#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212).

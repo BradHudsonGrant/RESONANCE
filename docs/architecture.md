@@ -161,6 +161,7 @@ These are requirements. Measure them on the development laptop in M0, record the
 | Audio | Stable at a 256-sample buffer or smaller on WASAPI exclusive or ASIO, with no dropouts in an hour |
 | Idle memory with the library open | Under 400 MB |
 | Wave component | Under 1 ms of UI-thread time per frame |
+| Library analysis, beat model on the CPU | Mean under 20 s per track for tracks averaging 6 minutes |
 
 On Windows, Chromium's GPU process holds roughly two percent of wide swap-chain presentations in `DXGISwapChainImageBacking::Present` for two display intervals even on a still `gl.clear` canvas while the UI thread is idle ([library-table.md](benchmarks/library-table.md), [mix-view.md](benchmarks/mix-view.md)). The table and Mix budgets therefore judge refresh-rate holding on the median frame and a two-interval 99th percentile alongside the 16 ms ceiling.
 
