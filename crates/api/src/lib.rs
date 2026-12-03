@@ -37,8 +37,8 @@ use std::time::Duration;
 
 use command::{
     AppInfo, FavouriteState, IdentifyReport, LibraryFacets, LibraryTrack, MixDeck, MixDeckState,
-    MixDevice, MixState, PreviewState, Request, Response, ScanReport, TrackAudio, TrackCollection,
-    TrackFilterPill, TrackKey, TrackPage, TrackQuery,
+    MixDevice, MixState, PreviewState, Request, Response, ScanReport, TagProvenance, TrackAudio,
+    TrackCollection, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
 };
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
@@ -924,6 +924,8 @@ pub(crate) fn core_track_query(query: Option<TrackQuery>) -> Result<CoreTrackQue
             TrackFilterPill::All => CoreFilterPill::All,
             TrackFilterPill::Favourites => CoreFilterPill::Favourites,
             TrackFilterPill::Recent => CoreFilterPill::Recent,
+            TrackFilterPill::Analysed => CoreFilterPill::Analysed,
+            TrackFilterPill::Unanalysed => CoreFilterPill::Unanalysed,
         },
         filters: filters::core_terms(query.filters.unwrap_or_default())?,
         collection_id: query.collection_id,
@@ -953,6 +955,19 @@ pub fn track_key(key: Key) -> TrackKey {
         camelot: key.camelot(),
         open_key: key.open_key(),
         name: key.name().to_owned(),
+    }
+}
+
+/// A value the user typed or accepted is theirs, even when it matches the file's.
+fn tag_source(row: &TrackRow, field: TagField) -> TagProvenance {
+    if row
+        .user_tags
+        .iter()
+        .any(|(held, value)| *held == field && !value.is_empty())
+    {
+        TagProvenance::User
+    } else {
+        TagProvenance::File
     }
 }
 
@@ -1007,6 +1022,10 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
         quality: row.quality.as_ref().map(quality::quality_flag),
         added_ms: row.added_ns / 1_000_000,
         modified_ms: file.modified_ns / 1_000_000,
+        bpm_source: tag_source(row, TagField::Bpm),
+        key_source: tag_source(row, TagField::Key),
+        analysed: row.analysed,
+        energy_level: row.energy_level,
     }
 }
 

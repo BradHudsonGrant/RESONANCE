@@ -53,6 +53,18 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "removable": true
     },
     {
+      "id": "energy",
+      "label": "Energy",
+      "group": "track",
+      "shown": true,
+      "width_px": null,
+      "default_width_px": 54,
+      "floor_width_px": 54,
+      "numeric": false,
+      "sortable": false,
+      "removable": true
+    },
+    {
       "id": "time",
       "label": "Time",
       "group": "track",
@@ -124,6 +136,18 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "floor_width_px": 56,
       "numeric": true,
       "sortable": true,
+      "removable": true
+    },
+    {
+      "id": "energy",
+      "label": "Energy",
+      "group": "track",
+      "shown": true,
+      "width_px": null,
+      "default_width_px": 54,
+      "floor_width_px": 54,
+      "numeric": false,
+      "sortable": false,
       "removable": true
     },
     {

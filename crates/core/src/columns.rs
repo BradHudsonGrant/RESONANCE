@@ -1,7 +1,7 @@
 //! Which columns the library table shows, in what order and width, whether long values wrap, and
 //! how the table is sorted.
 //!
-//! The default table is the one a new DJ sees: title, artist, BPM, key and time. Everything else
+//! The default table is the one a new DJ sees: title, artist, BPM, key, energy and time. Everything else
 //! is one step away in the column chooser and never shown until it is picked.
 
 use std::fmt;
@@ -33,6 +33,8 @@ pub enum LibraryColumn {
     Bpm,
     Key,
     Time,
+    /// The track's analysed energy, as a meter.
+    Energy,
     Composer,
     Remixer,
     Mix,
@@ -61,12 +63,13 @@ pub enum LibraryColumn {
     Tag(TagField),
 }
 
-const FIXED: [LibraryColumn; 27] = [
+const FIXED: [LibraryColumn; 28] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
     LibraryColumn::Time,
+    LibraryColumn::Energy,
     LibraryColumn::Composer,
     LibraryColumn::Remixer,
     LibraryColumn::Mix,
@@ -92,11 +95,12 @@ const FIXED: [LibraryColumn; 27] = [
 ];
 
 /// The table a new library opens with.
-pub const DEFAULT_COLUMNS: [LibraryColumn; 5] = [
+pub const DEFAULT_COLUMNS: [LibraryColumn; 6] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
+    LibraryColumn::Energy,
     LibraryColumn::Time,
 ];
 
@@ -143,6 +147,7 @@ impl LibraryColumn {
             Self::Bpm => "bpm",
             Self::Key => "key",
             Self::Time => "time",
+            Self::Energy => "energy",
             Self::Composer => "composer",
             Self::Remixer => "remixer",
             Self::Mix => "mix",
@@ -194,6 +199,7 @@ impl LibraryColumn {
             Self::Bpm => "BPM",
             Self::Key => "Key",
             Self::Time => "Time",
+            Self::Energy => "Energy",
             Self::Composer => "Composer",
             Self::Remixer => "Remixer",
             Self::Mix => "Mix",
@@ -227,6 +233,7 @@ impl LibraryColumn {
             | Self::Bpm
             | Self::Key
             | Self::Time
+            | Self::Energy
             | Self::Composer
             | Self::Remixer
             | Self::Mix
@@ -255,6 +262,7 @@ impl LibraryColumn {
             Self::Bpm => Some(58),
             Self::Key => Some(52),
             Self::Time => Some(56),
+            Self::Energy => Some(54),
             Self::Artwork => Some(44),
             Self::Waveform => Some(140),
             Self::Channels | Self::BitDepth => Some(64),
@@ -299,7 +307,8 @@ impl LibraryColumn {
         )
     }
 
-    /// How a click on the column's header sorts. Artwork, the waveform and quality have no order.
+    /// How a click on the column's header sorts. Artwork, the waveform, quality and energy have no
+    /// order.
     pub fn sort_field(self) -> Option<TrackSortField> {
         Some(match self {
             Self::Title => TrackSortField::Title,
@@ -316,7 +325,7 @@ impl LibraryColumn {
             Self::Label => TrackSortField::Label,
             Self::CatNo => TrackSortField::CatNo,
             Self::Year => TrackSortField::Year,
-            Self::Artwork | Self::Waveform | Self::Quality => return None,
+            Self::Artwork | Self::Waveform | Self::Quality | Self::Energy => return None,
             Self::Format => TrackSortField::Format,
             Self::Bitrate => TrackSortField::Bitrate,
             Self::SampleRate => TrackSortField::SampleRate,
@@ -702,9 +711,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_table_shows_the_five_default_columns_in_library_order() {
+    fn a_new_table_shows_the_six_default_columns_in_library_order() {
         let layout = TableLayout::default();
-        assert_eq!(ids(&layout), ["title", "artist", "bpm", "key", "time"]);
+        assert_eq!(
+            ids(&layout),
+            ["title", "artist", "bpm", "key", "energy", "time"]
+        );
         assert!(!layout.wrap);
         assert!(layout.query_sort().is_empty());
     }
@@ -751,16 +763,18 @@ mod tests {
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Bitrate)));
         assert_eq!(
             ids(&layout),
-            ["title", "artist", "bpm", "key", "time", "genre", "bitrate"]
+            [
+                "title", "artist", "bpm", "key", "energy", "time", "genre", "bitrate"
+            ]
         );
-        assert_eq!(layout.columns[5].chosen, 1);
-        assert_eq!(layout.columns[6].chosen, 2);
+        assert_eq!(layout.columns[6].chosen, 1);
+        assert_eq!(layout.columns[7].chosen, 2);
 
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Artist)));
         assert!(!layout.apply(LayoutChange::Toggle(LibraryColumn::Title)));
         assert_eq!(
             ids(&layout),
-            ["title", "bpm", "key", "time", "genre", "bitrate"]
+            ["title", "bpm", "key", "energy", "time", "genre", "bitrate"]
         );
     }
 
@@ -783,12 +797,18 @@ mod tests {
             column: LibraryColumn::Time,
             to: 0,
         }));
-        assert_eq!(ids(&layout), ["time", "title", "artist", "bpm", "key"]);
+        assert_eq!(
+            ids(&layout),
+            ["time", "title", "artist", "bpm", "key", "energy"]
+        );
         layout.apply(LayoutChange::Move {
             column: LibraryColumn::Time,
             to: 99,
         });
-        assert_eq!(ids(&layout), ["title", "artist", "bpm", "key", "time"]);
+        assert_eq!(
+            ids(&layout),
+            ["title", "artist", "bpm", "key", "energy", "time"]
+        );
 
         layout.apply(LayoutChange::Resize {
             column: LibraryColumn::Bpm,

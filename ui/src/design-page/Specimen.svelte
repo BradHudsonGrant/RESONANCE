@@ -13,6 +13,7 @@
   import ModularDivider from '../lib/design/ModularDivider.svelte';
   import MonoLabel from '../lib/design/MonoLabel.svelte';
   import Panel from '../lib/design/Panel.svelte';
+  import PhraseStrip from '../lib/design/PhraseStrip.svelte';
   import Provenance from '../lib/design/Provenance.svelte';
   import ScrubBar from '../lib/design/ScrubBar.svelte';
   import SegmentedTabs from '../lib/design/SegmentedTabs.svelte';
@@ -330,6 +331,43 @@
       <LevelDots label="OTHER" level={2} />
     </div>
 
+    <div class="phrase-strip">
+      <PhraseStrip
+        durationSec={210}
+        segments={[
+          { label: 'Intro 16', startS: 0.5, endS: 30.5, description: 'Intro 16 bars from 0:00.5' },
+          {
+            label: 'Buildup 8',
+            startS: 30.5,
+            endS: 45.5,
+            low: true,
+            description: 'Buildup 8 bars from 0:30.5, low confidence',
+          },
+          {
+            label: 'Drop 32',
+            startS: 45.5,
+            endS: 105.5,
+            peak: true,
+            description: 'Drop 32 bars from 0:45.5',
+          },
+          {
+            label: 'Breakdown 4',
+            startS: 105.5,
+            endS: 113,
+            description: 'Breakdown 4 bars from 1:45.5',
+          },
+          {
+            label: 'Drop 32',
+            startS: 113,
+            endS: 173,
+            peak: true,
+            description: 'Drop 32 bars from 1:53.0',
+          },
+          { label: 'Outro 16', startS: 173, endS: 203, description: 'Outro 16 bars from 2:53.0' },
+        ]}
+      />
+    </div>
+
     <div class="traits">
       <TraitBar label="Danceability" value={0.82} />
       <TraitBar label="Energy" value={0.91} />
@@ -603,6 +641,10 @@
   }
 
   .inputs,
+  .phrase-strip {
+    max-width: var(--waveform-curve-width);
+  }
+
   .traits,
   .waveforms {
     display: grid;

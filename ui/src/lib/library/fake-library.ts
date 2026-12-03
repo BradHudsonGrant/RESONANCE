@@ -49,6 +49,10 @@ export function fakeTrack(index: number): LibraryTrack {
       bitrate_kbps: 900,
     },
     collections: [],
+    bpm_source: 'file',
+    key_source: 'file',
+    analysed: index % 2 === 0,
+    energy_level: index % 2 === 0 ? (index % 5) + 1 : null,
   };
 }
 

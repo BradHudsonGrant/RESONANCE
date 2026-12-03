@@ -57,7 +57,10 @@ fn ids(layout: &LibraryTableLayout) -> Vec<&str> {
 fn the_chooser_offers_every_fixed_column_and_the_tags_the_library_has() {
     let api = library();
     let start = layout(&api, json!({ "command": "table_layout" }));
-    assert_eq!(ids(&start), ["title", "artist", "bpm", "key", "time"]);
+    assert_eq!(
+        ids(&start),
+        ["title", "artist", "bpm", "key", "energy", "time"]
+    );
     assert!(!start.wrap);
     let offered: Vec<&str> = start
         .available
@@ -97,7 +100,7 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     let again = layout(&api, json!({ "command": "table_layout" }));
     assert_eq!(again, sorted);
     assert!(again.wrap);
-    assert_eq!(again.columns[5].width_px, Some(90));
+    assert_eq!(again.columns[6].width_px, Some(90));
 
     let field = serde_json::to_value(again.sort[0].field).unwrap();
     assert_eq!(field, json!({ "tag": "track_number" }));
@@ -119,7 +122,10 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
         &api,
         json!({ "command": "change_table_layout", "params": { "change": { "kind": "reset" } } }),
     );
-    assert_eq!(ids(&reset), ["title", "artist", "bpm", "key", "time"]);
+    assert_eq!(
+        ids(&reset),
+        ["title", "artist", "bpm", "key", "energy", "time"]
+    );
     assert!(reset.sort.is_empty());
 }
 
@@ -161,5 +167,5 @@ fn the_default_layout_for_the_ui_is_written_from_core() {
     if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
         std::fs::write(&path, &text).unwrap();
     }
-    assert_eq!(layout.columns.len(), 5);
+    assert_eq!(layout.columns.len(), 6);
 }

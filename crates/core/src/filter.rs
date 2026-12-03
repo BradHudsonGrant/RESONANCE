@@ -185,7 +185,7 @@ impl LibraryColumn {
             | Self::FileSize => FieldKind::Number,
             Self::Added | Self::Modified => FieldKind::Date,
             Self::Key | Self::Format | Self::Quality => FieldKind::Choice,
-            Self::Artwork | Self::Waveform => FieldKind::Picture,
+            Self::Artwork | Self::Waveform | Self::Energy => FieldKind::Picture,
             Self::Path | Self::Folder => FieldKind::Location,
         }
     }

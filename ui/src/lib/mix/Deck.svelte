@@ -4,6 +4,7 @@
   import DataTag from '../design/DataTag.svelte';
   import FocusBrackets from '../design/FocusBrackets.svelte';
   import Icon from '../design/Icon.svelte';
+  import Provenance from '../design/Provenance.svelte';
   import ScrubBar from '../design/ScrubBar.svelte';
   import Thumb from '../design/Thumb.svelte';
   import Tooltip from '../design/Tooltip.svelte';
@@ -162,10 +163,22 @@
           <div class="readout">
             <div class="tags">
               {#if tempoTag}
-                <DataTag variant="pill" label={tempoTag} />
+                {#if loadedTrack?.bpm_source === 'user'}
+                  <Provenance origin={{ kind: 'confirmed' }}>
+                    <DataTag variant="pill" label={tempoTag} />
+                  </Provenance>
+                {:else}
+                  <DataTag variant="pill" label={tempoTag} />
+                {/if}
               {/if}
               {#if keyTag}
-                <DataTag variant="pill" label={keyTag} />
+                {#if loadedTrack?.key_source === 'user'}
+                  <Provenance origin={{ kind: 'confirmed' }}>
+                    <DataTag variant="pill" label={keyTag} />
+                  </Provenance>
+                {:else}
+                  <DataTag variant="pill" label={keyTag} />
+                {/if}
               {/if}
               {#if formatLine}
                 <span class="format numeric">{formatLine}</span>

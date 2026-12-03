@@ -4,6 +4,7 @@ import type { AnalysedEnergy } from "./AnalysedEnergy";
 import type { AnalysedGrid } from "./AnalysedGrid";
 import type { AnalysedKey } from "./AnalysedKey";
 import type { AnalysedPhrase } from "./AnalysedPhrase";
+import type { AnalysisNote } from "./AnalysisNote";
 import type { TrackCueProposal } from "./TrackCueProposal";
 
 /**
@@ -13,4 +14,8 @@ export type TrackAnalysis = { track_id: number,
 /**
  * Every analyser has run on the track's recording with its current version and settings.
  */
-analysed: boolean, grid: AnalysedGrid | null, key: AnalysedKey | null, energy: AnalysedEnergy | null, phrases: Array<AnalysedPhrase>, edges: AnalysedEdges | null, proposed_cues: Array<TrackCueProposal>, };
+analysed: boolean, grid: AnalysedGrid | null, key: AnalysedKey | null, energy: AnalysedEnergy | null, phrases: Array<AnalysedPhrase>, edges: AnalysedEdges | null, proposed_cues: Array<TrackCueProposal>, 
+/**
+ * At most 3, most important first.
+ */
+notes: Array<AnalysisNote>, };

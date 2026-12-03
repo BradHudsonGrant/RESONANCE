@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Button from '../design/Button.svelte';
   import Icon from '../design/Icon.svelte';
+  import Provenance from '../design/Provenance.svelte';
   import Thumb from '../design/Thumb.svelte';
   import { artworkUrl } from '../ipc/artwork';
   import type { MatchCandidateSummary } from '../ipc/bindings/MatchCandidateSummary';
@@ -356,7 +357,9 @@
             <tr class:suggested={offered}>
               <th scope="row">{MISSING_LABELS[field.field]}</th>
               <td class:old={offered} title={field.current_value ?? ''}>
-                {#if field.current_value}{field.current_value}{:else}<span class="missing"
+                {#if field.current_value && field.current_provenance === 'user'}<Provenance
+                    origin={{ kind: 'confirmed' }}>{field.current_value}</Provenance
+                  >{:else if field.current_value}{field.current_value}{:else}<span class="missing"
                     >Missing</span
                   >{/if}
               </td>

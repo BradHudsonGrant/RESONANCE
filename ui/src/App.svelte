@@ -20,6 +20,7 @@
   import { core } from './lib/ipc/core';
   import { audioPaths, onFileDrop } from './lib/ipc/file-drop';
   import { FilterState } from './lib/library/filters.svelte';
+  import type { AnalysisClient } from './lib/library/AnalysisSection.svelte';
   import type { GridClient } from './lib/library/GridEditor.svelte';
   import Inspector from './lib/library/Inspector.svelte';
   import Library from './lib/library/Library.svelte';
@@ -99,6 +100,20 @@
     reset: (trackId) => core.call('reset_beat_grid', { track_id: trackId }),
     metronome: (trackId, on) => core.call('preview_metronome', { track_id: trackId, on }),
   };
+  const analysisClient: AnalysisClient = {
+    load: (trackId) => core.call('track_analysis', { track_id: trackId }),
+    accept: (trackId, proposalId) =>
+      core.call('accept_proposed_cue', { track_id: trackId, proposal_id: proposalId }),
+    dismiss: (trackId, proposalId) =>
+      core.call('dismiss_proposed_cue', { track_id: trackId, proposal_id: proposalId }),
+    analyse: (trackIds) => core.call('analyse', { track_ids: trackIds }),
+  };
+
+  function auditionTrack(item: LibraryTrack, positionMs: number) {
+    if (item.missing_since != null) return;
+    if (preview.trackId === item.id) void preview.seek(positionMs);
+    else void preview.loadAndPlay(item.id, positionMs);
+  }
 
   const relinkClient: RelinkClient = {
     candidates: (track_id, search_folder) =>
@@ -1081,6 +1096,8 @@
         previewPositionMs={preview.positionMs}
         onpreviewseek={(positionMs) => void preview.seek(positionMs)}
         {gridClient}
+        {analysisClient}
+        onaudition={auditionTrack}
         {collections}
         {activeCollection}
         onclose={() => (inspectorHidden = true)}
@@ -1152,6 +1169,8 @@
       previewPositionMs={preview.positionMs}
       onpreviewseek={(positionMs) => void preview.seek(positionMs)}
       {gridClient}
+      {analysisClient}
+      onaudition={auditionTrack}
       {collections}
       {activeCollection}
       onclose={() => (sheetOpen = false)}

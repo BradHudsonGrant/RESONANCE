@@ -22,6 +22,9 @@ use crate::harmony::{Chroma, TIV_WEIGHTS, TonalIntervalVector};
 pub const KERNEL_BARS: [usize; 2] = [8, 16];
 /// The longest phrase the programme considers.
 pub const MAX_PHRASE_BARS: usize = 64;
+/// Phrases run last on a recording, so a run under this name means every analyser has been
+/// through it.
+pub const ANALYSER_NAME: &str = "phrases";
 /// Bars of the low end below a drop's level that still count as part of it.
 const LOW_RANGE_DB: f64 = 12.0;
 /// A drop is full when its low end and kick reach these shares.

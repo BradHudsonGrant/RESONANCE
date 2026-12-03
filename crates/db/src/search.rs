@@ -693,6 +693,7 @@ enum FilterTarget {
     Artwork,
     /// An overview in `waveform_overview`, which the file has once identification has read it.
     Waveform,
+    Energy,
     /// Flags in `quality_flag`.
     Quality,
     /// When the track came in, kept on `track`.
@@ -745,6 +746,7 @@ fn filter_target(column: LibraryColumn) -> FilterTarget {
         LibraryColumn::Folder => column_of("rtrim(asset.path, replace(asset.path, '/', ''))"),
         LibraryColumn::Artwork => FilterTarget::Artwork,
         LibraryColumn::Waveform => FilterTarget::Waveform,
+        LibraryColumn::Energy => FilterTarget::Energy,
         LibraryColumn::Quality => FilterTarget::Quality,
         LibraryColumn::Tag(field) => FilterTarget::Tag(field.name()),
     }
@@ -813,6 +815,14 @@ fn filter_sql(filter: &FieldFilter, plain: bool, params: &mut Vec<Value>) -> Str
             match filter.condition {
                 Condition::Missing => format!("NOT {drawn}"),
                 _ => drawn.to_owned(),
+            }
+        }
+        FilterTarget::Energy => {
+            let measured = "EXISTS (SELECT 1 FROM energy_auto
+                 WHERE energy_auto.audio_hash = asset.audio_hash)";
+            match filter.condition {
+                Condition::Missing => format!("NOT {measured}"),
+                _ => measured.to_owned(),
             }
         }
         FilterTarget::Quality => {
@@ -1036,6 +1046,12 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
             let cutoff = (now_unix_ns() - RECENT_WINDOW_NS).max(1);
             let slot = bind_param(&mut params, Value::Integer(cutoff));
             conditions.push(format!("track.added_ns >= {slot}"));
+        }
+        FilterPill::Analysed => {
+            conditions.push(crate::analysis::ANALYSED_SQL.to_owned());
+        }
+        FilterPill::Unanalysed => {
+            conditions.push(format!("NOT {}", crate::analysis::ANALYSED_SQL));
         }
     }
 
@@ -1381,12 +1397,13 @@ pub(crate) fn load_tracks_by_ids(
         "SELECT asset.id, asset.track_id, source.folder, asset.path, asset.size_bytes,
                 asset.modified_ns, asset.format, asset.duration_ms, asset.sample_rate,
                 asset.channels, asset.bit_depth, asset.bitrate_kbps, track.favourite,
-                asset.missing_since, asset.artwork_hash, track.added_ns, {worst}
+                asset.missing_since, asset.artwork_hash, track.added_ns, {worst}, {analysis}
          FROM asset
          JOIN source ON source.id = asset.source_id
          JOIN track ON track.id = asset.track_id
          WHERE asset.id IN ({in_list})",
         worst = crate::quality::worst_flag_sql!(),
+        analysis = crate::analysis::analysis_columns_sql!(),
     );
     let mut track_stmt = connection.prepare(&track_sql)?;
     let mut by_id: HashMap<i64, TrackRow> = HashMap::with_capacity(ids.len());

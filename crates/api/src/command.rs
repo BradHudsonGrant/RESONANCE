@@ -1533,6 +1533,8 @@ pub enum TrackFilterPill {
     All,
     Favourites,
     Recent,
+    Analysed,
+    Unanalysed,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1687,6 +1689,13 @@ pub struct LibraryTrack {
     /// Unix epoch milliseconds when the file was last changed on disk.
     #[ts(type = "number")]
     pub modified_ms: i64,
+    /// Whether the BPM and key shown are the file's or ones the user set.
+    pub bpm_source: TagProvenance,
+    pub key_source: TagProvenance,
+    /// Every analyser has been through the track's recording.
+    pub analysed: bool,
+    /// The analysed energy as a meter level from 1 to 5.
+    pub energy_level: Option<u8>,
 }
 
 /// What a filter asks of its column. Numbers are in seconds for Time, bytes for File size,
@@ -2382,7 +2391,11 @@ pub enum BatchTagTool {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export)]
 pub enum AnalysisSource {
-    Estimated { confidence: f32 },
+    /// `low` marks an estimate weak enough to be drawn as a guess.
+    Estimated {
+        confidence: f32,
+        low: bool,
+    },
     Confirmed,
 }
 
@@ -2401,10 +2414,12 @@ pub struct AnalysedGrid {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct AnalysedKey {
-    /// A Camelot code such as `8A`.
-    pub camelot: String,
+    /// In every notation, so it shows in the one chosen in Settings.
+    pub key: TrackKey,
     pub tuning_cents: f32,
-    pub confidence: f32,
+    /// The tuning as a DJ reads it, such as `+15 cents`, when it is far enough off to matter.
+    pub tuning_hint: Option<String>,
+    pub source: AnalysisSource,
 }
 
 /// Track-wide traits, each from 0 to 1.
@@ -2452,7 +2467,11 @@ pub struct AnalysedPhrase {
     pub start_bar: u32,
     pub bar_count: u32,
     pub role: PhraseRoleName,
-    pub confidence: f32,
+    /// The role and length, such as `Intro 16`.
+    pub label: String,
+    /// Where it starts, such as `0:45.5`.
+    pub start_label: String,
+    pub source: AnalysisSource,
     pub start_s: f64,
     pub end_s: f64,
 }
@@ -2490,7 +2509,18 @@ pub struct TrackCueProposal {
     pub label: String,
     pub position_s: f64,
     pub end_s: Option<f64>,
+    /// Where it sits, such as `0:45.5`, or a loop's span, such as `3:15 – 3:30`.
+    pub time_label: String,
     pub confidence: f32,
+}
+
+/// A plain sentence about where analysis is weak or the track needs care in a mix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AnalysisNote {
+    pub text: String,
+    /// The analysis itself may be wrong here.
+    pub warning: bool,
 }
 
 /// Everything analysis knows about a track. A part analysis has not produced is absent.
@@ -2507,4 +2537,6 @@ pub struct TrackAnalysis {
     pub phrases: Vec<AnalysedPhrase>,
     pub edges: Option<AnalysedEdges>,
     pub proposed_cues: Vec<TrackCueProposal>,
+    /// At most 3, most important first.
+    pub notes: Vec<AnalysisNote>,
 }

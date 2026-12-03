@@ -87,7 +87,7 @@ fn snap_to_zero_crossing(samples: &[f32], sample_rate: u32, channels: usize, sec
 
 impl Analyser for Phrases {
     fn name(&self) -> &'static str {
-        "phrases"
+        phrase::ANALYSER_NAME
     }
 
     fn version(&self) -> &'static str {

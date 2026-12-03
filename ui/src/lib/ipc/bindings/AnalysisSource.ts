@@ -4,4 +4,4 @@
  * Where an analysed value came from. An estimate carries how sure analysis is of it, from 0
  * to 1. A value the user set always wins over an estimate.
  */
-export type AnalysisSource = { "kind": "estimated", confidence: number, } | { "kind": "confirmed" };
+export type AnalysisSource = { "kind": "estimated", confidence: number, low: boolean, } | { "kind": "confirmed" };

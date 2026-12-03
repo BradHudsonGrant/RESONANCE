@@ -4,6 +4,7 @@
   import Icon from '../design/Icon.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
+  import Provenance from '../design/Provenance.svelte';
   import Thumb from '../design/Thumb.svelte';
   import Tooltip from '../design/Tooltip.svelte';
   import { artworkUrl } from '../ipc/artwork';
@@ -12,6 +13,7 @@
   import type { TrackArtwork } from '../ipc/bindings/TrackArtwork';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import type { TrackQuality } from '../ipc/bindings/TrackQuality';
+  import AnalysisSection, { type AnalysisClient } from './AnalysisSection.svelte';
   import CollectionMenu from './CollectionMenu.svelte';
   import CopiesAndVersions from './CopiesAndVersions.svelte';
   import GridEditor, { type GridClient } from './GridEditor.svelte';
@@ -29,6 +31,10 @@
     onpreviewseek?: (positionMs: number) => void;
     /** The core, for the beat grid editor. No editor without it. */
     gridClient?: GridClient;
+    /** The core, for the Analysis section. No section without it. */
+    analysisClient?: AnalysisClient;
+    /** Plays the track from a time, in milliseconds. */
+    onaudition?: (track: LibraryTrack, positionMs: number) => void;
     collections?: LibraryCollection[];
     activeCollection?: LibraryCollection | null;
     onclose: () => void;
@@ -63,6 +69,8 @@
     previewPositionMs = 0,
     onpreviewseek,
     gridClient,
+    analysisClient,
+    onaudition,
     collections = [],
     activeCollection = null,
     onclose,
@@ -146,6 +154,8 @@
     label: string;
     value: string | null | undefined;
     numeric?: boolean;
+    /** The user set this value, so it shows as confirmed. */
+    confirmed?: boolean;
   }
 
   function keyText(item: LibraryTrack): string | null {
@@ -155,8 +165,13 @@
 
   function primaryRow(item: LibraryTrack): DetailCell[] {
     return [
-      { label: 'BPM', value: tempo(item.bpm) || null, numeric: true },
-      { label: 'Key', value: keyText(item), numeric: true },
+      {
+        label: 'BPM',
+        value: tempo(item.bpm) || null,
+        numeric: true,
+        confirmed: item.bpm_source === 'user',
+      },
+      { label: 'Key', value: keyText(item), numeric: true, confirmed: item.key_source === 'user' },
       { label: 'Time', value: duration(item.audio?.duration_ms) || null, numeric: true },
       { label: 'Release', value: item.year, numeric: true },
     ];
@@ -360,9 +375,20 @@
           {#each primaryRow(track) as cell (cell.label)}
             <div class="cell">
               <MonoLabel text={cell.label} size="xs" tone="muted" />
-              <span class={['value', { numeric: cell.numeric, missing: !cell.value }]}>
-                {cell.value ?? '—'}
-              </span>
+              {#if cell.value && cell.confirmed}
+                <Provenance origin={{ kind: 'confirmed' }}>
+                  <span class={['value', { numeric: cell.numeric }]} data-provenance="confirmed"
+                    >{cell.value}</span
+                  >
+                </Provenance>
+              {:else}
+                <span
+                  class={['value', { numeric: cell.numeric, missing: !cell.value }]}
+                  data-provenance={cell.value ? 'measured' : undefined}
+                >
+                  {cell.value ?? '—'}
+                </span>
+              {/if}
             </div>
           {/each}
         </div>
@@ -378,6 +404,18 @@
           {/each}
         </div>
       </div>
+
+      {#if analysisClient}
+        <ModularDivider />
+
+        <AnalysisSection
+          {track}
+          client={analysisClient}
+          onaudition={isMissing
+            ? undefined
+            : (seconds) => track && onaudition?.(track, Math.round(seconds * 1000))}
+        />
+      {/if}
 
       {#if gridClient && !isMissing}
         <ModularDivider />

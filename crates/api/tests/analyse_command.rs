@@ -16,7 +16,7 @@ use resonance_api::Api;
 use resonance_api::analysis::{AnalysisReport, LibraryAnalyser};
 use resonance_api::command::{
     ActivityJobStatus, ActivitySnapshot, AnalysisSource, CueProposalKindName, PhraseRoleName,
-    Request, Response, TrackAnalysis,
+    Request, Response, TrackAnalysis, TrackFilterPill, TrackQuery,
 };
 use resonance_db::Database;
 use resonance_fixtures::signal::Signal;
@@ -267,9 +267,17 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
     assert!(club.analysed);
     let grid = club.grid.as_ref().expect("a grid");
     assert!((grid.bpm - BPM).abs() <= 0.1, "{}", grid.bpm);
-    assert!(matches!(grid.source, AnalysisSource::Estimated { confidence } if confidence > 0.5));
+    assert!(
+        matches!(grid.source, AnalysisSource::Estimated { confidence, .. } if confidence > 0.5)
+    );
     let key = club.key.as_ref().expect("a key");
-    assert_eq!(key.camelot, "8A");
+    assert_eq!(key.key.camelot, "8A");
+    assert!(club.notes.len() <= 3, "{:?}", club.notes);
+    assert!(
+        club.phrases
+            .iter()
+            .all(|phrase| phrase.label.ends_with(&format!(" {}", phrase.bar_count)))
+    );
     let energy = club.energy.as_ref().expect("energy");
     assert_eq!(energy.curve.len(), 64);
     assert_eq!(energy.bar_starts_s.len(), energy.curve.len());
@@ -298,14 +306,52 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
         .expect("a drop proposed")
         .clone();
     assert_eq!(drop.label, "Drop 1");
+    assert!(drop.time_label.starts_with("0:"), "{}", drop.time_label);
+
+    // The table and its pills see the same analysis.
+    let listed = |pill| match api
+        .handle(Request::Tracks {
+            offset: 0,
+            limit: 10,
+            query: Some(TrackQuery {
+                pill: Some(pill),
+                ..TrackQuery::default()
+            }),
+        })
+        .expect("tracks")
+    {
+        Response::Tracks(page) => page.tracks,
+        other => panic!("expected Tracks, got {other:?}"),
+    };
+    let analysed = listed(TrackFilterPill::Analysed);
+    assert_eq!(analysed.len(), 2);
+    assert!(listed(TrackFilterPill::Unanalysed).is_empty());
+    let club_row = analysed
+        .iter()
+        .find(|track| track.title == "club")
+        .expect("club listed");
+    assert!(club_row.analysed);
+    assert!(
+        club_row
+            .energy_level
+            .is_some_and(|level| (1..=5).contains(&level))
+    );
 
     // A steady sine has no beats, so any grid found on it says it is a weak guess.
     let tone = analysis(&api, id_of("tone"));
     assert!(tone.analysed);
     assert!(tone.grid.as_ref().is_none_or(|grid| matches!(
         grid.source,
-        AnalysisSource::Estimated { confidence } if confidence < 0.5
+        AnalysisSource::Estimated { confidence, low: true } if confidence < 0.5
     )));
+    if tone.grid.is_some() {
+        assert_eq!(
+            tone.notes
+                .first()
+                .map(|note| (note.text.as_str(), note.warning)),
+            Some(("Low grid confidence — check in Prep", true))
+        );
+    }
 
     let club_id = id_of("club");
     let accepted = match api

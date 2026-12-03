@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { musicFolder } from './core';
+import { dataFolder, musicFolder } from './core';
 
 // The later tests build on the library the first one scanned.
 test.describe.configure({ mode: 'serial' });
@@ -34,7 +34,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
 
   await expect(page.getByText('5 tracks')).toBeVisible();
   const table = page.getByRole('grid', { name: 'Tracks' });
-  for (const header of ['#', 'Title', 'Artist', 'BPM', 'Key', 'Time']) {
+  for (const header of ['#', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time']) {
     await expect(table.getByRole('columnheader', { name: header })).toBeVisible();
   }
   for (const title of [
@@ -58,8 +58,9 @@ test('a scanned folder fills the table, and a selected track fills the inspector
   await expect(inspector).toContainText('Garage');
 
   const filters = page.getByRole('toolbar', { name: 'Track filters' });
+  // Nothing is analysed yet, so the Analysed pill keeps no tracks.
   await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Analysed arrives in M5' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No tracks match' })).toBeVisible();
   await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
   await expect(table).toBeVisible();
 
@@ -345,12 +346,12 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(chooser).toBeFocused();
   expect(await header.boundingBox()).toEqual(headerBox);
   expect(await firstRow.boundingBox()).toEqual(rowBox);
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'time', 'genre']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time', 'genre']);
 
   const genre = table.getByRole('columnheader', { name: 'Genre' });
   await genre.getByRole('button', { name: 'Genre' }).focus();
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'genre', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(genre.getByRole('button', { name: 'Genre' })).toBeFocused();
 
   const width = table.getByRole('separator', { name: 'Width of Genre' });
@@ -387,7 +388,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
 
   await page.reload();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'genre', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'ascending');
   await expect(width).toHaveAttribute('aria-valuenow', '148');
   await expect
@@ -397,7 +398,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await chooser.click();
   await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
   await page.keyboard.press('Escape');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
@@ -950,6 +951,143 @@ test('the grid editor taps a grid, corrects it with its tools and keeps it acros
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1100);
   await page.setViewportSize({ width: 1586, height: 992 });
   await player.getByRole('slider', { name: 'Volume' }).fill('100');
+});
+
+test('analysed tracks fill the pills, the Energy column and the inspector, with provenance drawn apart', async ({
+  page,
+}) => {
+  // The browser tests have no beat model, so the fixtures write made-up results for three of
+  // the generated files. First Light keeps the grid the user tapped in the test before.
+  const seeded = spawnSync(
+    'cargo',
+    [
+      'run',
+      '--quiet',
+      '--package',
+      'resonance-fixtures',
+      '--bin',
+      'analysis-results',
+      '--',
+      dataFolder,
+      'First Light.wav=strong',
+      'Second Wind.flac=weak',
+      'Third Rail.aiff=strong',
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(seeded.status, seeded.stderr).toBe(0);
+  expect(seeded.stdout).toContain('Analysis written for 3 recordings.');
+
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const filters = page.getByRole('toolbar', { name: 'Track filters' });
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  // Sixth Sense is a copy of First Light's audio, so analysis of that recording covers it too.
+  const analysed = [
+    'Ada Marsh - First Light',
+    'Ada Marsh - Second Wind',
+    'Kofi Bell - Third Rail',
+    'Zara Lin - Sixth Sense',
+  ];
+
+  await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
+  await expect(page.getByText('4 tracks', { exact: true })).toBeVisible();
+  for (const title of analysed) await expect(table.getByText(title)).toBeVisible();
+  await expect(table.getByRole('meter', { name: /^Energy [1-5] of 5$/ })).toHaveCount(4);
+  await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
+  await expect(page.getByText('2 tracks', { exact: true })).toBeVisible();
+  for (const title of analysed) await expect(table.getByText(title)).toHaveCount(0);
+  await expect(table.getByRole('meter', { name: 'Energy unanalysed' })).toHaveCount(2);
+  await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+
+  // A strong estimate: the summary, the phrase strip over the curve, traits, cues and notes.
+  await table.getByText('Kofi Bell - Third Rail').click();
+  const section = inspector.getByRole('region', { name: 'Analysis' });
+  await expect(section.getByText('124.00 BPM')).toHaveAttribute('data-provenance', 'estimated');
+  await expect(
+    section.getByRole('img', { name: 'Estimated by Beat This!, 92% confident' }),
+  ).toBeVisible();
+  await expect(section.getByText('+15 cents')).toBeVisible();
+  await expect(section.getByText('Analysed', { exact: true })).toBeVisible();
+  const strip = section.getByRole('group', { name: 'Phrases' });
+  const segments = strip.getByRole('button');
+  await expect(segments).toHaveCount(3);
+  await expect(segments.first()).toHaveAttribute('aria-label', /^Intro \d+ bars from 0:00\.0$/);
+  await segments.nth(1).focus();
+  await expect(segments.nth(1)).toBeFocused();
+  await expect(section.getByRole('img', { name: 'Energy curve' })).toBeVisible();
+  const stripBox = await strip.boundingBox();
+  const curveBox = await section.getByRole('img', { name: 'Energy curve' }).boundingBox();
+  expect(Math.abs((stripBox?.x ?? 0) - (curveBox?.x ?? 1))).toBeLessThan(1);
+  expect(Math.abs((stripBox?.width ?? 0) - (curveBox?.width ?? 1))).toBeLessThan(1);
+  await expect(section.getByRole('meter')).toHaveCount(5);
+  const notes = section.getByRole('list', { name: 'Analysis notes' }).getByRole('listitem');
+  await expect(notes).toHaveCount(3);
+  await expect(notes.first()).toHaveText('Beatless intro');
+  await expect(section.getByRole('button', { name: 'Details' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(section.getByText('Grid confidence')).toHaveCount(0);
+
+  await section.getByRole('button', { name: 'Accept Drop 1' }).click();
+  await expect(section.getByRole('button', { name: 'Accept Drop 1' })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Dismiss Mix-in' }).click();
+  await expect(section.getByRole('button', { name: 'Dismiss Mix-in' })).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Accept Loop' })).toBeVisible();
+
+  // A weak estimate leads with the warning and draws its guesses muted.
+  await table.getByText('Ada Marsh - Second Wind').click();
+  await expect(notes.first()).toHaveText('Low grid confidence — check in Prep');
+  await expect(segments.first()).toHaveClass(/low/);
+
+  // The grid the user tapped wins over the analysed one and shows as confirmed.
+  await table.getByText('Ada Marsh - First Light').click();
+  await expect(section.getByText(/^\d+\.\d\d BPM$/)).toHaveAttribute(
+    'data-provenance',
+    'confirmed',
+  );
+
+  // Measured, estimated and confirmed stay apart in every theme.
+  for (const media of [
+    { colorScheme: 'dark' as const, forcedColors: 'none' as const },
+    { colorScheme: 'light' as const, forcedColors: 'none' as const },
+    { colorScheme: 'dark' as const, forcedColors: 'active' as const },
+  ]) {
+    await page.emulateMedia(media);
+    // A click on the selected row clears it, so each pass goes from Second Wind to First Light.
+    await table.getByText('Ada Marsh - Second Wind').click();
+    const tempo = section.getByText(/^\d+\.\d\d BPM$/);
+    await expect(tempo).toHaveAttribute('data-provenance', 'estimated');
+    await expect(section.getByRole('img', { name: /^Estimated by Beat This!/ })).toBeVisible();
+    const muted = await tempo.evaluate((element) => getComputedStyle(element).color);
+    const measured = await inspector
+      .locator('[data-provenance="measured"]')
+      .first()
+      .evaluate((element) => getComputedStyle(element).color);
+    expect(muted).not.toBe(measured);
+    await table.getByText('Ada Marsh - First Light').click();
+    await expect(section.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
+  }
+  await page.emulateMedia({ colorScheme: null, forcedColors: 'none' });
+
+  // Energy gives way first in a narrow table, and nothing overflows the window.
+  for (const size of [
+    { width: 1100, height: 700 },
+    { width: 760, height: 480 },
+  ]) {
+    await page.setViewportSize(size);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      size.width,
+    );
+  }
+  await expect(table.getByRole('columnheader', { name: 'Energy' })).toHaveCount(0);
+  await expect(table.getByRole('columnheader', { name: 'Key' })).toBeVisible();
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await expect(table.getByRole('columnheader', { name: 'Energy' })).toBeVisible();
 });
 
 test('missing files stay in the library and collections, warn on mismatched audio, and relink to moved copies', async ({
