@@ -256,7 +256,10 @@ mod tests {
             .collect();
         assert_eq!(
             texts,
-            ["Ends cold, loop offered at bar 105", "Bass holds to the end"]
+            [
+                "Ends cold, loop offered at bar 105",
+                "Bass holds to the end"
+            ]
         );
         assert!(analysis_notes(&NoteFacts::default()).is_empty());
     }

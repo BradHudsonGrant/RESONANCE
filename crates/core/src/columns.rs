@@ -1,7 +1,7 @@
 //! Which columns the library table shows, in what order and width, whether long values wrap, and
 //! how the table is sorted.
 //!
-//! The default table is the one a new DJ sees: title, artist, BPM, key and time. Everything else
+//! The default table is the one a new DJ sees: title, artist, BPM, key, energy and time. Everything else
 //! is one step away in the column chooser and never shown until it is picked.
 
 use std::fmt;
@@ -95,11 +95,12 @@ const FIXED: [LibraryColumn; 28] = [
 ];
 
 /// The table a new library opens with.
-pub const DEFAULT_COLUMNS: [LibraryColumn; 5] = [
+pub const DEFAULT_COLUMNS: [LibraryColumn; 6] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
+    LibraryColumn::Energy,
     LibraryColumn::Time,
 ];
 
@@ -710,9 +711,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_table_shows_the_five_default_columns_in_library_order() {
+    fn a_new_table_shows_the_six_default_columns_in_library_order() {
         let layout = TableLayout::default();
-        assert_eq!(ids(&layout), ["title", "artist", "bpm", "key", "time"]);
+        assert_eq!(
+            ids(&layout),
+            ["title", "artist", "bpm", "key", "energy", "time"]
+        );
         assert!(!layout.wrap);
         assert!(layout.query_sort().is_empty());
     }
@@ -759,16 +763,18 @@ mod tests {
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Bitrate)));
         assert_eq!(
             ids(&layout),
-            ["title", "artist", "bpm", "key", "time", "genre", "bitrate"]
+            [
+                "title", "artist", "bpm", "key", "energy", "time", "genre", "bitrate"
+            ]
         );
-        assert_eq!(layout.columns[5].chosen, 1);
-        assert_eq!(layout.columns[6].chosen, 2);
+        assert_eq!(layout.columns[6].chosen, 1);
+        assert_eq!(layout.columns[7].chosen, 2);
 
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Artist)));
         assert!(!layout.apply(LayoutChange::Toggle(LibraryColumn::Title)));
         assert_eq!(
             ids(&layout),
-            ["title", "bpm", "key", "time", "genre", "bitrate"]
+            ["title", "bpm", "key", "energy", "time", "genre", "bitrate"]
         );
     }
 
@@ -791,12 +797,18 @@ mod tests {
             column: LibraryColumn::Time,
             to: 0,
         }));
-        assert_eq!(ids(&layout), ["time", "title", "artist", "bpm", "key"]);
+        assert_eq!(
+            ids(&layout),
+            ["time", "title", "artist", "bpm", "key", "energy"]
+        );
         layout.apply(LayoutChange::Move {
             column: LibraryColumn::Time,
             to: 99,
         });
-        assert_eq!(ids(&layout), ["title", "artist", "bpm", "key", "time"]);
+        assert_eq!(
+            ids(&layout),
+            ["title", "artist", "bpm", "key", "energy", "time"]
+        );
 
         layout.apply(LayoutChange::Resize {
             column: LibraryColumn::Bpm,

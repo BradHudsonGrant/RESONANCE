@@ -77,8 +77,14 @@ fn fill(data_folder: &Path, wanted: &[(String, Strength)]) -> Result<usize, Stri
             .map_err(|error| error.to_string())?
             .and_then(|track| track.file.audio)
             .map_or(0.0, |audio| audio.duration_ms as f64 / 1000.0);
-        store(&mut database, &candidate.audio_hash, key, seconds, *strength)
-            .map_err(|error| error.to_string())?;
+        store(
+            &mut database,
+            &candidate.audio_hash,
+            key,
+            seconds,
+            *strength,
+        )
+        .map_err(|error| error.to_string())?;
         count += 1;
     }
     Ok(count)

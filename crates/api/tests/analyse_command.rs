@@ -267,7 +267,9 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
     assert!(club.analysed);
     let grid = club.grid.as_ref().expect("a grid");
     assert!((grid.bpm - BPM).abs() <= 0.1, "{}", grid.bpm);
-    assert!(matches!(grid.source, AnalysisSource::Estimated { confidence, .. } if confidence > 0.5));
+    assert!(
+        matches!(grid.source, AnalysisSource::Estimated { confidence, .. } if confidence > 0.5)
+    );
     let key = club.key.as_ref().expect("a key");
     assert_eq!(key.camelot, "8A");
     assert!(club.notes.len() <= 3, "{:?}", club.notes);
@@ -329,7 +331,11 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
         .find(|track| track.title == "club")
         .expect("club listed");
     assert!(club_row.analysed);
-    assert!(club_row.energy_level.is_some_and(|level| (1..=5).contains(&level)));
+    assert!(
+        club_row
+            .energy_level
+            .is_some_and(|level| (1..=5).contains(&level))
+    );
 
     // A steady sine has no beats, so any grid found on it says it is a weak guess.
     let tone = analysis(&api, id_of("tone"));
@@ -340,7 +346,9 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
     )));
     if tone.grid.is_some() {
         assert_eq!(
-            tone.notes.first().map(|note| (note.text.as_str(), note.warning)),
+            tone.notes
+                .first()
+                .map(|note| (note.text.as_str(), note.warning)),
             Some(("Low grid confidence — check in Prep", true))
         );
     }

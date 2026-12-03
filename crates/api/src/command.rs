@@ -2392,7 +2392,10 @@ pub enum BatchTagTool {
 #[ts(export)]
 pub enum AnalysisSource {
     /// `low` marks an estimate weak enough to be drawn as a guess.
-    Estimated { confidence: f32, low: bool },
+    Estimated {
+        confidence: f32,
+        low: bool,
+    },
     Confirmed,
 }
 

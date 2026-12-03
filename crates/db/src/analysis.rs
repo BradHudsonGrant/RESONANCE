@@ -544,7 +544,8 @@ mod tests {
             completed_ns: 1,
         };
         // A pass stopped after beats has not analysed the recording.
-        db.record_analysis_run(&hash, &run("beat_grid")).expect("run");
+        db.record_analysis_run(&hash, &run("beat_grid"))
+            .expect("run");
         let paths = |db: &Database, pill| -> Vec<String> {
             let query = TrackQuery {
                 pill,

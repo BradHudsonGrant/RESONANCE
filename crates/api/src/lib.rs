@@ -37,8 +37,8 @@ use std::time::Duration;
 
 use command::{
     AppInfo, FavouriteState, IdentifyReport, LibraryFacets, LibraryTrack, MixDeck, MixDeckState,
-    MixDevice, MixState, PreviewState, Request, Response, ScanReport, TrackAudio, TrackCollection,
-    TagProvenance, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
+    MixDevice, MixState, PreviewState, Request, Response, ScanReport, TagProvenance, TrackAudio,
+    TrackCollection, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
 };
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
@@ -960,7 +960,11 @@ pub fn track_key(key: Key) -> TrackKey {
 
 /// A value the user typed or accepted is theirs, even when it matches the file's.
 fn tag_source(row: &TrackRow, field: TagField) -> TagProvenance {
-    if row.user_tags.iter().any(|(held, value)| *held == field && !value.is_empty()) {
+    if row
+        .user_tags
+        .iter()
+        .any(|(held, value)| *held == field && !value.is_empty())
+    {
         TagProvenance::User
     } else {
         TagProvenance::File

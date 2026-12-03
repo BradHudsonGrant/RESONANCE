@@ -17,11 +17,11 @@ use resonance_analysis::runtime::ModelSession;
 use resonance_analysis::{Analyser, AnalysisError};
 use resonance_core::analysis::{AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus};
 use resonance_core::analysis_display::{
-    NoteFacts, analysis_notes, bar_at, cue_time_label, is_low_confidence, phrase_label,
-    span_label, tempo_drift_bpm, tuning_hint,
+    NoteFacts, analysis_notes, bar_at, cue_time_label, is_low_confidence, phrase_label, span_label,
+    tempo_drift_bpm, tuning_hint,
 };
-use resonance_core::beat_grid::needs_grid_check;
 use resonance_core::bar_summary::SectionRole;
+use resonance_core::beat_grid::needs_grid_check;
 use resonance_core::identity::ContentHash;
 use resonance_core::jobs::{JOB_KIND_ANALYSE_LIBRARY, JobTier, NewJob};
 use resonance_core::phrase::{CueProposalKind, PhraseEdges};
@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::{
     ActivitySnapshot, AnalysedEdges, AnalysedEnergy, AnalysedGrid, AnalysedKey, AnalysedPhrase,
-    AnalysedTraits, AnalysisNote, AnalysisSource, CueProposalKindName, PhraseRoleName, TrackAnalysis,
-    TrackCueProposal,
+    AnalysedTraits, AnalysisNote, AnalysisSource, CueProposalKindName, PhraseRoleName,
+    TrackAnalysis, TrackCueProposal,
 };
 use crate::error::ApiError;
 use crate::{Api, LibraryCore};
@@ -538,9 +538,8 @@ fn notes(analysis: &TrackAnalysis, edges: Option<PhraseEdges>) -> Vec<AnalysisNo
         .find(|cue| cue.kind == CueProposalKindName::Loop)
         .and_then(|cue| bar_at(bar_starts, cue.position_s));
     let facts = NoteFacts {
-        grid_needs_check: grid.is_some_and(|grid| {
-            matches!(grid.source, AnalysisSource::Estimated { low: true, .. })
-        }),
+        grid_needs_check: grid
+            .is_some_and(|grid| matches!(grid.source, AnalysisSource::Estimated { low: true, .. })),
         tempo_drift_bpm: grid
             .and_then(|grid| tempo_drift_bpm(&grid.beats_s, grid.first_downbeat as usize)),
         edges,
