@@ -460,3 +460,49 @@ fn one_job_holds_the_gpu_at_a_time() {
     });
     assert_eq!(most_holders.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn a_panicking_handler_fails_its_job_and_the_lane_runs_the_next() {
+    let db = Arc::new(Mutex::new(Database::open_in_memory().expect("db opens")));
+    let runner = JobRunner::start(Arc::clone(&db), |exec| {
+        if exec.job().kind == "panics" {
+            panic!("slice index out of range");
+        }
+        JobOutcome::Completed {
+            done_items: 1,
+            total_items: Some(1),
+        }
+    })
+    .expect("runner starts");
+
+    let panicking = runner
+        .enqueue(&NewJob {
+            kind: "panics".to_owned(),
+            tier: JobTier::BackgroundCpu,
+            label: "Analyse 1 track".to_owned(),
+            payload_json: "{}".to_owned(),
+            total_items: Some(1),
+        })
+        .expect("first job enqueues");
+    wait_for(&runner, "the panicking job failing", |runner| {
+        job_status(runner, panicking.id) == Some(JobStatus::Failed)
+    });
+
+    let next = runner
+        .enqueue(&steps_job("Analyse 2 tracks", JobTier::BackgroundCpu))
+        .expect("second job enqueues");
+    wait_for(&runner, "the next job on the lane finishing", |runner| {
+        job_status(runner, next.id) == Some(JobStatus::Completed)
+    });
+
+    let snap = runner.snapshot().expect("snapshot reads");
+    let failed = snap
+        .recent
+        .iter()
+        .find(|job| job.id == panicking.id)
+        .expect("failed job is listed");
+    assert_eq!(
+        failed.error_message.as_deref(),
+        Some("Analyse 1 track stopped with an internal error")
+    );
+}

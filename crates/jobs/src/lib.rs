@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -616,6 +617,10 @@ impl Drop for JobRunner {
     }
 }
 
+fn internal_error_message(job: &Job) -> String {
+    format!("{} stopped with an internal error", job.label)
+}
+
 fn run_lane(shared: Arc<Shared>, handler: JobHandler, interactive: bool) {
     loop {
         let claimed = {
@@ -685,7 +690,10 @@ fn run_lane(shared: Arc<Shared>, handler: JobHandler, interactive: bool) {
             cancelled: Arc::clone(&cancelled),
             abort: Arc::clone(&abort),
         };
-        let outcome = handler(&exec);
+        // Every lock the execution touches recovers from poisoning, and the job's own
+        // state is thrown away after a panic, so reusing `exec` and the lane is sound.
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| handler(&exec)))
+            .unwrap_or_else(|_| JobOutcome::Failed(internal_error_message(&job)));
 
         let terminal = {
             let mut state = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
