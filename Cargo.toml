@@ -42,7 +42,6 @@ ebur128 = "0.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.3"
 keyring-core = "1.0.1"
-libc = "0.2.191"
 lofty = "0.25.5"
 notify = "8.2.2"
 # Still a release candidate, so pinned exactly (ADR 0002). Its build script fetches a prebuilt ONNX
@@ -78,8 +77,6 @@ ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-pro
 # One OS credential store per target, used through keyring-core (ADR 0016).
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
 windows-native-keyring-store = "1.1.0"
-# Thread priority calls for analysis, which the tree already builds for these targets.
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
 
 [workspace.lints.rust]
