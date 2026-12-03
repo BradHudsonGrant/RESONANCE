@@ -43,6 +43,7 @@ use command::{
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
 use jobs::{enqueue_identify_if_needed, execute_job, scan_source_job};
+use resonance_core::analysis_stage::AnalysisStep;
 use resonance_core::key::Key;
 use resonance_core::library::{ScannedFile, TagField};
 use resonance_core::search::{FilterPill as CoreFilterPill, TrackQuery as CoreTrackQuery};
@@ -84,6 +85,8 @@ pub(crate) struct LibraryCore {
     pub(crate) pipeline: Mutex<Arc<Pipeline>>,
     /// Where models are kept. Unset for an in-memory library, which cannot analyse.
     pub(crate) data_folder: Mutex<Option<PathBuf>>,
+    /// The track and stage each running analysis job is on, by job id.
+    pub(crate) analysis_steps: Mutex<HashMap<i64, AnalysisStep>>,
 }
 
 /// Everything the commands act on. The Tauri shell and the local socket each hold one.
@@ -129,6 +132,7 @@ impl Api {
             jobs: OnceLock::new(),
             pipeline: Mutex::new(online::pipeline(&http, &database, &credentials)),
             data_folder: Mutex::new(None),
+            analysis_steps: Mutex::new(HashMap::new()),
         });
         let mix = Arc::new(if silent {
             Mix::new_silent()

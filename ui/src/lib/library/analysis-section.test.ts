@@ -89,6 +89,7 @@ function analysed(overrides: Partial<TrackAnalysis> = {}): TrackAnalysis {
       { text: 'Beatless intro', warning: false },
       { text: 'Ends cold, loop offered at bar 105', warning: false },
     ],
+    progress: { kind: 'idle' },
     ...overrides,
   };
 }
@@ -225,6 +226,7 @@ describe('AnalysisSection', () => {
       edges: null,
       proposed_cues: [],
       notes: [],
+      progress: { kind: 'idle' },
     };
     const client = fakeClient(empty);
     render(AnalysisSection, { track: track({ analysed: false }), client });
@@ -236,5 +238,50 @@ describe('AnalysisSection', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Analyse' }));
     expect(client.analyse).toHaveBeenCalledWith([1]);
     expect(await screen.findByText('Queued in Activity')).toBeTruthy();
+  });
+
+  it('says a track is queued or analysing, and at which stage, as the job moves on', async () => {
+    const empty = analysed({
+      analysed: false,
+      grid: null,
+      key: null,
+      energy: null,
+      phrases: [],
+      edges: null,
+      proposed_cues: [],
+      notes: [],
+      progress: { kind: 'queued' },
+    });
+    const client = fakeClient(empty);
+    const view = render(AnalysisSection, {
+      track: track({ analysed: false }),
+      client,
+      analysisActivity: '3:queued::',
+    });
+
+    expect(await screen.findByText('Queued in Activity')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Analyse' })).toBeNull();
+
+    vi.mocked(client.load).mockResolvedValue(
+      analysed({ ...empty, progress: { kind: 'analysing', label: 'Finding beats' } }),
+    );
+    await view.rerender({ analysisActivity: '3:running:1:Finding beats' });
+    expect(await screen.findByText('Analysing · Finding beats')).toBeTruthy();
+
+    vi.mocked(client.load).mockResolvedValue(
+      analysed({
+        analysed: false,
+        key: null,
+        energy: null,
+        phrases: [],
+        notes: [],
+        proposed_cues: [],
+        progress: { kind: 'analysing', label: 'Reading the key' },
+      }),
+    );
+    await view.rerender({ analysisActivity: '3:running:1:Reading the key' });
+    expect(await screen.findByText('Analysing · Reading the key')).toBeTruthy();
+    expect(await screen.findByText('128.00 BPM')).toBeTruthy();
+    expect(client.load).toHaveBeenCalledTimes(3);
   });
 });

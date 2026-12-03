@@ -76,7 +76,9 @@
     return null;
   }
 
+  /** Moves within a track while an analysis job reports its stage, so 1 track still moves. */
   function progressPercent(job: ActivityJob): number {
+    if (job.step) return Math.round(Math.min(Math.max(job.step.fraction, 0), 1) * 100);
     if (job.total_items === null || job.total_items <= 0) return 0;
     const clamped = Math.min(Math.max(job.done_items, 0), job.total_items);
     return Math.round((clamped / job.total_items) * 100);
@@ -205,15 +207,21 @@
                   <span class="counts">{readout}</span>
                 {/if}
               </div>
+              {#if job.step}
+                <p class="stage">{job.step.label}</p>
+              {/if}
               <div
                 class="progress-track"
                 role="progressbar"
                 aria-label={`${job.label} progress`}
                 aria-valuemin={0}
-                aria-valuemax={job.total_items ?? 100}
-                aria-valuenow={job.total_items !== null
-                  ? Math.min(job.done_items, job.total_items)
-                  : 0}
+                aria-valuemax={job.step ? 100 : (job.total_items ?? 100)}
+                aria-valuenow={job.step
+                  ? percent
+                  : job.total_items !== null
+                    ? Math.min(job.done_items, job.total_items)
+                    : 0}
+                aria-valuetext={job.step ? `${job.step.label}, ${percent}%` : undefined}
               >
                 <div class="progress-fill" style:transform={`scaleX(${percent / 100})`}></div>
               </div>
@@ -300,8 +308,15 @@
   .alert,
   .backoff-note,
   .empty,
+  .stage,
   .job-error {
     margin: 0;
+  }
+
+  .stage {
+    color: var(--color-text-2);
+    font-size: var(--text-xs);
+    line-height: var(--leading-compact);
   }
 
   .alert,

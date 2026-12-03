@@ -283,6 +283,12 @@ impl<'a> JobExecution<'a> {
         }
         Ok(())
     }
+
+    /// Tells Activity at once that something it shows about this job changed outside the
+    /// job's counts. Unthrottled, so a rare change is never lost to the progress throttle.
+    pub fn push_progress(&self) {
+        self.shared.bump_revision();
+    }
 }
 
 /// The GPU, held by one job until this drops.

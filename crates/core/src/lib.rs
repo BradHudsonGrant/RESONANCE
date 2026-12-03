@@ -1,5 +1,6 @@
 pub mod analysis;
 pub mod analysis_display;
+pub mod analysis_stage;
 pub mod artwork;
 pub mod bar_summary;
 pub mod beat_grid;

@@ -1,0 +1,219 @@
+//! The stages one track goes through in an analysis job, how far through the job each puts it,
+//! and what a track's place in the queue is.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnalysisStage {
+    Decoding,
+    Beats,
+    Key,
+    BarFeatures,
+    Phrases,
+}
+
+impl AnalysisStage {
+    /// The order a track runs through, each stage using what the one before found.
+    pub const ORDER: [Self; 5] = [
+        Self::Decoding,
+        Self::Beats,
+        Self::Key,
+        Self::BarFeatures,
+        Self::Phrases,
+    ];
+
+    /// The share of one track's analysis time the stage takes. The shares add up to 1.
+    pub const fn weight(self) -> f64 {
+        // From one 4-minute MP3 on the dev build: decoding and the beat model 40 s together, key
+        // 31 s, bar features 32 s and phrases well under 1 s. Decoding takes a few seconds of
+        // the first 40.
+        match self {
+            Self::Decoding => 0.03,
+            Self::Beats => 0.36,
+            Self::Key => 0.30,
+            Self::BarFeatures => 0.30,
+            Self::Phrases => 0.01,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Decoding => "Decoding",
+            Self::Beats => "Finding beats",
+            Self::Key => "Reading the key",
+            Self::BarFeatures => "Measuring bars",
+            Self::Phrases => "Finding phrases",
+        }
+    }
+
+    /// The share of one track done once every stage before this one has finished.
+    pub fn track_fraction_before(self) -> f64 {
+        Self::ORDER
+            .iter()
+            .take_while(|stage| **stage != self)
+            .map(|stage| stage.weight())
+            .sum()
+    }
+}
+
+/// The track a running analysis job is on, and the stage that track has reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnalysisStep {
+    pub track_id: i64,
+    pub stage: AnalysisStage,
+}
+
+/// How much of a job is done, from 0 to 1, when `done` of `total` tracks have finished and the
+/// next has reached `current`. It moves as each stage finishes, so a 1-track job does not sit
+/// at nothing for its whole run.
+pub fn job_fraction(done: u64, total: u64, current: Option<AnalysisStage>) -> f64 {
+    if total == 0 {
+        return 0.0;
+    }
+    let within = current.map_or(0.0, AnalysisStage::track_fraction_before);
+    ((done as f64 + within) / total as f64).clamp(0.0, 1.0)
+}
+
+/// Where a track stands with the analysis jobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackAnalysisState {
+    /// No job will analyse it.
+    Idle,
+    /// A job will reach it.
+    Queued,
+    Analysing(AnalysisStage),
+}
+
+/// One queued or running analysis job, as far as a single track is concerned.
+#[derive(Debug, Clone, Copy)]
+pub struct PendingAnalysis<'a> {
+    /// The tracks it covers. Empty means every track.
+    pub track_ids: &'a [i64],
+    /// Where it is, if it has started a track.
+    pub step: Option<AnalysisStep>,
+}
+
+/// A track a job is on is analysing. Otherwise one a job covers is queued, unless it is already
+/// analysed, which is how a library-wide job passes over most tracks.
+pub fn track_analysis_state(
+    track_id: i64,
+    analysed: bool,
+    jobs: &[PendingAnalysis<'_>],
+) -> TrackAnalysisState {
+    if let Some(step) = jobs
+        .iter()
+        .filter_map(|job| job.step)
+        .find(|step| step.track_id == track_id)
+    {
+        return TrackAnalysisState::Analysing(step.stage);
+    }
+    let covered = jobs
+        .iter()
+        .any(|job| job.track_ids.is_empty() || job.track_ids.contains(&track_id));
+    if covered && !analysed {
+        TrackAnalysisState::Queued
+    } else {
+        TrackAnalysisState::Idle
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weights_add_up_to_one_track() {
+        let total: f64 = AnalysisStage::ORDER
+            .iter()
+            .map(|stage| stage.weight())
+            .sum();
+        assert!((total - 1.0).abs() < 1e-9, "{total}");
+        assert!(
+            AnalysisStage::ORDER
+                .iter()
+                .all(|stage| stage.weight() > 0.0)
+        );
+    }
+
+    #[test]
+    fn the_beat_model_is_the_largest_stage() {
+        let beats = AnalysisStage::Beats.weight();
+        assert!(
+            AnalysisStage::ORDER
+                .iter()
+                .all(|stage| stage.weight() <= beats)
+        );
+    }
+
+    #[test]
+    fn each_stage_starts_where_the_one_before_ends() {
+        assert_eq!(AnalysisStage::Decoding.track_fraction_before(), 0.0);
+        for pair in AnalysisStage::ORDER.windows(2) {
+            let [before, after] = [pair[0], pair[1]];
+            let expected = before.track_fraction_before() + before.weight();
+            assert!((after.track_fraction_before() - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_one_track_job_moves_as_each_stage_finishes() {
+        let fractions: Vec<f64> = AnalysisStage::ORDER
+            .iter()
+            .map(|stage| job_fraction(0, 1, Some(*stage)))
+            .collect();
+        assert_eq!(fractions[0], 0.0);
+        assert!(fractions.windows(2).all(|pair| pair[1] > pair[0]));
+        assert!(fractions[4] < 1.0);
+        assert_eq!(job_fraction(1, 1, None), 1.0);
+    }
+
+    #[test]
+    fn a_many_track_job_counts_whole_tracks_and_the_stage_of_the_next() {
+        let at_key = job_fraction(2, 4, Some(AnalysisStage::Key));
+        let expected = (2.0 + AnalysisStage::Key.track_fraction_before()) / 4.0;
+        assert!((at_key - expected).abs() < 1e-9);
+        assert_eq!(job_fraction(0, 0, Some(AnalysisStage::Beats)), 0.0);
+        assert_eq!(job_fraction(9, 4, None), 1.0);
+    }
+
+    #[test]
+    fn a_track_is_analysing_when_a_job_is_on_it() {
+        let jobs = [PendingAnalysis {
+            track_ids: &[1, 2],
+            step: Some(AnalysisStep {
+                track_id: 2,
+                stage: AnalysisStage::Key,
+            }),
+        }];
+        assert_eq!(
+            track_analysis_state(2, false, &jobs),
+            TrackAnalysisState::Analysing(AnalysisStage::Key)
+        );
+        assert_eq!(
+            track_analysis_state(1, false, &jobs),
+            TrackAnalysisState::Queued
+        );
+        assert_eq!(
+            track_analysis_state(3, false, &jobs),
+            TrackAnalysisState::Idle
+        );
+    }
+
+    #[test]
+    fn a_library_job_queues_only_tracks_not_yet_analysed() {
+        let jobs = [PendingAnalysis {
+            track_ids: &[],
+            step: None,
+        }];
+        assert_eq!(
+            track_analysis_state(7, false, &jobs),
+            TrackAnalysisState::Queued
+        );
+        assert_eq!(
+            track_analysis_state(7, true, &jobs),
+            TrackAnalysisState::Idle
+        );
+        assert_eq!(
+            track_analysis_state(7, false, &[]),
+            TrackAnalysisState::Idle
+        );
+    }
+}

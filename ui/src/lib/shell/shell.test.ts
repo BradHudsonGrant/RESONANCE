@@ -123,6 +123,7 @@ describe('ActivitySheet', () => {
           created_ms: 1_000,
           started_ms: 1_010,
           finished_ms: null,
+          step: null,
         },
         {
           id: 12,
@@ -138,6 +139,7 @@ describe('ActivitySheet', () => {
           created_ms: 1_020,
           started_ms: null,
           finished_ms: null,
+          step: null,
         },
         {
           id: 13,
@@ -153,6 +155,7 @@ describe('ActivitySheet', () => {
           created_ms: 1_030,
           started_ms: 1_040,
           finished_ms: null,
+          step: null,
         },
       ],
       recent: [
@@ -170,6 +173,7 @@ describe('ActivitySheet', () => {
           created_ms: 500,
           started_ms: 510,
           finished_ms: 520,
+          step: null,
         },
         {
           id: 8,
@@ -185,6 +189,7 @@ describe('ActivitySheet', () => {
           created_ms: 100,
           started_ms: 110,
           finished_ms: 300,
+          step: null,
         },
       ],
     };
@@ -246,6 +251,49 @@ describe('ActivitySheet', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Clear finished' }));
     expect(client.clearFinished).toHaveBeenCalledOnce();
     expect(onsnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ recent: [] }));
+  });
+
+  it('shows the stage a 1-track analysis has reached and moves its bar within the track', async () => {
+    const job = {
+      id: 21,
+      kind: 'analyse_library',
+      tier: 'analysis' as const,
+      status: 'running' as const,
+      label: 'Analyse 1 track',
+      done_items: 0,
+      total_items: 1,
+      error_message: null,
+      paused_for_mix: false,
+      paused: false,
+      created_ms: 1_000,
+      started_ms: 1_010,
+      finished_ms: null,
+      step: { track_id: 4, label: 'Finding beats', fraction: 0.02 },
+    };
+    const view = render(ActivitySheet, {
+      open: true,
+      snapshot: { mix_backoff_active: false, active: [job], recent: [] },
+    });
+    const card = screen.getByRole('listitem', { name: 'Analyse 1 track' });
+    expect(within(card).getByText('Finding beats')).toBeTruthy();
+    expect(within(card).getByText('0 / 1')).toBeTruthy();
+    const bar = within(card).getByRole('progressbar', { name: 'Analyse 1 track progress' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('2');
+    expect(bar.getAttribute('aria-valuemax')).toBe('100');
+    expect(bar.getAttribute('aria-valuetext')).toBe('Finding beats, 2%');
+
+    await view.rerender({
+      snapshot: {
+        mix_backoff_active: false,
+        active: [{ ...job, step: { track_id: 4, label: 'Measuring bars', fraction: 0.65 } }],
+        recent: [],
+      },
+    });
+    expect(within(card).getByText('Measuring bars')).toBeTruthy();
+    expect(within(card).queryByText('Finding beats')).toBeNull();
+    expect(bar.getAttribute('aria-valuenow')).toBe('65');
+    const fill = bar.querySelector<HTMLElement>('.progress-fill');
+    expect(fill?.style.transform).toBe('scaleX(0.65)');
   });
 });
 

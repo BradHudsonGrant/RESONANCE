@@ -32,9 +32,11 @@
     client: AnalysisClient;
     /** Plays the track from a time, in seconds. */
     onaudition?: (seconds: number) => void;
+    /** Changes whenever an analysis job moves on, so the section reads the track again. */
+    analysisActivity?: string;
   }
 
-  let { track, client, onaudition }: Props = $props();
+  let { track, client, onaudition, analysisActivity = '' }: Props = $props();
 
   let loaded = $state<TrackAnalysis | null>(null);
   let error = $state<string | null>(null);
@@ -60,10 +62,11 @@
     }
   }
 
-  // Reads again when the track changes or analysis of it finishes.
+  // Reads again when the track changes, an analysis job moves on, or analysis of it finishes.
   $effect(() => {
     const trackId = track.id;
     void track.analysed;
+    void analysisActivity;
     let current = true;
     error = null;
     client.load(trackId).then(
@@ -190,8 +193,10 @@
       <DataTag label="Analysed" leadingIcon="check" />
     {:else}
       <DataTag label="Unanalysed" leadingIcon="unanalysed" />
-      {#if queued}
-        <span class="hint">Queued in Activity</span>
+      {#if analysis?.progress.kind === 'analysing'}
+        <span class="hint" role="status">Analysing · {analysis.progress.label}</span>
+      {:else if queued || analysis?.progress.kind === 'queued'}
+        <span class="hint" role="status">Queued in Activity</span>
       {:else if track.missing_since == null}
         <Button size="sm" onclick={analyse}>Analyse</Button>
       {/if}
