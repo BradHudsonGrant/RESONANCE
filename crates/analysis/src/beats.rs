@@ -935,6 +935,10 @@ impl BeatTracker {
         Self { session }
     }
 
+    pub fn session(&self) -> &ModelSession {
+        &self.session
+    }
+
     pub fn track(&mut self, audio: &BeatAudio) -> Result<Option<BeatEstimate>, AnalysisError> {
         let mel = audio.log_mel()?;
         let activations = activations(&mut self.session, &mel)?;

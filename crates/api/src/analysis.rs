@@ -133,6 +133,11 @@ impl LibraryAnalyser {
         })
     }
 
+    /// The beat model's session, to say where it runs.
+    pub fn beat_model(&self) -> &ModelSession {
+        self.tracker.session()
+    }
+
     /// Analyses the primary file of every track, or only of `track_ids` when given. A recording
     /// is decoded once even when several tracks share it, and one every analyser has run on
     /// before with its current version and settings is skipped. `progress` hears how many

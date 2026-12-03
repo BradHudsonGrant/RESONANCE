@@ -93,24 +93,39 @@ pub struct FloatTensor {
     pub data: Vec<f32>,
 }
 
+/// A faster target that could not open the model, and what it said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedTarget {
+    pub target: ExecutionTarget,
+    pub reason: String,
+}
+
 /// One model loaded for inference.
 pub struct ModelSession {
     session: Session,
     target: ExecutionTarget,
+    skipped: Vec<SkippedTarget>,
 }
 
 impl ModelSession {
     /// Opens the model on the fastest target that loads it. The CPU comes last, and its error is
     /// the one returned if nothing opens. `tensorrt_cache` keeps TensorRT's compiled engines.
     pub fn open(weights: &Path, tensorrt_cache: &Path) -> Result<Self, AnalysisError> {
+        let mut skipped = Vec::new();
         for &target in ExecutionTarget::PREFERENCE {
-            if target.uses_gpu()
-                && let Ok(session) = Self::open_on(weights, target, tensorrt_cache)
-            {
-                return Ok(session);
+            if !target.uses_gpu() {
+                continue;
+            }
+            match Self::open_on(weights, target, tensorrt_cache) {
+                Ok(session) => return Ok(Self { skipped, ..session }),
+                Err(error) => skipped.push(SkippedTarget {
+                    target,
+                    reason: error.to_string(),
+                }),
             }
         }
-        Self::open_on(weights, ExecutionTarget::Cpu, tensorrt_cache)
+        let session = Self::open_on(weights, ExecutionTarget::Cpu, tensorrt_cache)?;
+        Ok(Self { skipped, ..session })
     }
 
     /// Opens the model on `target` only.
@@ -128,11 +143,20 @@ impl ModelSession {
         let mut builder = Session::builder(environment()?)?;
         target.register(&mut builder, tensorrt_cache)?;
         let session = builder.commit_from_file(weights)?;
-        Ok(Self { session, target })
+        Ok(Self {
+            session,
+            target,
+            skipped: Vec::new(),
+        })
     }
 
     pub fn target(&self) -> ExecutionTarget {
         self.target
+    }
+
+    /// The faster targets tried before this one, in order of preference.
+    pub fn skipped(&self) -> &[SkippedTarget] {
+        &self.skipped
     }
 
     /// Runs the model on one named input and returns its outputs in the model's order.
