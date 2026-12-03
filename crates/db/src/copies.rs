@@ -1,8 +1,11 @@
+use resonance_core::duplicates::{Fold, TrackMarks};
 use resonance_core::identity::{Chromaprint, ContentHash};
+use resonance_core::journal::StepState;
 use resonance_core::library::AudioFormat;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::identity::parse_format;
+use crate::operations::set_step_state;
 use crate::{Database, DbError};
 
 /// Most files of about the same length read when looking for other encodes of one file. A
@@ -184,42 +187,138 @@ impl Database {
         Ok(found)
     }
 
-    /// Folds `asset_id` into `kept_track_id`: its old track's favourite, collections and edited
-    /// tags move across where the kept track has none, then the file's row goes, and its old
-    /// track with it once that has no files left. The file on disk is not touched.
-    pub fn remove_copy_into(&mut self, kept_track_id: i64, asset_id: i64) -> Result<bool, DbError> {
-        let tx = self.connection.transaction()?;
-        let Some(track_id): Option<i64> = tx
+    /// The favourite, collections and edited fields of `track_id`, as keeping one copy carries
+    /// them over.
+    pub fn track_marks(&self, track_id: i64) -> Result<TrackMarks, DbError> {
+        let favourite: Option<bool> = self
+            .connection
             .query_row(
-                "SELECT track_id FROM asset WHERE id = ?1",
-                [asset_id],
+                "SELECT favourite FROM track WHERE id = ?1",
+                [track_id],
                 |row| row.get(0),
             )
-            .optional()?
-        else {
-            return Ok(false);
-        };
-        if track_id != kept_track_id {
-            merge_track_into(&tx, kept_track_id, track_id)?;
-        }
-        tx.execute("DELETE FROM asset_fts WHERE rowid = ?1", [asset_id])?;
-        tx.execute("DELETE FROM asset WHERE id = ?1", [asset_id])?;
-        if track_id != kept_track_id {
-            delete_track_without_files(&tx, track_id)?;
-        }
-        tx.commit()?;
-        Ok(true)
+            .optional()?;
+        let collection_ids = self
+            .connection
+            .prepare_cached(
+                "SELECT collection_id FROM collection_item WHERE track_id = ?1
+                 ORDER BY collection_id",
+            )?
+            .query_map([track_id], |row| row.get(0))?
+            .collect::<Result<Vec<i64>, _>>()?;
+        let edited_fields = self
+            .connection
+            .prepare_cached("SELECT field FROM user_tag WHERE track_id = ?1 ORDER BY field")?
+            .query_map([track_id], |row| row.get(0))?
+            .collect::<Result<Vec<String>, _>>()?;
+        Ok(TrackMarks {
+            favourite: favourite.unwrap_or(false),
+            collection_ids,
+            edited_fields,
+        })
     }
-}
 
-impl Database {
-    /// Makes `asset_id` the file its track plays.
-    pub fn make_primary_asset(&mut self, asset_id: i64) -> Result<(), DbError> {
-        self.connection.execute(
+    /// The file `track_id` plays, whether or not it is in the library now.
+    pub fn primary_asset(&self, track_id: i64) -> Result<Option<i64>, DbError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT id FROM asset WHERE track_id = ?1 AND is_primary = 1 ORDER BY id LIMIT 1",
+                [track_id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Carries what `fold` names from `folded` over to `kept`, and records step `position` of
+    /// operation `operation_id` done in the same transaction. The folded track and its rows stay,
+    /// so undo only has to take the same things away again.
+    pub fn fold_track_into(
+        &mut self,
+        operation_id: i64,
+        position: u32,
+        kept: i64,
+        folded: i64,
+        fold: &Fold,
+    ) -> Result<(), DbError> {
+        let tx = self.connection.transaction()?;
+        if fold.favourite {
+            tx.execute("UPDATE track SET favourite = 1 WHERE id = ?1", [kept])?;
+        }
+        for collection_id in &fold.collection_ids {
+            tx.execute(
+                "INSERT OR IGNORE INTO collection_item (collection_id, track_id, position, added_ns)
+                 SELECT collection_id, ?1, position, added_ns
+                 FROM collection_item
+                 WHERE track_id = ?2 AND collection_id = ?3",
+                params![kept, folded, collection_id],
+            )?;
+        }
+        for field in &fold.edited_fields {
+            tx.execute(
+                "INSERT OR IGNORE INTO user_tag (track_id, field, value, dirty_on_disk, updated_ns)
+                 SELECT ?1, field, value, dirty_on_disk, updated_ns
+                 FROM user_tag
+                 WHERE track_id = ?2 AND field = ?3",
+                params![kept, folded, field],
+            )?;
+        }
+        set_step_state(&tx, operation_id, position, StepState::Done)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Takes back from `kept` what `fold_track_into` carried over from `folded`, and records step
+    /// `position` undone in the same transaction. A field the user has edited on the kept track
+    /// since keeps its new value.
+    pub fn unfold_track(
+        &mut self,
+        operation_id: i64,
+        position: u32,
+        kept: i64,
+        folded: i64,
+        fold: &Fold,
+    ) -> Result<(), DbError> {
+        let tx = self.connection.transaction()?;
+        if fold.favourite {
+            tx.execute("UPDATE track SET favourite = 0 WHERE id = ?1", [kept])?;
+        }
+        for collection_id in &fold.collection_ids {
+            tx.execute(
+                "DELETE FROM collection_item WHERE track_id = ?1 AND collection_id = ?2",
+                params![kept, collection_id],
+            )?;
+        }
+        for field in &fold.edited_fields {
+            tx.execute(
+                "DELETE FROM user_tag
+                 WHERE track_id = ?1 AND field = ?3
+                   AND value = (SELECT value FROM user_tag WHERE track_id = ?2 AND field = ?3)",
+                params![kept, folded, field],
+            )?;
+        }
+        set_step_state(&tx, operation_id, position, StepState::Undone)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Makes `asset_id` the file its track plays, and records step `position` of operation
+    /// `operation_id` as `state` in the same transaction.
+    pub fn make_primary_asset(
+        &mut self,
+        operation_id: i64,
+        position: u32,
+        asset_id: i64,
+        state: StepState,
+    ) -> Result<(), DbError> {
+        let tx = self.connection.transaction()?;
+        tx.execute(
             "UPDATE asset SET is_primary = (id = ?1)
              WHERE track_id = (SELECT track_id FROM asset WHERE id = ?1)",
             [asset_id],
         )?;
+        set_step_state(&tx, operation_id, position, state)?;
+        tx.commit()?;
         Ok(())
     }
 }

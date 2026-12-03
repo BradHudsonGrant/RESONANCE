@@ -1,16 +1,17 @@
 //! A track's other copies and versions, and keeping one copy of a recording.
 
 use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::PathBuf;
 
 use resonance_core::duplicates::{
-    CopyFacts, Encoding, PairKind, classify_asset_pair, compare_copies,
+    CopyFacts, Encoding, PairKind, classify_asset_pair, compare_copies, plan_folds,
 };
-use resonance_db::{Database, DbError, StoredCopy};
+use resonance_core::journal::OperationKind;
+use resonance_db::{Database, DbError, StoredCopy, StoredOperation};
 
-use crate::file_operation;
 use crate::identity::full_asset_path;
+use crate::journal::{self, JournalError, Step};
 
 #[derive(Debug)]
 pub enum CopiesError {
@@ -25,10 +26,8 @@ pub enum CopiesError {
     KeptFileMissing {
         asset_id: i64,
     },
-    Remove {
-        path: PathBuf,
-        source: io::Error,
-    },
+    /// Keeping the copy stopped, and what it had done was put back.
+    Journal(JournalError),
     Database(DbError),
 }
 
@@ -44,13 +43,7 @@ impl fmt::Display for CopiesError {
             Self::KeptFileMissing { asset_id } => {
                 write!(f, "File #{asset_id} is missing, so it cannot be kept.")
             }
-            Self::Remove { path, source } => {
-                write!(
-                    f,
-                    "{} could not be moved to the bin: {source}",
-                    path.display()
-                )
-            }
+            Self::Journal(source) => source.fmt(f),
             Self::Database(source) => source.fmt(f),
         }
     }
@@ -61,6 +54,15 @@ impl std::error::Error for CopiesError {}
 impl From<DbError> for CopiesError {
     fn from(source: DbError) -> Self {
         Self::Database(source)
+    }
+}
+
+impl From<JournalError> for CopiesError {
+    fn from(source: JournalError) -> Self {
+        match source {
+            JournalError::Database(source) => Self::Database(source),
+            other => Self::Journal(other),
+        }
     }
 }
 
@@ -186,23 +188,34 @@ pub fn find_copies(database: &Database, track_id: i64) -> Result<TrackCopies, Co
 }
 
 /// What keeping one copy did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KeptCopy {
     pub track_id: i64,
     pub asset_id: i64,
     /// Files moved to the bin, or already gone from disk, and taken out of the library.
     pub removed: Vec<PathBuf>,
+    /// The journaled operation History shows and undo reverses. `None` when there was no other
+    /// copy to take out.
+    pub operation: Option<StoredOperation>,
 }
 
-/// Keeps `keep_asset_id` as the one file of `track_id`'s recording. Every other copy is passed
-/// to `remove` (the Recycle Bin in the app) and folded into the kept file's track, so its
-/// collections, favourite and edited tags stay. Versions are never touched. Stops at the first
-/// file `remove` refuses, leaving that one and the rest in place.
+fn file_count(count: usize) -> String {
+    match count {
+        1 => "1 file".to_owned(),
+        count => format!("{count} files"),
+    }
+}
+
+/// Keeps `keep_asset_id` as the one file of `track_id`'s recording, as one journaled operation.
+/// Every other copy leaves the library and goes to the bin, and its track is folded into the
+/// kept file's track, so its collections, favourite and edited tags stay. The other tracks and
+/// their rows are only hidden, so undo fetches each file back from the bin and splits the tracks
+/// again with everything they held. Versions are never touched. When a file cannot go to the
+/// bin, everything done so far is put back.
 pub fn keep_copy(
     database: &mut Database,
     track_id: i64,
     keep_asset_id: i64,
-    mut remove: impl FnMut(&Path) -> io::Result<()>,
 ) -> Result<KeptCopy, CopiesError> {
     let found = find_copies(database, track_id)?;
     let Some(kept) = found
@@ -225,31 +238,86 @@ pub fn keep_copy(
         .map(|related| related.file.clone())
         .collect();
 
-    let mut removed = Vec::with_capacity(others.len());
-    for other in others {
-        let path = full_asset_path(&other.source_folder, &other.path);
-        {
-            let _guard = file_operation();
-            if path.exists() {
-                remove(&path).map_err(|source| CopiesError::Remove {
-                    path: path.clone(),
-                    source,
-                })?;
-            }
+    let mut folded: Vec<i64> = Vec::new();
+    for other in &others {
+        if other.track_id != kept.track_id && !folded.contains(&other.track_id) {
+            folded.push(other.track_id);
         }
-        database.remove_copy_into(kept.track_id, other.asset_id)?;
+    }
+    let marks = folded
+        .iter()
+        .map(|track| database.track_marks(*track))
+        .collect::<Result<Vec<_>, _>>()?;
+    let folds = plan_folds(&database.track_marks(kept.track_id)?, &marks);
+
+    let mut steps: Vec<Step> = folded
+        .iter()
+        .zip(folds)
+        .map(|(track, fold)| Step::FoldTrack {
+            kept: kept.track_id,
+            folded: *track,
+            fold,
+        })
+        .collect();
+    let mut removed = Vec::with_capacity(others.len());
+    let mut moved = 0;
+    for other in &others {
+        steps.push(Step::HideAsset {
+            asset_id: other.asset_id,
+        });
+        let path = full_asset_path(&other.source_folder, &other.path);
+        if let Ok(metadata) = fs::metadata(&path) {
+            steps.push(Step::TrashFile {
+                path: path.clone(),
+                size_bytes: metadata.len(),
+            });
+            moved += 1;
+        }
         removed.push(path);
     }
-    database.make_primary_asset(kept.asset_id)?;
+    if let Some(before) = database.primary_asset(kept.track_id)?
+        && before != kept.asset_id
+    {
+        steps.push(Step::MakePrimary {
+            asset_id: kept.asset_id,
+            before,
+        });
+    }
+    if others.is_empty() {
+        return Ok(KeptCopy {
+            track_id: kept.track_id,
+            asset_id: kept.asset_id,
+            removed,
+            operation: None,
+        });
+    }
 
+    let gone = others.len() - moved;
+    let mut summary = format!(
+        "Kept 1 copy of {} and moved {} to the bin",
+        kept.title,
+        file_count(moved)
+    );
+    if gone > 0 {
+        summary.push_str(&format!(", {} already gone", file_count(gone)));
+    }
+    let forward = serde_json::json!({
+        "track": kept.track_id,
+        "kept": kept.asset_id,
+        "removed": others.iter().map(|other| other.asset_id).collect::<Vec<_>>(),
+    })
+    .to_string();
+    let operation = journal::apply(
+        database,
+        OperationKind::KeepCopy,
+        &summary,
+        &forward,
+        &steps,
+    )?;
     Ok(KeptCopy {
         track_id: kept.track_id,
         asset_id: kept.asset_id,
         removed,
+        operation: Some(operation),
     })
-}
-
-/// Moves a file to the Recycle Bin, or the desktop's trash, where the user can still restore it.
-pub fn move_to_bin(path: &Path) -> io::Result<()> {
-    trash::delete(path).map_err(io::Error::other)
 }

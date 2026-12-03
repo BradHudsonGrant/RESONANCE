@@ -82,8 +82,8 @@ pub fn delete_tracks(
     journal::apply(database, kind, &summary, &forward, &steps)
 }
 
-/// Undoes a delete, fetching each file back from the bin. Returns the operation and how many
-/// files came back into the library.
+/// Undoes a delete, or keeping one copy, fetching each file back from the bin. Returns the
+/// operation and how many files came back into the library.
 pub fn undo_delete(
     database: &mut Database,
     operation_id: i64,

@@ -5,7 +5,7 @@ use std::path::Path;
 use resonance_core::duplicates::PairKind;
 use resonance_db::Database;
 use resonance_library::copies::{
-    CopiesError, RelatedFile, TrackCopies as FoundCopies, find_copies, keep_copy, move_to_bin,
+    CopiesError, RelatedFile, TrackCopies as FoundCopies, find_copies, keep_copy,
 };
 
 use crate::Api;
@@ -95,17 +95,14 @@ impl Api {
     pub(crate) fn keep_copy(&self, track_id: i64, asset_id: i64) -> Result<TrackCopies, ApiError> {
         let copies = {
             let mut library = self.locked_library();
-            let kept = keep_copy(&mut library, track_id, asset_id, move_to_bin)
-                .map_err(map_copies_error)?;
+            let kept = keep_copy(&mut library, track_id, asset_id).map_err(map_copies_error)?;
             let found = find_copies(&library, kept.track_id).map_err(map_copies_error)?;
             track_copies(
                 &found,
                 u32::try_from(kept.removed.len()).unwrap_or(u32::MAX),
             )
         };
-        self.core
-            .watch_revisions
-            .send_modify(|revision| *revision += 1);
+        self.library_edited();
         Ok(copies)
     }
 }

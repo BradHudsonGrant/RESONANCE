@@ -16,7 +16,7 @@ Every change to files is journaled and can be undone ([product.md](../product.md
 - Deleting a track moves its files to the Recycle Bin, or the desktop's trash, through `trash` ([ADR 0026](0026-copies-and-versions.md)). The asset stays in the database with `trashed_by` set and is left out of every view, so collections, favourites and tags come back on undo. Undo finds the file in the bin by its old path, size and the time it went, and restores it. Restoring needs `trash::os_limited`, which covers Windows and Linux. On macOS undo says the file is in the Trash to put back by hand.
 - When the bin refuses a file, nothing changes and the app asks before deleting for good. That operation is journaled but cannot be undone.
 - SQLite cannot add states to a CHECK in place, so migration 24 rebuilds `operation`. Foreign keys are now off while migrations run, so the rebuild keeps the rows that point at the table, and a migration that leaves more broken references than it found is refused.
-- Keeping one copy of a recording still uses the bin as its undo. Folding tracks deletes rows that need an inverse first ([#167](https://github.com/BradHudsonGrant/RESONANCE/issues/167)).
+- Keeping one copy of a recording is one operation too ([#167](https://github.com/BradHudsonGrant/RESONANCE/issues/167)). The other copies are hidden and moved to the bin like a delete, so their tracks keep every row they had: cues, alignment, analysis. Folding a track into the kept one records only the favourite, collections and edited fields it added, worked out in `plan_folds` in `crates/core/src/duplicates.rs`. Undo takes those away again, fetches the files back from the bin and the tracks stand apart as before.
 
 ## Costs
 

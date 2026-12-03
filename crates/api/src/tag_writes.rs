@@ -29,6 +29,7 @@ pub(crate) fn journal_operation(operation: StoredOperation) -> JournalOperation 
             OperationKind::ReplaceFile => OperationKindName::ReplaceFile,
             OperationKind::AddFile => OperationKindName::AddFile,
             OperationKind::UpdatePlaylist => OperationKindName::UpdatePlaylist,
+            OperationKind::KeepCopy => OperationKindName::KeepCopy,
         },
         state: match operation.state {
             OperationState::Pending => OperationStateName::Pending,
@@ -157,7 +158,11 @@ impl Api {
             .map(|operation| operation.kind);
         match kind {
             Some(OperationKind::RenameFiles) => return self.undo_rename(operation_id),
-            Some(OperationKind::DeleteFiles | OperationKind::DeleteFilesForGood) => {
+            Some(
+                OperationKind::DeleteFiles
+                | OperationKind::DeleteFilesForGood
+                | OperationKind::KeepCopy,
+            ) => {
                 return self.undo_delete(operation_id);
             }
             Some(OperationKind::ReplaceFile | OperationKind::AddFile) => {

@@ -314,6 +314,54 @@ pub fn compare_copies(left: &Encoding, right: &Encoding) -> Ordering {
         .then_with(|| right.bit_depth.cmp(&left.bit_depth))
 }
 
+/// What a track holds that keeping one copy carries over to the kept track: its favourite, the
+/// collections it is in and the fields the user edited.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrackMarks {
+    pub favourite: bool,
+    pub collection_ids: Vec<i64>,
+    pub edited_fields: Vec<String>,
+}
+
+/// What folding one track into the kept track adds to it, and so exactly what undo takes away.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Fold {
+    pub favourite: bool,
+    pub collection_ids: Vec<i64>,
+    pub edited_fields: Vec<String>,
+}
+
+/// Plans folding each of `folded` into `kept`, in order. What the kept track already holds, or
+/// gained from an earlier fold, wins, so each fold names only what it added.
+pub fn plan_folds(kept: &TrackMarks, folded: &[TrackMarks]) -> Vec<Fold> {
+    let mut held = kept.clone();
+    folded
+        .iter()
+        .map(|marks| {
+            let fold = Fold {
+                favourite: marks.favourite && !held.favourite,
+                collection_ids: marks
+                    .collection_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| !held.collection_ids.contains(id))
+                    .collect(),
+                edited_fields: marks
+                    .edited_fields
+                    .iter()
+                    .filter(|field| !held.edited_fields.contains(field))
+                    .cloned()
+                    .collect(),
+            };
+            held.favourite |= fold.favourite;
+            held.collection_ids.extend(&fold.collection_ids);
+            held.edited_fields
+                .extend(fold.edited_fields.iter().cloned());
+            fold
+        })
+        .collect()
+}
+
 /// The mix a title names, such as `radio edit`, `extended` or `someone remix`, in lower case.
 /// `None` for a title that names no mix or the original mix.
 pub fn mix_name(title: &str) -> Option<String> {
@@ -396,6 +444,40 @@ fn normalised(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_fold_names_only_what_the_kept_track_lacked() {
+        let kept = TrackMarks {
+            favourite: false,
+            collection_ids: vec![1],
+            edited_fields: vec!["title".to_owned()],
+        };
+        let first = TrackMarks {
+            favourite: true,
+            collection_ids: vec![1, 2],
+            edited_fields: vec!["title".to_owned(), "genre".to_owned()],
+        };
+        let second = TrackMarks {
+            favourite: true,
+            collection_ids: vec![2, 3],
+            edited_fields: vec!["genre".to_owned(), "label".to_owned()],
+        };
+        assert_eq!(
+            plan_folds(&kept, &[first, second]),
+            [
+                Fold {
+                    favourite: true,
+                    collection_ids: vec![2],
+                    edited_fields: vec!["genre".to_owned()],
+                },
+                Fold {
+                    favourite: false,
+                    collection_ids: vec![3],
+                    edited_fields: vec!["label".to_owned()],
+                },
+            ]
+        );
+    }
 
     /// A fingerprint that does not repeat, so it only matches itself at offset 0.
     fn fingerprint(seed: u32, items: usize) -> Vec<u32> {
