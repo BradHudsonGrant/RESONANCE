@@ -10,4 +10,8 @@ start_bar: number, bar_count: number, role: PhraseRoleName,
 /**
  * The role and length, such as `Intro 16`.
  */
-label: string, source: AnalysisSource, start_s: number, end_s: number, };
+label: string, 
+/**
+ * Where it starts, such as `0:45.5`.
+ */
+start_label: string, source: AnalysisSource, start_s: number, end_s: number, };

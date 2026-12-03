@@ -3,6 +3,7 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import Icon from '../design/Icon.svelte';
+  import MeterBar from '../design/MeterBar.svelte';
   import TableCell from '../design/TableCell.svelte';
   import TableRow from '../design/TableRow.svelte';
   import { artworkUrl } from '../ipc/artwork';
@@ -23,6 +24,7 @@
     columnWidth,
     fitColumns,
     gridTemplate,
+    meterLevel,
     tableWidth,
   } from './columns';
   import FilterMenu, { type FilterMenuAnchor, type FilterMenuItem } from './FilterMenu.svelte';
@@ -1215,6 +1217,7 @@
                     shown: Boolean(track) && (isMissing || isSelected || isPreviewTrack),
                     playing: isPreviewPlaying,
                     missing: isMissing,
+                    analysed: Boolean(track?.analysed),
                   },
                 ]}
                 aria-label={track
@@ -1244,6 +1247,9 @@
                     filled={!isMissing && !isPreviewPlaying}
                   />
                 </span>
+                <span class="analysed-icon" aria-hidden="true">
+                  <Icon name="check" size={13} />
+                </span>
               </button>
             </TableCell>
             <TableCell numeric size="sm" tone="muted">
@@ -1259,6 +1265,12 @@
                       durationSec={(track?.audio?.duration_ms ?? 0) / 1000}
                       label={track ? `Waveform of ${track.title}` : 'Waveform'}
                     />
+                  </span>
+                </TableCell>
+              {:else if column.id === 'energy'}
+                <TableCell compact>
+                  <span class="energy" data-column="energy">
+                    <MeterBar value={meterLevel(track?.energy_level)} />
                   </span>
                 </TableCell>
               {:else if column.id === 'artwork'}
@@ -1280,11 +1292,30 @@
                   tone={look.tone}
                   weight={look.weight}
                 >
-                  <span
-                    class="value"
-                    data-column={column.id}
-                    title={!wrap && value ? value : undefined}>{value}</span
-                  >
+                  {#if column.id === 'bpm' || column.id === 'key'}
+                    {@const confirmed = Boolean(
+                      value &&
+                      track?.[column.id === 'bpm' ? 'bpm_source' : 'key_source'] === 'user',
+                    )}
+                    <span class="marked">
+                      <span
+                        class={['confirmed', { shown: confirmed }]}
+                        title={confirmed ? 'Confirmed by you' : undefined}
+                        aria-hidden="true"><Icon name="check" size={10} /></span
+                      ><span
+                        class="value"
+                        data-column={column.id}
+                        data-provenance={confirmed ? 'confirmed' : 'measured'}
+                        title={!wrap && value ? value : undefined}>{value}</span
+                      >
+                    </span>
+                  {:else}
+                    <span
+                      class="value"
+                      data-column={column.id}
+                      title={!wrap && value ? value : undefined}>{value}</span
+                    >
+                  {/if}
                 </TableCell>
               {/if}
             {/each}
@@ -1521,6 +1552,58 @@
   .status-cell.shown .status-icon,
   :global(.row:hover) .status-cell:not(:disabled) .status-icon,
   .status-cell:focus-visible:not(:disabled) .status-icon {
+    opacity: 1;
+  }
+
+  /* The tick and the status icon share the cell. The tick rests there and gives way to play on
+     hover, focus, selection and preview. */
+  .status-cell {
+    position: relative;
+  }
+
+  .analysed-icon {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-text-2);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .status-cell.analysed:not(.shown) .analysed-icon {
+    opacity: 1;
+  }
+
+  :global(.row:hover) .status-cell .analysed-icon,
+  .status-cell:focus-visible .analysed-icon {
+    opacity: 0;
+  }
+
+  .energy {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* The tick sits in the gutter left of a right-aligned value, so a narrow column keeps the
+     whole value. */
+  .marked {
+    position: relative;
+  }
+
+  .confirmed {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    display: inline-flex;
+    padding-inline-end: var(--space-0-5);
+    color: var(--color-text-2);
+    opacity: 0;
+    transform: translateY(-50%);
+  }
+
+  .confirmed.shown {
     opacity: 1;
   }
 

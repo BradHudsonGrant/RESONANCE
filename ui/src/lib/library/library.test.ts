@@ -96,7 +96,8 @@ describe('Library', () => {
     await fireEvent.click(analysedPill);
     expect(analysedPill.getAttribute('aria-pressed')).toBe('true');
     expect(allPill.getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('heading', { name: 'Analysed arrives in M5' })).toBeTruthy();
+    expect(queries.at(-1)?.pill).toBe('analysed');
+    expect(screen.queryByRole('heading', { name: /arrives in/ })).toBeNull();
 
     await fireEvent.click(favouritesPill);
     expect(favouritesPill.getAttribute('aria-pressed')).toBe('true');

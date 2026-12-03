@@ -61,32 +61,16 @@
     oncreatecollectionandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
   }
 
-  type FilterId = TrackFilterPill | 'analysed' | 'unanalysed';
-
   interface Pill {
-    id: FilterId;
+    id: TrackFilterPill;
     label: string;
     icon?: IconName;
-    arrives?: string;
-    note?: string;
   }
 
   const pills: Pill[] = [
     { id: 'all', label: 'All tracks' },
-    {
-      id: 'analysed',
-      label: 'Analysed',
-      icon: 'check',
-      arrives: 'M5',
-      note: 'Analysed tracks will show here once audio analysis lands in M5.',
-    },
-    {
-      id: 'unanalysed',
-      label: 'Unanalysed',
-      icon: 'unanalysed',
-      arrives: 'M5',
-      note: 'Unanalysed tracks will show here once audio analysis lands in M5.',
-    },
+    { id: 'analysed', label: 'Analysed', icon: 'check' },
+    { id: 'unanalysed', label: 'Unanalysed', icon: 'unanalysed' },
     { id: 'favourites', label: 'Favourites', icon: 'star' },
     { id: 'recent', label: 'Recent', icon: 'recent' },
   ];
@@ -143,25 +127,14 @@
   let allChecked = $state(false);
   const selecting = $derived(checkedCount > 0);
 
-  let m5Gate = $state<'analysed' | 'unanalysed' | null>(null);
   let drawerOpen = $state(false);
   let drawerMounted = $state(false);
   let facets = $state<LibraryFacets | null>(null);
 
-  const activeFilter = $derived<FilterId>(m5Gate ?? pages.query.pill ?? 'all');
-  const activePill = $derived(pills.find((pill) => pill.id === activeFilter) ?? pills[0]!);
+  const activeFilter = $derived<TrackFilterPill>(pages.query.pill ?? 'all');
   const drawerFilterCount = $derived(countActiveDrawerFilters(pages.query));
 
   function selectPill(pill: Pill) {
-    if (pill.id === 'analysed' || pill.id === 'unanalysed') {
-      if (m5Gate === pill.id) {
-        m5Gate = null;
-      } else {
-        m5Gate = pill.id;
-      }
-      return;
-    }
-    m5Gate = null;
     const current = pages.query.pill ?? 'all';
     const next: TrackFilterPill = current === pill.id ? 'all' : pill.id;
     void pages.setQuery({ ...pages.query, pill: next });
@@ -247,7 +220,6 @@
   }
 
   function clearAllFilters() {
-    m5Gate = null;
     onclearsearch?.();
     const keepContext: TrackQuery = {};
     if (pages.query.collection_id != null) keepContext.collection_id = pages.query.collection_id;
@@ -482,12 +454,6 @@
             <Button variant="primary" onclick={onscan}>Add a music folder</Button>
           </div>
         </GridDots>
-      </div>
-    {:else if activePill.arrives}
-      <div class="state">
-        <h2>{activePill.label} arrives in {activePill.arrives}</h2>
-        <p>{activePill.note}</p>
-        <Button onclick={() => (m5Gate = null)}>Show all tracks</Button>
       </div>
     {:else if pages.total === 0}
       {#if activeCollection?.mirror && !hasFiltersInView}

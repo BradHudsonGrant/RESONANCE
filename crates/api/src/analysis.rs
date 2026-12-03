@@ -450,7 +450,7 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
     };
     analysis.analysed = all_cached(db, &hash, &current_keys())?;
     analysis.key = db.key_auto(&hash)?.map(|reading| AnalysedKey {
-        camelot: reading.key.camelot(),
+        key: crate::track_key(reading.key),
         tuning_cents: reading.tuning_cents,
         tuning_hint: tuning_hint(reading.tuning_cents),
         source: estimated(reading.confidence),
@@ -485,6 +485,7 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
                 bar_count: u32::try_from(phrase.bar_count).ok()?,
                 role: role_name(phrase.role),
                 label: phrase_label(phrase.role, phrase.bar_count),
+                start_label: cue_time_label(bar_start(phrase.start_bar)?),
                 source: estimated(phrase.confidence),
                 start_s: bar_start(phrase.start_bar)?,
                 end_s: bar_start(phrase.end_bar())?,

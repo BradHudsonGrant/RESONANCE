@@ -271,7 +271,7 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
         matches!(grid.source, AnalysisSource::Estimated { confidence, .. } if confidence > 0.5)
     );
     let key = club.key.as_ref().expect("a key");
-    assert_eq!(key.camelot, "8A");
+    assert_eq!(key.key.camelot, "8A");
     assert!(club.notes.len() <= 3, "{:?}", club.notes);
     assert!(
         club.phrases

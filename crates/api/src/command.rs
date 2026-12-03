@@ -2414,8 +2414,8 @@ pub struct AnalysedGrid {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct AnalysedKey {
-    /// A Camelot code such as `8A`.
-    pub camelot: String,
+    /// In every notation, so it shows in the one chosen in Settings.
+    pub key: TrackKey,
     pub tuning_cents: f32,
     /// The tuning as a DJ reads it, such as `+15 cents`, when it is far enough off to matter.
     pub tuning_hint: Option<String>,
@@ -2469,6 +2469,8 @@ pub struct AnalysedPhrase {
     pub role: PhraseRoleName,
     /// The role and length, such as `Intro 16`.
     pub label: String,
+    /// Where it starts, such as `0:45.5`.
+    pub start_label: String,
     pub source: AnalysisSource,
     pub start_s: f64,
     pub end_s: f64,
