@@ -20,6 +20,9 @@ use resonance_core::analysis_display::{
     NoteFacts, analysis_notes, bar_at, cue_time_label, is_low_confidence, phrase_label, span_label,
     tempo_drift_bpm, tuning_hint,
 };
+use resonance_core::analysis_stage::{
+    AnalysisStage, AnalysisStep, PendingAnalysis, TrackAnalysisState, track_analysis_state,
+};
 use resonance_core::bar_summary::SectionRole;
 use resonance_core::beat_grid::needs_grid_check;
 use resonance_core::identity::ContentHash;
@@ -34,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use crate::command::{
     ActivitySnapshot, AnalysedEdges, AnalysedEnergy, AnalysedGrid, AnalysedKey, AnalysedPhrase,
     AnalysedTraits, AnalysisNote, AnalysisSource, CueProposalKindName, PhraseRoleName,
-    TrackAnalysis, TrackCueProposal,
+    TrackAnalysis, TrackAnalysisProgress, TrackCueProposal,
 };
 use crate::error::ApiError;
 use crate::{Api, LibraryCore};
@@ -133,13 +136,14 @@ impl LibraryAnalyser {
     /// Analyses the primary file of every track, or only of `track_ids` when given. A recording
     /// is decoded once even when several tracks share it, and one every analyser has run on
     /// before with its current version and settings is skipped. `progress` hears how many
-    /// candidates are done out of how many, and `abort` stops between recordings.
+    /// candidates are done out of how many, and the track and stage reached as each stage
+    /// starts. `abort` stops between recordings, and an interrupt from `progress` between stages.
     pub fn analyse_library(
         &mut self,
         library: &Mutex<Database>,
         track_ids: Option<&[i64]>,
         abort: &AtomicBool,
-        mut progress: impl FnMut(&AnalysisReport, u64) -> Result<(), JobInterrupt>,
+        mut progress: impl FnMut(&AnalysisReport, u64, Option<AnalysisStep>) -> Result<(), JobInterrupt>,
     ) -> Result<Result<AnalysisReport, JobInterrupt>, LibraryAnalysisError> {
         let candidates = lock(library).analysis_candidates(track_ids)?;
         let total = candidates.len() as u64;
@@ -150,7 +154,7 @@ impl LibraryAnalyser {
             if abort.load(Ordering::Acquire) {
                 return Ok(Err(JobInterrupt::Cancelled));
             }
-            if let Err(interrupt) = progress(&report, total) {
+            if let Err(interrupt) = progress(&report, total, None) {
                 return Ok(Err(interrupt));
             }
             let first_time = seen.insert(candidate.audio_hash);
@@ -158,16 +162,24 @@ impl LibraryAnalyser {
                 report.cached += 1;
                 continue;
             }
-            match self.analyse_recording(library, candidate, &keys)? {
+            let mut stage_reached = |stage| {
+                let step = AnalysisStep {
+                    track_id: candidate.track_id,
+                    stage,
+                };
+                progress(&report, total, Some(step))
+            };
+            match self.analyse_recording(library, candidate, &keys, &mut stage_reached)? {
                 Outcome::Analysed => report.analysed += 1,
                 Outcome::NoGrid => {
                     report.analysed += 1;
                     report.no_grid += 1;
                 }
                 Outcome::Unreadable => report.unreadable += 1,
+                Outcome::Interrupted(interrupt) => return Ok(Err(interrupt)),
             }
         }
-        if let Err(interrupt) = progress(&report, total) {
+        if let Err(interrupt) = progress(&report, total, None) {
             return Ok(Err(interrupt));
         }
         Ok(Ok(report))
@@ -180,10 +192,19 @@ impl LibraryAnalyser {
         library: &Mutex<Database>,
         candidate: &AnalysisCandidate,
         keys: &[AnalysisKey; 4],
+        stage_reached: &mut dyn FnMut(AnalysisStage) -> Result<(), JobInterrupt>,
     ) -> Result<Outcome, LibraryAnalysisError> {
         let [beat_key, key_key, bars_key, phrases_key] = keys;
         let hash = &candidate.audio_hash;
         let path = full_asset_path(&candidate.source_folder, &candidate.path);
+        macro_rules! reach {
+            ($stage:expr) => {
+                if let Err(interrupt) = stage_reached($stage) {
+                    return Ok(Outcome::Interrupted(interrupt));
+                }
+            };
+        }
+        reach!(AnalysisStage::Decoding);
         // A file that cannot be decoded now may be fixed or replaced, so nothing is recorded
         // and the next pass tries it again.
         let Ok(decoded) = decode_file(&path) else {
@@ -191,6 +212,7 @@ impl LibraryAnalyser {
         };
         let (samples, rate, channels) = (&decoded.samples, decoded.sample_rate, decoded.channels);
 
+        reach!(AnalysisStage::Beats);
         let estimate = BeatAudio::from_interleaved(samples, rate, channels)
             .and_then(|audio| self.tracker.track(&audio))
             .map_err(LibraryAnalysisError::Model)?;
@@ -214,6 +236,7 @@ impl LibraryAnalyser {
                     .filter(|start| *start <= decoded_seconds(&decoded))
             })
             .collect();
+        reach!(AnalysisStage::Key);
         // A key that cannot be read leaves the bars untuned, which is how they were measured
         // before tuning was known.
         let key = KeyAudio::from_interleaved(samples, rate, channels)
@@ -240,6 +263,7 @@ impl LibraryAnalyser {
         }
         let tuning_cents = key.map_or(0.0, |found| f64::from(found.reading.tuning_cents));
 
+        reach!(AnalysisStage::BarFeatures);
         let bar_audio = BarAudio::from_interleaved(samples, rate, channels, tuning_cents)
             .map_err(LibraryAnalysisError::Model)?;
         let bars = BarFeatures.analyse(&bar_audio, grid);
@@ -253,6 +277,7 @@ impl LibraryAnalyser {
             )?;
         }
 
+        reach!(AnalysisStage::Phrases);
         let phrases = Phrases.analyse(&bars, samples, rate, channels);
         let confidence = mean_confidence(&phrases.phrases);
         let mut db = lock(library);
@@ -266,6 +291,7 @@ enum Outcome {
     Analysed,
     NoGrid,
     Unreadable,
+    Interrupted(JobInterrupt),
 }
 
 fn decoded_seconds(decoded: &DecodedFile) -> f64 {
@@ -332,12 +358,16 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
     let track_ids = (!payload.track_ids.is_empty()).then_some(payload.track_ids.as_slice());
     let mut last_push: Option<Instant> = None;
     let mut last_analysed = 0;
+    let job_id = exec.job().id;
     let result = analyser.analyse_library(
         &core.library,
         track_ids,
         exec.abort_flag(),
-        |report, total| {
+        |report, total, step| {
             let _ = exec.report_progress(report.done(), Some(total));
+            if core.set_analysis_step(job_id, step) {
+                exec.push_progress();
+            }
             if report.analysed > last_analysed
                 && last_push.is_none_or(|at| at.elapsed() >= LIBRARY_PUSH_INTERVAL)
             {
@@ -348,6 +378,7 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
             exec.wait_if_paused()
         },
     );
+    core.set_analysis_step(job_id, None);
     match result {
         Ok(Ok(report)) => {
             if report.analysed > last_analysed {
@@ -380,8 +411,38 @@ impl Api {
     }
 
     pub(crate) fn track_analysis(&self, track_id: i64) -> Result<TrackAnalysis, ApiError> {
-        let db = lock(&self.core.library);
-        read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)
+        let analysis = {
+            let db = lock(&self.core.library);
+            read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)?
+        };
+        self.with_progress(analysis)
+    }
+
+    /// Adds where the track stands with the queued and running analysis jobs.
+    fn with_progress(&self, mut analysis: TrackAnalysis) -> Result<TrackAnalysis, ApiError> {
+        let snapshot = self.jobs.snapshot().map_err(crate::jobs::job_api_error)?;
+        let payloads: Vec<(i64, AnalyseJobPayload)> = snapshot
+            .active
+            .iter()
+            .filter(|job| job.kind == JOB_KIND_ANALYSE_LIBRARY)
+            .filter_map(|job| Some((job.id, serde_json::from_str(&job.payload_json).ok()?)))
+            .collect();
+        let pending: Vec<PendingAnalysis<'_>> = payloads
+            .iter()
+            .map(|(job_id, payload)| PendingAnalysis {
+                track_ids: &payload.track_ids,
+                step: self.core.analysis_step(*job_id),
+            })
+            .collect();
+        analysis.progress =
+            match track_analysis_state(analysis.track_id, analysis.analysed, &pending) {
+                TrackAnalysisState::Idle => TrackAnalysisProgress::Idle,
+                TrackAnalysisState::Queued => TrackAnalysisProgress::Queued,
+                TrackAnalysisState::Analysing(stage) => TrackAnalysisProgress::Analysing {
+                    label: stage.label().to_owned(),
+                },
+            };
+        Ok(analysis)
     }
 
     pub(crate) fn accept_proposed_cue(
@@ -398,7 +459,9 @@ impl Api {
                 "That proposed cue is no longer on this track.",
             ));
         }
-        read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)
+        let analysis = read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)?;
+        drop(db);
+        self.with_progress(analysis)
     }
 
     pub(crate) fn dismiss_proposed_cue(
@@ -415,7 +478,9 @@ impl Api {
                 "That proposed cue is no longer on this track.",
             ));
         }
-        read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)
+        let analysis = read_track_analysis(&db, track_id).map_err(ApiError::library_unreadable)?;
+        drop(db);
+        self.with_progress(analysis)
     }
 }
 
@@ -444,6 +509,7 @@ pub fn read_track_analysis(db: &Database, track_id: i64) -> Result<TrackAnalysis
         edges: None,
         proposed_cues: Vec::new(),
         notes: Vec::new(),
+        progress: TrackAnalysisProgress::Idle,
     };
     let Some(hash) = db.primary_audio_hash(track_id)? else {
         return Ok(analysis);
@@ -579,6 +645,27 @@ fn kind_name(kind: CueProposalKind) -> CueProposalKindName {
 }
 
 impl LibraryCore {
+    /// Records where an analysis job is, or that it is between tracks. True when that changed.
+    pub(crate) fn set_analysis_step(&self, job_id: i64, step: Option<AnalysisStep>) -> bool {
+        let mut steps = self
+            .analysis_steps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let previous = match step {
+            Some(step) => steps.insert(job_id, step),
+            None => steps.remove(&job_id),
+        };
+        previous != step
+    }
+
+    pub(crate) fn analysis_step(&self, job_id: i64) -> Option<AnalysisStep> {
+        self.analysis_steps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&job_id)
+            .copied()
+    }
+
     pub(crate) fn data_folder(&self) -> Option<PathBuf> {
         self.data_folder
             .lock()

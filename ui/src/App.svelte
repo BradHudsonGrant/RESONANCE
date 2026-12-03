@@ -290,6 +290,14 @@
     activitySnapshot.recent.find((job) => job.kind === 'identify_online') ?? null,
   );
   const identifyingOnline = $derived(activeOnlineJob != null);
+  // Each queued or running analysis job with the track and stage it is on, so the Inspector reads
+  // the selected track again as a job moves on.
+  const analysisActivity = $derived(
+    activitySnapshot.active
+      .filter((job) => job.kind === 'analyse_library')
+      .map((job) => `${job.id}:${job.status}:${job.step?.track_id ?? ''}:${job.step?.label ?? ''}`)
+      .join(' '),
+  );
 
   function setSearch(text: string) {
     searchText = text;
@@ -1097,6 +1105,7 @@
         onpreviewseek={(positionMs) => void preview.seek(positionMs)}
         {gridClient}
         {analysisClient}
+        {analysisActivity}
         onaudition={auditionTrack}
         {collections}
         {activeCollection}
@@ -1170,6 +1179,7 @@
       onpreviewseek={(positionMs) => void preview.seek(positionMs)}
       {gridClient}
       {analysisClient}
+      {analysisActivity}
       onaudition={auditionTrack}
       {collections}
       {activeCollection}

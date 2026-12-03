@@ -33,6 +33,8 @@
     gridClient?: GridClient;
     /** The core, for the Analysis section. No section without it. */
     analysisClient?: AnalysisClient;
+    /** Changes whenever an analysis job moves on. */
+    analysisActivity?: string;
     /** Plays the track from a time, in milliseconds. */
     onaudition?: (track: LibraryTrack, positionMs: number) => void;
     collections?: LibraryCollection[];
@@ -70,6 +72,7 @@
     onpreviewseek,
     gridClient,
     analysisClient,
+    analysisActivity = '',
     onaudition,
     collections = [],
     activeCollection = null,
@@ -411,6 +414,7 @@
         <AnalysisSection
           {track}
           client={analysisClient}
+          {analysisActivity}
           onaudition={isMissing
             ? undefined
             : (seconds) => track && onaudition?.(track, Math.round(seconds * 1000))}

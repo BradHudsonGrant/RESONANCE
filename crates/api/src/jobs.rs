@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{PoisonError, Weak};
 use std::time::{Duration, Instant};
 
+use resonance_core::analysis_stage::{AnalysisStep, job_fraction};
 use resonance_core::jobs::{
     JOB_KIND_ANALYSE_LIBRARY, JOB_KIND_IDENTIFY_LIBRARY, JOB_KIND_IDENTIFY_ONLINE,
     JOB_KIND_RENAME_FILES, JOB_KIND_SCAN_SOURCE, Job, JobStatus, JobTier, NewJob,
@@ -16,7 +17,8 @@ use resonance_library::watch::SourceWatcher;
 use serde::{Deserialize, Serialize};
 
 use crate::command::{
-    ActivityJob, ActivityJobStatus, ActivityJobTier, ActivitySnapshot, ScanReport, UnreadableFile,
+    ActivityJob, ActivityJobStatus, ActivityJobTier, ActivitySnapshot, ActivityStep, ScanReport,
+    UnreadableFile,
 };
 use crate::error::ApiError;
 use crate::identity::IDENTIFY_BATCH_SIZE;
@@ -341,11 +343,20 @@ fn ns_to_ms(nanos: i64) -> i64 {
     nanos / 1_000_000
 }
 
-fn to_activity_job(job: Job, mix_live: bool) -> ActivityJob {
+fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> ActivityJob {
     let paused_for_mix = mix_live
         && !job.paused
         && job.tier.backs_off_for_mix()
         && matches!(job.status, JobStatus::Queued | JobStatus::Running);
+    let step = step.map(|step| ActivityStep {
+        track_id: step.track_id,
+        label: step.stage.label().to_owned(),
+        fraction: job_fraction(
+            job.done_items,
+            job.total_items.unwrap_or(0),
+            Some(step.stage),
+        ),
+    });
     ActivityJob {
         id: job.id,
         kind: job.kind,
@@ -371,6 +382,7 @@ fn to_activity_job(job: Job, mix_live: bool) -> ActivityJob {
         created_ms: ns_to_ms(job.created_ns),
         started_ms: job.started_ns.map(ns_to_ms),
         finished_ms: job.finished_ns.map(ns_to_ms),
+        step,
     }
 }
 
@@ -415,12 +427,15 @@ impl Api {
             active: snapshot
                 .active
                 .into_iter()
-                .map(|job| to_activity_job(job, mix_live))
+                .map(|job| {
+                    let step = self.core.analysis_step(job.id);
+                    to_activity_job(job, mix_live, step)
+                })
                 .collect(),
             recent: snapshot
                 .recent
                 .into_iter()
-                .map(|job| to_activity_job(job, mix_live))
+                .map(|job| to_activity_job(job, mix_live, None))
                 .collect(),
             mix_backoff_active: mix_live,
         })

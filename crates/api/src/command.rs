@@ -1404,7 +1404,19 @@ pub enum ActivityJobTier {
     OnDemand,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+/// Where a running analysis job has got to inside the track it is on.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct ActivityStep {
+    #[ts(type = "number")]
+    pub track_id: i64,
+    /// The stage the track has reached, such as "Finding beats".
+    pub label: String,
+    /// How much of the job is done, from 0 to 1, counting the stages this track has finished.
+    pub fraction: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct ActivityJob {
     #[ts(type = "number")]
@@ -1428,9 +1440,11 @@ pub struct ActivityJob {
     pub started_ms: Option<i64>,
     #[ts(type = "number | null")]
     pub finished_ms: Option<i64>,
+    /// Set while an analysis job is inside a track.
+    pub step: Option<ActivityStep>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct ActivitySnapshot {
     pub active: Vec<ActivityJob>,
@@ -2539,4 +2553,18 @@ pub struct TrackAnalysis {
     pub proposed_cues: Vec<TrackCueProposal>,
     /// At most 3, most important first.
     pub notes: Vec<AnalysisNote>,
+    /// Whether a job is about to analyse the track or is analysing it now.
+    pub progress: TrackAnalysisProgress,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum TrackAnalysisProgress {
+    Idle,
+    Queued,
+    /// label names the stage, such as "Finding beats".
+    Analysing {
+        label: String,
+    },
 }

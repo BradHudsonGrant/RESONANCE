@@ -16,7 +16,7 @@ use resonance_api::Api;
 use resonance_api::analysis::{AnalysisReport, LibraryAnalyser};
 use resonance_api::command::{
     ActivityJobStatus, ActivitySnapshot, AnalysisSource, CueProposalKindName, PhraseRoleName,
-    Request, Response, TrackAnalysis, TrackFilterPill, TrackQuery,
+    Request, Response, TrackAnalysis, TrackAnalysisProgress, TrackFilterPill, TrackQuery,
 };
 use resonance_db::Database;
 use resonance_fixtures::signal::Signal;
@@ -192,6 +192,7 @@ fn an_unanalysed_track_reads_back_empty_and_has_no_proposals_to_accept() {
         assert_eq!(empty.key, None);
         assert_eq!(empty.energy, None);
         assert!(empty.phrases.is_empty() && empty.proposed_cues.is_empty());
+        assert_eq!(empty.progress, TrackAnalysisProgress::Idle);
         assert!(
             api.handle(Request::AcceptProposedCue {
                 track_id,
@@ -245,6 +246,27 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
         track_ids: Vec::new(),
     })
     .expect("queued");
+    let mut stages = Vec::new();
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(600) {
+        let snap = snapshot(&api);
+        let Some(job) = snap.active.iter().find(|job| job.kind == "analyse_library") else {
+            break;
+        };
+        if let Some(step) = &job.step {
+            assert!((0.0..1.0).contains(&step.fraction), "{step:?}");
+            if stages.last() != Some(&step.label) {
+                let progress = analysis(&api, step.track_id).progress;
+                assert!(
+                    matches!(&progress, TrackAnalysisProgress::Analysing { .. }),
+                    "{progress:?}"
+                );
+                stages.push(step.label.clone());
+            }
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(stages.contains(&"Finding beats".to_owned()), "{stages:?}");
     let snap = wait_for_finished(&api, "analyse_library", 1, Duration::from_secs(600));
     let job = snap
         .recent
@@ -265,6 +287,7 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
 
     let club = analysis(&api, id_of("club"));
     assert!(club.analysed);
+    assert_eq!(club.progress, TrackAnalysisProgress::Idle);
     let grid = club.grid.as_ref().expect("a grid");
     assert!((grid.bpm - BPM).abs() <= 0.1, "{}", grid.bpm);
     assert!(
@@ -393,7 +416,7 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
     let library = Mutex::new(Database::open(&data.join("library.db")).expect("library"));
     let report = LibraryAnalyser::open(&data)
         .expect("analyser")
-        .analyse_library(&library, None, &AtomicBool::new(false), |_, _| Ok(()))
+        .analyse_library(&library, None, &AtomicBool::new(false), |_, _, _| Ok(()))
         .expect("second pass")
         .expect("not interrupted");
     assert_eq!(

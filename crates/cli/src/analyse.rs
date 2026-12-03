@@ -32,10 +32,15 @@ pub fn run(data_folder: Option<&Path>) -> Result<(), AnalyseCommandError> {
     let mut analyser = LibraryAnalyser::open(&data_folder).map_err(AnalyseCommandError::Analyse)?;
     let started = Instant::now();
     let report = analyser
-        .analyse_library(&library, None, &AtomicBool::new(false), |report, total| {
-            eprint!("\rAnalysed {} of {total}", report.done());
-            Ok(())
-        })
+        .analyse_library(
+            &library,
+            None,
+            &AtomicBool::new(false),
+            |report, total, _step| {
+                eprint!("\rAnalysed {} of {total}", report.done());
+                Ok(())
+            },
+        )
         .map_err(AnalyseCommandError::Analyse)?;
     eprintln!();
     let Ok(report) = report else {

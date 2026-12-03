@@ -5,6 +5,7 @@ import type { AnalysedGrid } from "./AnalysedGrid";
 import type { AnalysedKey } from "./AnalysedKey";
 import type { AnalysedPhrase } from "./AnalysedPhrase";
 import type { AnalysisNote } from "./AnalysisNote";
+import type { TrackAnalysisProgress } from "./TrackAnalysisProgress";
 import type { TrackCueProposal } from "./TrackCueProposal";
 
 /**
@@ -18,4 +19,8 @@ analysed: boolean, grid: AnalysedGrid | null, key: AnalysedKey | null, energy: A
 /**
  * At most 3, most important first.
  */
-notes: Array<AnalysisNote>, };
+notes: Array<AnalysisNote>, 
+/**
+ * Whether a job is about to analyse the track or is analysing it now.
+ */
+progress: TrackAnalysisProgress, };
