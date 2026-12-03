@@ -92,18 +92,23 @@ impl KeyAudio {
         sample_rate: u32,
         channels: usize,
     ) -> Result<Self, AnalysisError> {
-        let mut audio = Self {
-            peaks: Vec::new(),
-            frames: Vec::new(),
-        };
+        let mut audio = Self::empty();
         let mut front_end = FrontEnd::new(sample_rate, channels)?;
-        let mut on_frame = |frame: SeparatedFrame<'_>| audio.add_frame(frame);
+        let mut on_frame = |frame: SeparatedFrame<'_>| audio.add_frame(&frame);
         front_end.push(samples, &mut on_frame)?;
         front_end.finish(&mut on_frame)?;
         Ok(audio)
     }
 
-    fn add_frame(&mut self, frame: SeparatedFrame<'_>) {
+    /// Nothing yet, for a front end to fill through `add_frame`.
+    pub(crate) fn empty() -> Self {
+        Self {
+            peaks: Vec::new(),
+            frames: Vec::new(),
+        }
+    }
+
+    pub(crate) fn add_frame(&mut self, frame: &SeparatedFrame<'_>) {
         let energy = |bins: &[f32]| bins.iter().map(|value| value * value).sum::<f32>();
         let index = self.frames.len() as u32;
         let band = bin_at(CHROMA_HZ.0)..=bin_at(CHROMA_HZ.1);

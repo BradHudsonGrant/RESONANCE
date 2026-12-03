@@ -152,7 +152,7 @@ impl CrestWindow {
     }
 }
 
-struct TimePass {
+pub(crate) struct TimePass {
     blocks: Vec<Block>,
     block_s: f64,
     rate: f64,
@@ -160,7 +160,7 @@ struct TimePass {
 }
 
 impl TimePass {
-    fn run(samples: &[f32], sample_rate: u32, channels: usize) -> Self {
+    pub(crate) fn run(samples: &[f32], sample_rate: u32, channels: usize) -> Self {
         let rate = f64::from(sample_rate.max(1));
         let channels = channels.max(1);
         let block_len = (rate * BLOCK_S).round().max(1.0) as usize;
@@ -286,14 +286,34 @@ struct Frame {
     vocal: VocalFrame,
 }
 
-struct FrameBuilder {
-    tuning_cents: f64,
-    previous: Vec<f32>,
-    frames: Vec<Frame>,
+/// A harmonic peak that counts towards a frame's chroma once the tuning is known.
+#[derive(Debug, Clone, Copy)]
+struct ChromaPeak {
+    hz: f64,
+    magnitude: f32,
 }
 
-impl FrameBuilder {
-    fn add(&mut self, frame: SeparatedFrame<'_>) {
+/// What the bar features keep of each front-end frame. The chroma waits for the key's tuning,
+/// so each frame keeps its harmonic peaks until then.
+pub(crate) struct BarFrames {
+    previous: Vec<f32>,
+    frames: Vec<Frame>,
+    peaks: Vec<ChromaPeak>,
+    /// Where each frame's peaks end in `peaks`.
+    peak_ends: Vec<usize>,
+}
+
+impl BarFrames {
+    pub(crate) fn new() -> Self {
+        Self {
+            previous: vec![0.0; SPECTRUM_BINS],
+            frames: Vec::new(),
+            peaks: Vec::new(),
+            peak_ends: Vec::new(),
+        }
+    }
+
+    pub(crate) fn add(&mut self, frame: &SeparatedFrame<'_>) {
         let power = |bins: &[f32]| bins.iter().map(|value| value * value).sum::<f32>();
         let band = |(low, high): (f64, f64)| bin_at(low).max(1)..bin_at(high).min(SPECTRUM_BINS);
         let mut bands = [0.0; 6];
@@ -316,8 +336,9 @@ impl FrameBuilder {
         }
         let mut sub = [0.0; SUB_BINS];
         sub.copy_from_slice(&frame.harmonic[..SUB_BINS]);
+        self.add_peaks(frame.harmonic);
         self.frames.push(Frame {
-            chroma: self.chroma(frame.harmonic),
+            chroma: [0.0; PITCH_CLASSES],
             bands,
             harmonic: power(frame.harmonic),
             percussive: power(frame.percussive),
@@ -333,26 +354,38 @@ impl FrameBuilder {
         });
     }
 
-    /// Pitch classes of the harmonic peaks, moved by the tuning offset and weighted by
-    /// magnitude, so loud frames count for more.
-    fn chroma(&self, spectrum: &[f32]) -> [f32; PITCH_CLASSES] {
+    fn add_peaks(&mut self, spectrum: &[f32]) {
         let first = bin_at(CHROMA_HZ.0).max(1);
         let last = bin_at(CHROMA_HZ.1).min(SPECTRUM_BINS - 2);
         let loudest = spectrum[first..=last].iter().copied().fold(0.0, f32::max);
-        let mut chroma = [0.0; PITCH_CLASSES];
         for bin in first..=last {
             let (before, here, after) = (spectrum[bin - 1], spectrum[bin], spectrum[bin + 1]);
             if here <= before || here < after || here < loudest * PEAK_FLOOR || here <= 0.0 {
                 continue;
             }
-            let hz = (bin as f64 + vertex_offset(before, here, after)) * bin_hz();
-            let semitones = 69.0 + (cents_from_a440(hz as f32) - self.tuning_cents) / 100.0;
-            let nearest = semitones.round();
-            let spread = (std::f64::consts::PI * (semitones - nearest)).cos();
-            let pitch_class = (nearest as i64).rem_euclid(PITCH_CLASSES as i64) as usize;
-            chroma[pitch_class] += here * (spread * spread) as f32;
+            self.peaks.push(ChromaPeak {
+                hz: (bin as f64 + vertex_offset(before, here, after)) * bin_hz(),
+                magnitude: here,
+            });
         }
-        chroma
+        self.peak_ends.push(self.peaks.len());
+    }
+
+    /// The frames with their chroma: pitch classes of the harmonic peaks, moved by the tuning
+    /// offset and weighted by magnitude, so loud frames count for more.
+    fn tuned(mut self, tuning_cents: f64) -> Vec<Frame> {
+        let mut start = 0;
+        for (frame, &end) in self.frames.iter_mut().zip(&self.peak_ends) {
+            for peak in &self.peaks[start..end] {
+                let semitones = 69.0 + (cents_from_a440(peak.hz as f32) - tuning_cents) / 100.0;
+                let nearest = semitones.round();
+                let spread = (std::f64::consts::PI * (semitones - nearest)).cos();
+                let pitch_class = (nearest as i64).rem_euclid(PITCH_CLASSES as i64) as usize;
+                frame.chroma[pitch_class] += peak.magnitude * (spread * spread) as f32;
+            }
+            start = end;
+        }
+        self.frames
     }
 }
 
@@ -372,22 +405,23 @@ impl BarAudio {
         channels: usize,
         tuning_cents: f64,
     ) -> Result<Self, AnalysisError> {
-        let mut builder = FrameBuilder {
-            tuning_cents,
-            previous: vec![0.0; SPECTRUM_BINS],
-            frames: Vec::new(),
-        };
+        let mut frames = BarFrames::new();
         let mut front_end = FrontEnd::new(sample_rate, channels)?;
-        let mut on_frame = |frame: SeparatedFrame<'_>| builder.add(frame);
+        let mut on_frame = |frame: SeparatedFrame<'_>| frames.add(&frame);
         front_end.push(samples, &mut on_frame)?;
         front_end.finish(&mut on_frame)?;
-        let frames = builder.frames;
+        let time = TimePass::run(samples, sample_rate, channels.max(1));
+        Ok(Self::assemble(frames, time, tuning_cents))
+    }
+
+    pub(crate) fn assemble(frames: BarFrames, time: TimePass, tuning_cents: f64) -> Self {
+        let frames = frames.tuned(tuning_cents);
         let vocal = vocal::activity(&frames.iter().map(|frame| frame.vocal).collect::<Vec<_>>());
-        Ok(Self {
+        Self {
             frames,
             vocal,
-            time: TimePass::run(samples, sample_rate, channels.max(1)),
-        })
+            time,
+        }
     }
 
     /// Frames whose point at `offset` samples into the window falls from `start_s` to `end_s`.

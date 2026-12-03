@@ -8,12 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use resonance_analysis::bars::{BarAudio, BarFeatures};
-use resonance_analysis::beats::{self, BeatAudio, BeatTracker};
-use resonance_analysis::key::{KeyAudio, KeyDetector};
+use resonance_analysis::bars::BarFeatures;
+use resonance_analysis::beats::{self, BeatTracker};
+use resonance_analysis::key::KeyDetector;
 use resonance_analysis::phrases::Phrases;
 use resonance_analysis::registry::ModelRegistry;
 use resonance_analysis::runtime::ModelSession;
+use resonance_analysis::track::TrackAudio;
 use resonance_analysis::{Analyser, AnalysisError};
 use resonance_core::analysis::{AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus};
 use resonance_core::analysis_display::{
@@ -133,6 +134,11 @@ impl LibraryAnalyser {
         })
     }
 
+    /// The beat model's session, to say where it runs.
+    pub fn beat_model(&self) -> &ModelSession {
+        self.tracker.session()
+    }
+
     /// Analyses the primary file of every track, or only of `track_ids` when given. A recording
     /// is decoded once even when several tracks share it, and one every analyser has run on
     /// before with its current version and settings is skipped. `progress` hears how many
@@ -185,8 +191,8 @@ impl LibraryAnalyser {
         Ok(Ok(report))
     }
 
-    /// Decodes one file and runs beats, key, bar features and phrases on it in that order, each
-    /// using what the one before found. The library is locked only to store results.
+    /// Decodes one file, reads its spectrum once, and runs beats, key, bar features and phrases
+    /// on it in that order, each using what the one before found. The library is locked only to store results.
     fn analyse_recording(
         &mut self,
         library: &Mutex<Database>,
@@ -213,8 +219,11 @@ impl LibraryAnalyser {
         let (samples, rate, channels) = (&decoded.samples, decoded.sample_rate, decoded.channels);
 
         reach!(AnalysisStage::Beats);
-        let estimate = BeatAudio::from_interleaved(samples, rate, channels)
-            .and_then(|audio| self.tracker.track(&audio))
+        let audio = TrackAudio::from_interleaved(samples, rate, channels)
+            .map_err(LibraryAnalysisError::Model)?;
+        let estimate = self
+            .tracker
+            .track(audio.beats())
             .map_err(LibraryAnalysisError::Model)?;
         let Some(estimate) = estimate else {
             let mut db = lock(library);
@@ -239,9 +248,7 @@ impl LibraryAnalyser {
         reach!(AnalysisStage::Key);
         // A key that cannot be read leaves the bars untuned, which is how they were measured
         // before tuning was known.
-        let key = KeyAudio::from_interleaved(samples, rate, channels)
-            .map(|audio| KeyDetector.detect(&audio, &bar_starts))
-            .map_err(LibraryAnalysisError::Model)?;
+        let key = KeyDetector.detect(audio.key(), &bar_starts);
         {
             let mut db = lock(library);
             match &key {
@@ -264,9 +271,7 @@ impl LibraryAnalyser {
         let tuning_cents = key.map_or(0.0, |found| f64::from(found.reading.tuning_cents));
 
         reach!(AnalysisStage::BarFeatures);
-        let bar_audio = BarAudio::from_interleaved(samples, rate, channels, tuning_cents)
-            .map_err(LibraryAnalysisError::Model)?;
-        let bars = BarFeatures.analyse(&bar_audio, grid);
+        let bars = BarFeatures.analyse(&audio.into_bars(tuning_cents), grid);
         {
             let mut db = lock(library);
             db.store_bar_features_auto(hash, &bars.bars)?;

@@ -452,6 +452,60 @@ struct FrameBands {
     flux: f32,
 }
 
+/// The mono mix of decoded interleaved samples, resampled to 44.1 kHz.
+pub(crate) fn mono_at_analysis_rate(
+    samples: &[f32],
+    sample_rate: u32,
+    channels: usize,
+) -> Result<Vec<f32>, AnalysisError> {
+    let channels = channels.max(1);
+    let scale = 1.0 / channels as f32;
+    let mono: Vec<f32> = samples
+        .chunks_exact(channels)
+        .map(|frame| frame.iter().sum::<f32>() * scale)
+        .collect();
+    if sample_rate == SAMPLE_RATE {
+        return Ok(mono);
+    }
+    let mut resampler = MonoResampler::new(sample_rate, SAMPLE_RATE)?;
+    let mut resampled = Vec::with_capacity(mono.len());
+    resampler.push(&mono, &mut resampled)?;
+    resampler.finish(&mut resampled)?;
+    Ok(resampled)
+}
+
+/// What the grid refinement keeps of each front-end frame.
+pub(crate) struct BeatFrames {
+    frames: Vec<FrameBands>,
+    last: Vec<f32>,
+}
+
+impl BeatFrames {
+    pub(crate) fn new(samples: usize) -> Self {
+        Self {
+            frames: Vec::with_capacity(samples / HOP + 1),
+            last: vec![0.0f32; FFT_SIZE / 2 + 1],
+        }
+    }
+
+    pub(crate) fn add(&mut self, frame: &SeparatedFrame<'_>) {
+        let energy = |bins: &[f32]| bins.iter().map(|value| value * value).sum::<f32>();
+        let flux = frame.magnitude[FLUX_BINS]
+            .iter()
+            .zip(&self.last[FLUX_BINS])
+            .map(|(now, before)| (now - before).max(0.0))
+            .sum();
+        self.last.copy_from_slice(frame.magnitude);
+        self.frames.push(FrameBands {
+            low: energy(&frame.percussive[LOW_BINS]),
+            mid: energy(&frame.percussive[MID_BINS]),
+            percussive: energy(frame.percussive),
+            harmonic: energy(frame.harmonic),
+            flux,
+        });
+    }
+}
+
 impl BeatAudio {
     /// From decoded interleaved samples at any rate.
     pub fn from_interleaved(
@@ -459,47 +513,27 @@ impl BeatAudio {
         sample_rate: u32,
         channels: usize,
     ) -> Result<Self, AnalysisError> {
-        let channels = channels.max(1);
-        let scale = 1.0 / channels as f32;
-        let mono: Vec<f32> = samples
-            .chunks_exact(channels)
-            .map(|frame| frame.iter().sum::<f32>() * scale)
-            .collect();
-        if sample_rate == SAMPLE_RATE {
-            return Self::from_mono(mono);
-        }
-        let mut resampler = MonoResampler::new(sample_rate, SAMPLE_RATE)?;
-        let mut resampled = Vec::with_capacity(mono.len());
-        resampler.push(&mono, &mut resampled)?;
-        resampler.finish(&mut resampled)?;
-        Self::from_mono(resampled)
+        Self::from_mono(mono_at_analysis_rate(samples, sample_rate, channels)?)
     }
 
     /// From mono samples at 44.1 kHz.
     pub fn from_mono(mono: Vec<f32>) -> Result<Self, AnalysisError> {
-        let mut frames = Vec::with_capacity(mono.len() / HOP + 1);
-        let mut last = vec![0.0f32; FFT_SIZE / 2 + 1];
-        let mut on_frame = |frame: SeparatedFrame<'_>| {
-            let energy = |bins: &[f32]| bins.iter().map(|value| value * value).sum::<f32>();
-            let flux = frame.magnitude[FLUX_BINS]
-                .iter()
-                .zip(&last[FLUX_BINS])
-                .map(|(now, before)| (now - before).max(0.0))
-                .sum();
-            last.copy_from_slice(frame.magnitude);
-            frames.push(FrameBands {
-                low: energy(&frame.percussive[LOW_BINS]),
-                mid: energy(&frame.percussive[MID_BINS]),
-                percussive: energy(frame.percussive),
-                harmonic: energy(frame.harmonic),
-                flux,
-            });
-        };
+        let mut frames = BeatFrames::new(mono.len());
+        let mut on_frame = |frame: SeparatedFrame<'_>| frames.add(&frame);
         let mut front_end = FrontEnd::new(SAMPLE_RATE, 1)?;
         front_end.push(&mono, &mut on_frame)?;
         front_end.finish(&mut on_frame)?;
+        Ok(Self::assemble(mono, frames))
+    }
+
+    /// From the 44.1 kHz mono samples and the frames a front end made of them.
+    pub(crate) fn assemble(mono: Vec<f32>, frames: BeatFrames) -> Self {
         let low = kick_band(&mono);
-        Ok(Self { mono, low, frames })
+        Self {
+            mono,
+            low,
+            frames: frames.frames,
+        }
     }
 
     pub fn duration_s(&self) -> f64 {
@@ -933,6 +967,10 @@ pub struct BeatTracker {
 impl BeatTracker {
     pub fn new(session: ModelSession) -> Self {
         Self { session }
+    }
+
+    pub fn session(&self) -> &ModelSession {
+        &self.session
     }
 
     pub fn track(&mut self, audio: &BeatAudio) -> Result<Option<BeatEstimate>, AnalysisError> {
