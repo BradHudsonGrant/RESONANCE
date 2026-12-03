@@ -43,6 +43,21 @@ pub(crate) struct WorkerRequest {
 
 struct WorkerState {
     latest: Option<WorkerRequest>,
+    /// Lets a test queue several loads before the worker may take one.
+    #[cfg(test)]
+    held: bool,
+}
+
+impl WorkerState {
+    #[cfg(test)]
+    fn held(&self) -> bool {
+        self.held
+    }
+
+    #[cfg(not(test))]
+    fn held(&self) -> bool {
+        false
+    }
 }
 
 struct Shared {
@@ -67,7 +82,11 @@ pub(crate) struct PreviewWorker {
 impl PreviewWorker {
     pub fn spawn() -> Result<Self, EngineError> {
         let shared = Arc::new(Shared {
-            state: Mutex::new(WorkerState { latest: None }),
+            state: Mutex::new(WorkerState {
+                latest: None,
+                #[cfg(test)]
+                held: false,
+            }),
             wake: Condvar::new(),
             latest_generation: AtomicU32::new(0),
             stopped: AtomicBool::new(false),
@@ -93,6 +112,17 @@ impl PreviewWorker {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.latest = Some(request);
+        self.shared.wake.notify_all();
+    }
+
+    #[cfg(test)]
+    fn set_held(&self, held: bool) {
+        let mut guard = self
+            .shared
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.held = held;
         self.shared.wake.notify_all();
     }
 }
@@ -131,7 +161,9 @@ fn run_worker(shared: &Shared) {
                 if shared.stopped.load(Ordering::Acquire) {
                     return;
                 }
-                if let Some(req) = guard.latest.take() {
+                if !guard.held()
+                    && let Some(req) = guard.latest.take()
+                {
                     break req;
                 }
                 guard = shared
@@ -544,6 +576,7 @@ mod tests {
             .unwrap();
 
         let worker = PreviewWorker::spawn().unwrap();
+        worker.set_held(true);
         let mut feeds = Vec::new();
         for generation in 1..=30 {
             let (producer, samples) = rtrb::RingBuffer::new(buffer_capacity(48_000));
@@ -559,6 +592,7 @@ mod tests {
             });
             feeds.push((samples, finished));
         }
+        worker.set_held(false);
 
         let (latest, latest_finished) = &feeds[feeds.len() - 1];
         let started = std::time::Instant::now();
@@ -571,20 +605,18 @@ mod tests {
         }
         assert_eq!(latest.slots(), 48_000);
 
-        let skipped = &feeds[..feeds.len() - 1];
-        assert!(
-            skipped
-                .iter()
-                .all(|(_, finished)| !finished.load(Ordering::Acquire))
-        );
-        let decoded = skipped
-            .iter()
-            .filter(|(samples, _)| samples.slots() > 0)
-            .count();
-        assert!(
-            decoded <= 1,
-            "{decoded} superseded loads were decoded after a newer one arrived"
-        );
+        for (index, (samples, finished)) in feeds[..feeds.len() - 1].iter().enumerate() {
+            let generation = index + 1;
+            assert!(
+                !finished.load(Ordering::Acquire),
+                "superseded load {generation} finished"
+            );
+            assert_eq!(
+                samples.slots(),
+                0,
+                "superseded load {generation} was decoded"
+            );
+        }
     }
 
     #[test]
