@@ -12,6 +12,8 @@ export const connectionFile = join(e2e, 'connection.json');
 
 export const musicFolder = join(e2e, 'music');
 
+export const dataFolder = join(e2e, 'data');
+
 function cargo(...args: string[]) {
   const done = spawnSync('cargo', args, { cwd: root, stdio: 'inherit' });
   if (done.status !== 0) throw new Error(`cargo ${args.join(' ')} failed`);
@@ -40,7 +42,7 @@ export default async function startCore(): Promise<() => void> {
   );
   const core: ChildProcess = spawn(
     binary,
-    ['--data-folder', join(e2e, 'data'), 'serve', '--connection-file', connectionFile],
+    ['--data-folder', dataFolder, 'serve', '--connection-file', connectionFile],
     {
       stdio: 'inherit',
       env: { ...process.env, RESONANCE_SILENT_AUDIO: '1', RESONANCE_MEMORY_CREDENTIALS: '1' },

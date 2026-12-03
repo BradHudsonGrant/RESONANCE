@@ -346,8 +346,8 @@
     min-width: 0;
   }
 
+  /* No colour of its own, so a weak estimate takes Provenance's muted colour. */
   .figure {
-    color: var(--color-text);
     font-size: var(--text-md);
   }
 
