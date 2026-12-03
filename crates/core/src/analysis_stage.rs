@@ -22,14 +22,14 @@ impl AnalysisStage {
 
     /// The share of one track's analysis time the stage takes. The shares add up to 1.
     pub const fn weight(self) -> f64 {
-        // From one 4-minute MP3 on the dev build: decoding and the beat model 40 s together, key
-        // 31 s, bar features 32 s and phrases well under 1 s. Decoding takes a few seconds of
-        // the first 40.
+        // From one 4.4-minute MP3 on a release build: decoding 0.2 s, then 9.8 s for the spectrum
+        // all the later stages share and the beat model. Key, bar features and phrases each take
+        // well under 0.1 s once the spectrum is read.
         match self {
-            Self::Decoding => 0.03,
-            Self::Beats => 0.36,
-            Self::Key => 0.30,
-            Self::BarFeatures => 0.30,
+            Self::Decoding => 0.02,
+            Self::Beats => 0.95,
+            Self::Key => 0.01,
+            Self::BarFeatures => 0.01,
             Self::Phrases => 0.01,
         }
     }

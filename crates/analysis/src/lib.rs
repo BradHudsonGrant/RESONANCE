@@ -5,6 +5,7 @@ pub mod key;
 pub mod phrases;
 pub mod registry;
 pub mod runtime;
+pub mod track;
 mod vocal;
 
 use std::fmt;
