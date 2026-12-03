@@ -346,12 +346,12 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(chooser).toBeFocused();
   expect(await header.boundingBox()).toEqual(headerBox);
   expect(await firstRow.boundingBox()).toEqual(rowBox);
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'time', 'genre']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time', 'genre']);
 
   const genre = table.getByRole('columnheader', { name: 'Genre' });
   await genre.getByRole('button', { name: 'Genre' }).focus();
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'genre', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(genre.getByRole('button', { name: 'Genre' })).toBeFocused();
 
   const width = table.getByRole('separator', { name: 'Width of Genre' });
@@ -388,7 +388,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
 
   await page.reload();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'genre', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'ascending');
   await expect(width).toHaveAttribute('aria-valuenow', '148');
   await expect
@@ -398,7 +398,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await chooser.click();
   await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
   await page.keyboard.press('Escape');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'time']);
+  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
@@ -984,16 +984,22 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   const table = page.getByRole('grid', { name: 'Tracks' });
   const filters = page.getByRole('toolbar', { name: 'Track filters' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
-  const analysed = ['Ada Marsh - First Light', 'Ada Marsh - Second Wind', 'Kofi Bell - Third Rail'];
+  // Sixth Sense is a copy of First Light's audio, so analysis of that recording covers it too.
+  const analysed = [
+    'Ada Marsh - First Light',
+    'Ada Marsh - Second Wind',
+    'Kofi Bell - Third Rail',
+    'Zara Lin - Sixth Sense',
+  ];
 
   await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
-  await expect(page.getByText('3 tracks', { exact: true })).toBeVisible();
+  await expect(page.getByText('4 tracks', { exact: true })).toBeVisible();
   for (const title of analysed) await expect(table.getByText(title)).toBeVisible();
-  await expect(table.getByRole('meter', { name: /^Energy [1-5] of 5$/ })).toHaveCount(3);
+  await expect(table.getByRole('meter', { name: /^Energy [1-5] of 5$/ })).toHaveCount(4);
   await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
-  await expect(page.getByText('3 tracks', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 tracks', { exact: true })).toBeVisible();
   for (const title of analysed) await expect(table.getByText(title)).toHaveCount(0);
-  await expect(table.getByRole('meter', { name: 'Energy unanalysed' })).toHaveCount(3);
+  await expect(table.getByRole('meter', { name: 'Energy unanalysed' })).toHaveCount(2);
   await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
 
@@ -1052,8 +1058,7 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
     { colorScheme: 'dark' as const, forcedColors: 'active' as const },
   ]) {
     await page.emulateMedia(media);
-    await table.getByText('Ada Marsh - First Light').click();
-    await expect(section.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
+    // A click on the selected row clears it, so each pass goes from Second Wind to First Light.
     await table.getByText('Ada Marsh - Second Wind').click();
     const tempo = section.getByText(/^\d+\.\d\d BPM$/);
     await expect(tempo).toHaveAttribute('data-provenance', 'estimated');
@@ -1064,6 +1069,8 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
       .first()
       .evaluate((element) => getComputedStyle(element).color);
     expect(muted).not.toBe(measured);
+    await table.getByText('Ada Marsh - First Light').click();
+    await expect(section.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
   }
   await page.emulateMedia({ colorScheme: null, forcedColors: 'none' });
 
