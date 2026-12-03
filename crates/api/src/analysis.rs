@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{panic, thread};
 
 use resonance_analysis::bars::{BarAudio, BarFeatures};
 use resonance_analysis::beats::{self, BeatAudio, BeatTracker};
 use resonance_analysis::key::{KeyAudio, KeyDetector};
 use resonance_analysis::phrases::Phrases;
+use resonance_analysis::priority;
 use resonance_analysis::registry::ModelRegistry;
 use resonance_analysis::runtime::ModelSession;
 use resonance_analysis::{Analyser, AnalysisError};
@@ -315,7 +317,27 @@ fn lock(library: &Mutex<Database>) -> std::sync::MutexGuard<'_, Database> {
     library.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Runs the job on a thread of its own below normal priority, so the lane's thread keeps its
+/// priority for the jobs after it.
 pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutcome {
+    thread::scope(|scope| {
+        let worker = thread::Builder::new()
+            .name("analysis".to_owned())
+            .spawn_scoped(scope, || {
+                priority::lower_current_thread();
+                analyse_for_job(exec, core)
+            });
+        match worker {
+            // A panic carries on up the lane as it would have without the extra thread.
+            Ok(worker) => worker
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            Err(error) => JobOutcome::Failed(format!("Analysis could not start. {error}")),
+        }
+    })
+}
+
+fn analyse_for_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutcome {
     let payload: AnalyseJobPayload = match serde_json::from_str(&exec.job().payload_json) {
         Ok(payload) => payload,
         Err(error) => return JobOutcome::Failed(ApiError::bad_request(error).message),

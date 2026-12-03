@@ -21,5 +21,11 @@ ureq.workspace = true
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 ort = { workspace = true, features = ["cuda", "tensorrt"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [lints]
 workspace = true

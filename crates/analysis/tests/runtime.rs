@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use resonance_analysis::AnalysisError;
+use resonance_analysis::priority;
 use resonance_analysis::registry::{InputSpec, ModelRegistry, ModelSpec};
 use resonance_analysis::runtime::{ExecutionTarget, FloatTensor, ModelSession};
 use sha2::{Digest, Sha256};
@@ -106,6 +107,17 @@ fn a_small_graph_runs_on_the_cpu() {
     let outputs = session.run("x", input()).expect("inference runs");
     assert_eq!(outputs.len(), 1);
     assert_eq!(outputs[0].shape, vec![1, 5]);
+    assert_eq!(outputs[0].data, EXPECTED);
+}
+
+#[test]
+fn a_session_leaves_a_core_free_for_the_rest_of_the_app() {
+    let (weights, cache) = written_model("runtime_threads");
+    let mut session =
+        ModelSession::open_on(&weights, ExecutionTarget::Cpu, &cache).expect("session opens");
+    assert_eq!(session.threads(), priority::worker_threads());
+    assert!(session.threads() >= 1);
+    let outputs = session.run("x", input()).expect("inference runs");
     assert_eq!(outputs[0].data, EXPECTED);
 }
 

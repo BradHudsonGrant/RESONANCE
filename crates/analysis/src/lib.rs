@@ -3,6 +3,7 @@ pub mod beats;
 pub mod frontend;
 pub mod key;
 pub mod phrases;
+pub mod priority;
 pub mod registry;
 pub mod runtime;
 mod vocal;
