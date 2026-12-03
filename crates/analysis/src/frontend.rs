@@ -309,25 +309,35 @@ impl Stft {
         }
     }
 
+    /// A whole track can arrive in one call, so the frames read along `pending` and the samples
+    /// they are done with go in one drain at the end. Draining a hop per frame moved the rest of
+    /// the track each time.
     fn push(&mut self, samples: &[f32], on_magnitude: &mut impl FnMut(&[f32])) {
         self.pending.extend_from_slice(samples);
         self.unframed += samples.len();
-        while self.pending.len() >= FFT_SIZE {
-            self.frame(on_magnitude);
+        let mut start = 0;
+        while self.pending.len() - start >= FFT_SIZE {
+            self.frame(start, on_magnitude);
+            start += HOP;
         }
+        self.pending.drain(..start);
     }
 
     /// Pads the tail with silence so every sample starts in some frame's first hop.
     fn finish(&mut self, on_magnitude: &mut impl FnMut(&[f32])) {
+        let mut start = 0;
         while self.unframed > 0 {
-            self.pending.resize(FFT_SIZE.max(self.pending.len()), 0.0);
-            self.frame(on_magnitude);
+            self.pending
+                .resize((start + FFT_SIZE).max(self.pending.len()), 0.0);
+            self.frame(start, on_magnitude);
+            start += HOP;
         }
+        self.pending.drain(..start.min(self.pending.len()));
     }
 
-    fn frame(&mut self, on_magnitude: &mut impl FnMut(&[f32])) {
-        for ((input, sample), weight) in self.input.iter_mut().zip(&self.pending).zip(&self.window)
-        {
+    fn frame(&mut self, start: usize, on_magnitude: &mut impl FnMut(&[f32])) {
+        let window = &self.pending[start..start + FFT_SIZE];
+        for ((input, sample), weight) in self.input.iter_mut().zip(window).zip(&self.window) {
             *input = sample * weight;
         }
         // The buffers come from the plan, so their lengths always match it.
@@ -337,7 +347,6 @@ impl Stft {
         for (magnitude, bin) in self.magnitude.iter_mut().zip(&self.spectrum) {
             *magnitude = bin.norm();
         }
-        self.pending.drain(..HOP);
         self.unframed = self.unframed.saturating_sub(HOP);
         on_magnitude(&self.magnitude);
     }
@@ -517,6 +526,28 @@ mod tests {
 
         assert_eq!(summary.frames, 11);
         assert_eq!(indices, (0..11).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_whole_track_in_one_push_matches_it_in_pieces() {
+        let mut samples = sine(330.0, 48_000, 2.0);
+        for (sample, click) in samples.iter_mut().zip(clicks(48_000, 2.0, 0.25)) {
+            *sample += click;
+        }
+        let separate = |pieces: usize| {
+            let mut frames = Vec::new();
+            let mut on_frame = |frame: SeparatedFrame<'_>| {
+                frames.push((frame.harmonic.to_vec(), frame.percussive.to_vec()));
+            };
+            let mut front_end = FrontEnd::new(48_000, 1).expect("front end");
+            for piece in samples.chunks(pieces) {
+                front_end.push(piece, &mut on_frame).expect("push");
+            }
+            front_end.finish(&mut on_frame).expect("finish");
+            frames
+        };
+
+        assert_eq!(separate(samples.len()), separate(4_096));
     }
 
     #[test]
