@@ -4,6 +4,8 @@ The two concept boards are the design target, with `concept-dark.png` leading ([
 
 ## Structure
 
+The v0.7.0 overhaul replaces this section and the layout below with [journey.md](journey.md) ([ADR 0036](../adr/0036-one-library-with-modes.md)). Each part changes here as its issue lands.
+
 Five spaces in the sidebar: Library, Prep, Sets, Mix and Replay. Activity and Settings sit at the top right of the top bar.
 
 Each space is a job with a beginning and an end. Analysis, history and "intelligence" are properties of tracks and sessions, so they are shown where the track or session is shown and have no page of their own.

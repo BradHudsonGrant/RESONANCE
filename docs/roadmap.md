@@ -152,11 +152,50 @@ Accept:
 - [x] Analysis throughput and VRAM recorded. Evidence: [#224](https://github.com/BradHudsonGrant/RESONANCE/pull/224); 47 recordings (4.3 hours) in 602 s on the CPU, 26 times faster than real time, 4.7 cores busy, 2.27 GB peak working set and no GPU memory, since CUDA and TensorRT need the CUDA 13 libraries, which are not installed ([analysis.md](benchmarks/analysis.md)). The GPU run is [#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212).
 - [x] Corrections survive re-analysis. Evidence: `corrections_survive_a_new_analysis_until_reset` in `crates/api/src/beat_grid.rs` keeps a doubled, re-barred and warped grid after a new analyser run finds 90 BPM, until the user resets it ([#198](https://github.com/BradHudsonGrant/RESONANCE/pull/198)).
 
-## M6 Discovery, v0.7.0
+## M6 Flow and discovery, v0.7.0
+
+[Milestone on GitHub](https://github.com/BradHudsonGrant/RESONANCE/milestone/6)
+
+The app is reshaped before Discovery is built into it: one Library with Tag and Analyse modes, Ready as the one status, playlists for every list, a tabbed inspector and an activity line ([ADR 0036](adr/0036-one-library-with-modes.md), [journey.md](design/journey.md)). The work runs in three steps, in order.
+
+First, the bugs and the measure:
+
+- [ ] Design for the overhaul ([#232](https://github.com/BradHudsonGrant/RESONANCE/issues/232))
+- [ ] The grid editor draws the analysed waveform ([#233](https://github.com/BradHudsonGrant/RESONANCE/issues/233))
+- [ ] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234))
+- [ ] A timed task script, run once on the current build ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262))
+
+Then the fixes that need no new structure:
+
+- [ ] One plain name for each action ([#235](https://github.com/BradHudsonGrant/RESONANCE/issues/235))
+- [ ] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236))
+- [ ] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237))
+- [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
+- [ ] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240))
+- [ ] The activity line ([#241](https://github.com/BradHudsonGrant/RESONANCE/issues/241))
+- [ ] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261))
+- [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))
+
+Then the structure, starting with a browser prototype of the modes tried on the task script:
+
+- [ ] Ready, the one status a track has ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252))
+- [ ] The inspector's header and tabs ([#242](https://github.com/BradHudsonGrant/RESONANCE/issues/242)), and resizing it ([#243](https://github.com/BradHudsonGrant/RESONANCE/issues/243))
+- [ ] Tag and Analyse modes ([#244](https://github.com/BradHudsonGrant/RESONANCE/issues/244)), Tag mode in place of Prep ([#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245)) and the Tags tab in working order ([#246](https://github.com/BradHudsonGrant/RESONANCE/issues/246))
+- [ ] A home for duplicates and missing files ([#257](https://github.com/BradHudsonGrant/RESONANCE/issues/257))
+- [ ] One rule for writing changes into files ([#258](https://github.com/BradHudsonGrant/RESONANCE/issues/258))
+- [ ] Playlists in place of collections and smart views ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)), with folders ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259))
+- [ ] Rating and colour in place of the favourite star ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256))
+- [ ] Three spaces, with the library and playlists in the sidebar ([#248](https://github.com/BradHudsonGrant/RESONANCE/issues/248))
+- [ ] Settings as a page with sections and search ([#249](https://github.com/BradHudsonGrant/RESONANCE/issues/249))
+- [ ] The search box says what it does ([#250](https://github.com/BradHudsonGrant/RESONANCE/issues/250))
+- [ ] Analysis takes the tracks in view first ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260))
+- [ ] First run from an empty library to tracks ready to play ([#251](https://github.com/BradHudsonGrant/RESONANCE/issues/251))
+
+Discovery, built into the new layout:
 
 - [ ] Embeddings and "similar" ([#225](https://github.com/BradHudsonGrant/RESONANCE/issues/225))
 - [ ] Matches in the inspector ([#226](https://github.com/BradHudsonGrant/RESONANCE/issues/226))
-- [ ] Smart collections ([#227](https://github.com/BradHudsonGrant/RESONANCE/issues/227))
+- [ ] Smart playlists and suggested playlists ([#227](https://github.com/BradHudsonGrant/RESONANCE/issues/227))
 - [ ] Natural-language search with editable chips ([#228](https://github.com/BradHudsonGrant/RESONANCE/issues/228))
 - [ ] Analyse selected tracks, all unanalysed tracks, or new tracks after a scan ([#229](https://github.com/BradHudsonGrant/RESONANCE/issues/229))
 
@@ -170,6 +209,8 @@ Carried from M5 and earlier:
 
 Accept:
 
+- [ ] The task script ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262)) run again at the end of the milestone: every task is finished faster than on the first run, and none needs help.
+- [ ] Every action that starts work shows its result in the activity line without opening anything.
 - [ ] Across twenty real searches from everyday use, the understood query is right or fixable in one edit.
 - [ ] Search over the full library returns in under a second.
 
@@ -183,6 +224,9 @@ Accept:
 - [ ] A first Rane System One mapping: transport, cues, faders and EQ, with the platters as far as their messages can be decoded
 - [ ] Recording with control log
 - [ ] The Next panel
+- [ ] The library under the decks, and Mix this playlist ([#254](https://github.com/BradHudsonGrant/RESONANCE/issues/254))
+- [ ] Import playlists from rekordbox, Serato and Engine DJ, read only, brought forward from M11 ([#263](https://github.com/BradHudsonGrant/RESONANCE/issues/263))
+- [ ] Blend preview from the Library row menu ([#255](https://github.com/BradHudsonGrant/RESONANCE/issues/255))
 
 Accept:
 
@@ -218,6 +262,8 @@ Accept:
 - [ ] Exact and estimated figures are labelled.
 
 ## M10 Sets and transitions, v0.11.0
+
+A set is a playlist shown on a timeline ([ADR 0036](adr/0036-one-library-with-modes.md)), so this milestone adds views and generation to playlists, not a new kind of list.
 
 - [ ] The set timeline with real durations
 - [ ] Suggestions with reasons
