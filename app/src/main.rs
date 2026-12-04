@@ -291,7 +291,13 @@ fn overviews_response(
             .header(CACHE_CONTROL, "no-store")
             .body(body)
             .unwrap_or_default(),
-        _ => ProtocolResponse::builder()
+        Some(Err(error)) => ProtocolResponse::builder()
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+            .header(CACHE_CONTROL, "no-store")
+            .body(error.message.into_bytes())
+            .unwrap_or_default(),
+        None => ProtocolResponse::builder()
             .status(StatusCode::INTERNAL_SERVER_ERROR)
             .body(Vec::new())
             .unwrap_or_default(),

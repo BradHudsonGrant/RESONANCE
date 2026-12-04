@@ -35,6 +35,10 @@
     positionMs?: number;
     onseek?: (positionMs: number) => void;
     loadWaveform?: (trackId: number) => Promise<WaveformFrame>;
+    /** Whether the track has been analysed, so a finished analysis reads the grid again. */
+    analysed?: boolean;
+    /** Changes whenever an analysis job moves on, so the editor reads the grid again. */
+    analysisActivity?: string;
   }
 
   let {
@@ -45,6 +49,8 @@
     positionMs = 0,
     onseek,
     loadWaveform = fetchTrackWaveform,
+    analysed = false,
+    analysisActivity = '',
   }: Props = $props();
 
   const NUDGE_MS = 5;
@@ -64,7 +70,12 @@
   let canvas = $state<HTMLCanvasElement | null>(null);
   let laneWidth = $state(1);
   let noWebgl = $state(false);
+  let drawing = $state(false);
   let dragMarker = $state<{ beat: number; seconds: number } | null>(null);
+  let waveform = $state.raw<WaveformFrame | null>(null);
+  /** Kept apart from `problem`, which each edit clears, so a lane without a waveform says why. */
+  let waveformProblem = $state<string | null>(null);
+  let waveformAttempt = $state(0);
   let changed = true;
 
   const grid = $derived(loaded?.track_id === trackId ? loaded.grid : null);
@@ -290,6 +301,44 @@
       });
   });
 
+  $effect(() => {
+    const id = currentTrack;
+    void waveformAttempt;
+    // Decoding a whole file takes a moment, so it waits for a renderer that can draw it.
+    if (!drawing) return;
+    let current = true;
+    untrack(() => {
+      waveform = null;
+      waveformProblem = null;
+    });
+    loadWaveform(id).then(
+      (frame) => {
+        if (current) waveform = frame;
+      },
+      (error: unknown) => {
+        if (current) waveformProblem = message(error);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
+  // A finished analysis reads the grid again without the track being picked again, and gives a
+  // waveform that failed to load another try.
+  let analysisSeen: { id: number; mark: string } | null = null;
+  $effect(() => {
+    const id = currentTrack;
+    const mark = `${analysed}|${analysisActivity}`;
+    untrack(() => {
+      const before = analysisSeen;
+      analysisSeen = { id, mark };
+      if (before?.id !== id || before.mark === mark) return;
+      void load(id);
+      if (waveformProblem) waveformAttempt += 1;
+    });
+  });
+
   // The metronome follows the track into the preview once it starts there.
   $effect(() => {
     if (!previewing) return;
@@ -326,22 +375,9 @@
       noWebgl = true;
       return;
     }
+    drawing = true;
 
-    let waveformFor: number | null = null;
-    const fetchWaveform = (id: number) => {
-      waveformFor = id;
-      renderer.setWaveform(null);
-      loadWaveform(id).then(
-        (frame) => {
-          if (waveformFor !== id) return;
-          renderer.setWaveform(frame);
-          changed = true;
-        },
-        (error: unknown) => {
-          if (waveformFor === id) problem = message(error);
-        },
-      );
-    };
+    let drawnWaveform: WaveformFrame | null = null;
 
     const readColours = () => {
       renderer.palette = {
@@ -369,7 +405,11 @@
     let request = 0;
     const frame = () => {
       request = requestAnimationFrame(frame);
-      if (waveformFor !== trackId) fetchWaveform(trackId);
+      if (waveform !== drawnWaveform) {
+        drawnWaveform = waveform;
+        renderer.setWaveform(waveform);
+        changed = true;
+      }
       if (!visible || document.hidden || (!changed && !playing)) return;
       renderer.draw(view);
       changed = false;
@@ -434,6 +474,8 @@
 
   {#if noWebgl}
     <p class="note">This browser has no WebGL2, so the waveform is not drawn</p>
+  {:else if waveformProblem}
+    <p class="note" role="status">{waveformProblem}</p>
   {/if}
   {#if loaded && !grid}
     <p class="note">No beat grid yet. Play the track and tap along with T</p>

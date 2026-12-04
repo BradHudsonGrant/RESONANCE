@@ -9,7 +9,7 @@ use resonance_core::beat_grid::needs_grid_check;
 use resonance_core::grid_edit::{self, GridEdit, TempoFactor};
 use resonance_core::identity::AssetAlignment;
 use resonance_db::{Database, EffectiveBeatGrid, TrackRow};
-use resonance_engine::DeckId;
+use resonance_engine::{DeckId, EngineError};
 
 use crate::Api;
 use crate::analysis_tags::propose_analysed_tags;
@@ -205,7 +205,11 @@ impl Api {
             let row = track_row(&library, track_id)?;
             resonance_library::identity::full_asset_path(&row.source_folder, &row.file.path)
         };
-        let waveform = resonance_engine::track_waveform(&path).map_err(ApiError::audio_failed)?;
+        // The inspector says why in one line, so the reason goes without the file's full path.
+        let waveform = resonance_engine::track_waveform(&path).map_err(|error| match error {
+            EngineError::Unreadable { reason, .. } => ApiError::waveform_unreadable(reason),
+            other => ApiError::waveform_unreadable(other),
+        })?;
         Ok(mix_frame::waveform(DeckId::A, 0, &waveform))
     }
 }

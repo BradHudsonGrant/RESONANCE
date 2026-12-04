@@ -431,6 +431,8 @@
           playing={isPreviewPlaying}
           positionMs={isPreviewTrack ? previewPositionMs : 0}
           onseek={onpreviewseek}
+          analysed={track.analysed}
+          {analysisActivity}
         />
       {/if}
 

@@ -18,11 +18,22 @@ export async function fetchOverviews(trackIds: readonly number[]): Promise<(Uint
   return readOverviews(await response.arrayBuffer());
 }
 
-/** One track's whole waveform, for the grid editor to zoom into. */
+/**
+ * One track's whole waveform, for the grid editor to zoom into. A failure carries the core's
+ * reason when it gave one.
+ */
 export async function fetchTrackWaveform(trackId: number): Promise<WaveformFrame> {
   const query = `?track=${trackId}`;
   const url = isTauri() ? `${convertFileSrc('', 'waveforms')}${query}` : `/waveforms${query}`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`The waveform did not load (${response.status}).`);
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error('The waveform did not load because the core did not answer.');
+  }
+  if (!response.ok) {
+    const reason = (await response.text().catch(() => '')).trim();
+    throw new Error(reason || `The waveform did not load (${response.status}).`);
+  }
   return readWaveform(await response.arrayBuffer());
 }

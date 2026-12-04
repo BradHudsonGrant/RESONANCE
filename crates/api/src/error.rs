@@ -80,6 +80,13 @@ impl ApiError {
         }
     }
 
+    pub fn waveform_unreadable(detail: impl fmt::Display) -> Self {
+        Self {
+            code: ErrorCode::AudioFailed,
+            message: format!("The waveform could not be read from the file: {detail}"),
+        }
+    }
+
     pub fn credentials_unavailable(detail: impl fmt::Display) -> Self {
         Self {
             code: ErrorCode::CredentialsUnavailable,
