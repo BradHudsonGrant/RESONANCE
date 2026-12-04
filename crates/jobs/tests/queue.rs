@@ -506,3 +506,48 @@ fn a_panicking_handler_fails_its_job_and_the_lane_runs_the_next() {
         Some("Analyse 1 track stopped with an internal error")
     );
 }
+
+#[test]
+fn a_job_queued_as_its_lane_goes_idle_still_runs() {
+    // Queuing the next job the moment the last one finishes lands while the lane is between
+    // finding the queue empty and going to sleep, which is where a wake used to be lost. More
+    // runners than cores make it likely that some lane is preempted inside that window.
+    let runners = thread::available_parallelism().map_or(4, |n| n.get() * 2);
+    let workers: Vec<_> = (0..runners)
+        .map(|_| thread::spawn(queue_and_finish_jobs_back_to_back))
+        .collect();
+    for worker in workers {
+        worker.join().expect("every queued job finished");
+    }
+}
+
+fn queue_and_finish_jobs_back_to_back() {
+    let db = Arc::new(Mutex::new(Database::open_in_memory().expect("db opens")));
+    let runner = JobRunner::start(Arc::clone(&db), |_| JobOutcome::Completed {
+        done_items: 1,
+        total_items: Some(1),
+    })
+    .expect("runner starts");
+    for round in 0..2_000 {
+        let job = runner
+            .enqueue(&steps_job(&format!("round {round}"), JobTier::OnDemand))
+            .expect("enqueues");
+        let started = std::time::Instant::now();
+        loop {
+            let status = db
+                .lock()
+                .expect("database lock")
+                .job_by_id(job.id)
+                .expect("job reads")
+                .map(|job| job.status);
+            if status == Some(JobStatus::Completed) {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "round {round} stayed {status:?}"
+            );
+            thread::yield_now();
+        }
+    }
+}

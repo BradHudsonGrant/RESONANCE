@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use resonance_api::Api;
 use resonance_api::command::{
-    ActivityJobStatus, ActivityJobTier, IdentifyStepOutcome, ProviderKeyKind, Request, Response,
-    SortDirection, TagName,
+    ActivityJob, ActivityJobStatus, ActivityJobTier, IdentifyStepOutcome, ProviderKeyKind, Request,
+    Response, SortDirection, TagName,
 };
 use resonance_api::error::ErrorCode;
 use resonance_db::Database;
@@ -82,6 +82,53 @@ fn wait_until(timeout: Duration, mut done: impl FnMut() -> bool) {
             started.elapsed() < timeout,
             "nothing settled within {timeout:?}"
         );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Waits for the newest online lookup to finish and returns it. A timeout names every job's
+/// last status, so a failed or queued job never reads as a slow one.
+fn wait_for_online_job(api: &Api, timeout: Duration) -> ActivityJob {
+    let started = Instant::now();
+    loop {
+        let Response::JobsSnapshot(snapshot) = api.handle(Request::JobsSnapshot).unwrap() else {
+            panic!("expected an Activity snapshot");
+        };
+        let online = snapshot
+            .active
+            .iter()
+            .chain(snapshot.recent.iter())
+            .filter(|job| job.kind == "identify_online")
+            .max_by_key(|job| job.id);
+        if let Some(job) = online
+            && matches!(
+                job.status,
+                ActivityJobStatus::Completed
+                    | ActivityJobStatus::Failed
+                    | ActivityJobStatus::Cancelled
+            )
+        {
+            return job.clone();
+        }
+        if started.elapsed() >= timeout {
+            let jobs: Vec<String> = snapshot
+                .active
+                .iter()
+                .chain(snapshot.recent.iter())
+                .map(|job| {
+                    format!(
+                        "{} {:?} {}/{:?} paused={} error={:?}",
+                        job.kind,
+                        job.status,
+                        job.done_items,
+                        job.total_items,
+                        job.paused,
+                        job.error_message
+                    )
+                })
+                .collect();
+            panic!("the online lookup did not finish within {timeout:?}; jobs: {jobs:#?}");
+        }
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -1097,15 +1144,13 @@ fn only_selected_online_lookup_pre_fingerprints_reidentifies_scoped_prep_queue_a
     assert_eq!(job.tier, ActivityJobTier::OnDemand);
     assert_eq!(job.total_items, Some(1));
 
-    wait_until(Duration::from_secs(10), || {
-        let Response::JobsSnapshot(snapshot) = api.handle(Request::JobsSnapshot).unwrap() else {
-            return false;
-        };
-        snapshot
-            .recent
-            .iter()
-            .any(|j| j.kind == "identify_online" && j.status == ActivityJobStatus::Completed)
-    });
+    let finished = wait_for_online_job(&api, Duration::from_secs(10));
+    assert_eq!(
+        finished.status,
+        ActivityJobStatus::Completed,
+        "online lookup ended with {:?}",
+        finished.error_message
+    );
 
     // Only Night Drive ran online; B Side was left completely untouched.
     let Response::PrepQueue(both) = api
