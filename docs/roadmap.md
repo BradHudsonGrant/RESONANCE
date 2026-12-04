@@ -154,10 +154,19 @@ Accept:
 
 ## M6 Discovery, v0.7.0
 
-- [ ] Embeddings and "similar"
-- [ ] Matches in the inspector
-- [ ] Smart collections
-- [ ] Natural-language search with editable chips
+- [ ] Embeddings and "similar" ([#225](https://github.com/BradHudsonGrant/RESONANCE/issues/225))
+- [ ] Matches in the inspector ([#226](https://github.com/BradHudsonGrant/RESONANCE/issues/226))
+- [ ] Smart collections ([#227](https://github.com/BradHudsonGrant/RESONANCE/issues/227))
+- [ ] Natural-language search with editable chips ([#228](https://github.com/BradHudsonGrant/RESONANCE/issues/228))
+- [ ] Analyse selected tracks, all unanalysed tracks, or new tracks after a scan ([#229](https://github.com/BradHudsonGrant/RESONANCE/issues/229))
+
+Carried from M5 and earlier:
+
+- [ ] Keep the app responsive while a track analyses ([#205](https://github.com/BradHudsonGrant/RESONANCE/issues/205))
+- [ ] Run analysis on the best GPU target each machine can load ([#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212))
+- [ ] Raise key accuracy on dance music ([#223](https://github.com/BradHudsonGrant/RESONANCE/issues/223))
+- [ ] Hold the table's refresh rate at 2560 by 1440 with many columns ([#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136)) and with the Waveform column ([#187](https://github.com/BradHudsonGrant/RESONANCE/issues/187))
+- [ ] Find untagged versions through a fingerprint index ([#166](https://github.com/BradHudsonGrant/RESONANCE/issues/166))
 
 Accept:
 
