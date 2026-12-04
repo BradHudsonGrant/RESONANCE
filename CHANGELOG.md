@@ -2,6 +2,46 @@
 
 Every release, newest first. Made from the commit history with git-cliff.
 
+## 0.6.0, 4 December 2026
+
+### Added
+
+- Add ONNX runner, model registry and cache ([#180](https://github.com/BradHudsonGrant/RESONANCE/pull/180))
+- Add STFT/HPSS front end and 3-band waveforms ([#188](https://github.com/BradHudsonGrant/RESONANCE/pull/188))
+- Add Beat This! grid with kick snap and bar phase ([#190](https://github.com/BradHudsonGrant/RESONANCE/pull/190))
+- Add tuning offset, dance key profiles and TIVs ([#192](https://github.com/BradHudsonGrant/RESONANCE/pull/192))
+- Add 48-byte bar summary, energy and vocals ([#194](https://github.com/BradHudsonGrant/RESONANCE/pull/194))
+- Add dance phrase segmentation and proposed DJ cues ([#196](https://github.com/BradHudsonGrant/RESONANCE/pull/196))
+- Add beat-grid editor, metronome and vinyl warp markers ([#198](https://github.com/BradHudsonGrant/RESONANCE/pull/198))
+- Run analysers on library tracks ([#203](https://github.com/BradHudsonGrant/RESONANCE/pull/203))
+- Show analysis, confidence and phrases in the Inspector ([#204](https://github.com/BradHudsonGrant/RESONANCE/pull/204))
+- Show the stage a track has reached ([#208](https://github.com/BradHudsonGrant/RESONANCE/pull/208))
+- Journal keeping one copy, with undo ([#216](https://github.com/BradHudsonGrant/RESONANCE/pull/216))
+- Propose analysed BPM, key and energy tags ([#217](https://github.com/BradHudsonGrant/RESONANCE/pull/217))
+- Remove pictures nothing uses ([#218](https://github.com/BradHudsonGrant/RESONANCE/pull/218))
+- Find Bandcamp and SoundCloud pages for Prep ([#221](https://github.com/BradHudsonGrant/RESONANCE/pull/221))
+
+### Fixed
+
+- Keep the save notice when a search finishes ([#182](https://github.com/BradHudsonGrant/RESONANCE/pull/182))
+- Fail a job whose handler panics ([#214](https://github.com/BradHudsonGrant/RESONANCE/pull/214))
+- Stop a queued job's wake-up from being lost ([#220](https://github.com/BradHudsonGrant/RESONANCE/pull/220))
+
+### Faster
+
+- Speed up library analysis per track ([#213](https://github.com/BradHudsonGrant/RESONANCE/pull/213))
+- Hold the table frame rate at 2560 by 1440 ([#219](https://github.com/BradHudsonGrant/RESONANCE/pull/219))
+
+### Docs
+
+- Record the v0.5.0 installer smoke test ([#178](https://github.com/BradHudsonGrant/RESONANCE/pull/178))
+- Record analysis while the app is in use ([#206](https://github.com/BradHudsonGrant/RESONANCE/pull/206))
+
+### Tests
+
+- Wait for Save ticked before pressing it after an undo ([#184](https://github.com/BradHudsonGrant/RESONANCE/pull/184))
+- Fix race in the preview flood-of-loads test ([#215](https://github.com/BradHudsonGrant/RESONANCE/pull/215))
+
 ## 0.5.0, 26 November 2026
 
 ### Added

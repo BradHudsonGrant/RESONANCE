@@ -91,3 +91,38 @@ Method as in "the library job" above, on the 50 fixture tracks and then on 100 t
 The 0.2 s fixture track has no beat grid, so nothing after the model runs. The house run had the browser UI open on the same library.
 
 Both changes are kept. A track now analyses about 25 times faster than real time on the CPU, and 1,000 tracks take about 4 hours instead of 50. That sets the budget. The model is now about a third of each track; running it on the GPU is [#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212).
+
+## 4 December 2026, accuracy and throughput at the end of M5 ([#222](https://github.com/BradHudsonGrant/RESONANCE/issues/222))
+
+Machine as above, with an RTX 5090 Laptop GPU (24 GB). Release build.
+
+Method: the 50 fixture tracks (47 distinct recordings, 4.3 hours of audio) scanned and identified into a fresh library, then `resonance analyse` with the beat model already in place. Throughput is wall-clock time for the whole run. CPU time and peak working set come from the process, and GPU memory from `nvidia-smi` every half second. Accuracy compares the analysed BPM and key with the files' own BPM and key tags, read-only from the library. The key score is the MIREX weighted score: 1 for the same key, 0.5 a fifth away, 0.3 relative, 0.2 parallel, 0 otherwise. BPM uses MIREX Accuracy 1 (within 4%) and Accuracy 2 (also at double, half, triple or a third).
+
+Throughput:
+
+| Beat model on | Recordings | Wall clock | Per recording | Faster than real time | CPU time | Cores busy | Peak working set | Peak GPU memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CPU | 47 | 602 s | 12.8 s | 26 times | 2,854 s | 4.7 | 2.27 GB | none |
+| CUDA, TensorRT | not run | | | | | | | |
+
+CUDA and TensorRT both failed to load: the CUDA 13 libraries are not installed on this machine, so the GPU columns stay empty. By stage the run spent 587 s finding beats, 10 s decoding and under 5 s on key, bars and phrases together. The beat model on the GPU is [#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212) in v0.7.0, and these numbers are the CPU baseline it will be measured against.
+
+Accuracy:
+
+| | References | Result |
+| --- | --- | --- |
+| BPM within 0.1 | 9 | 8 |
+| BPM within 0.5 | 9 | 9 |
+| BPM Accuracy 1 and 2 | 9 | 9 and 9 |
+| Key, same | 24 | 10 (42%) |
+| Key, fifth | 24 | 6 |
+| Key, relative | 24 | 0 |
+| Key, parallel | 24 | 4 |
+| Key, other | 24 | 4 |
+| Key, MIREX weighted score | 24 | 0.575 |
+
+46 of the 47 recordings got a beat grid and a key. The other is the 0.2 s fixture, which has no beats. Tuning was within 10 cents of concert pitch on 39 of 46 tracks, median -0.9 cents, range -36.7 to +48.4.
+
+Only the tags the files already carry serve as references, so the sample is small: 9 BPM tags and 24 key tags, whose source is not known. No downbeat references exist on the fixtures, so downbeat accuracy is not reported. The CLI has no switch for the median split or the tuning correction, so the key was measured as shipped only, with both on.
+
+Tempo is reliable on this material. Key is not yet: 42% exact and 0.575 weighted, and all 4 parallel answers are on minor references. [ADR 0031](../adr/0031-key-profiles-and-tuning.md) names this measurement as the reason to look again at the profiles. Measuring against references of known source and trying other profiles or a permissively licensed key model is [#223](https://github.com/BradHudsonGrant/RESONANCE/issues/223).
