@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::{IN_CHUNK, placeholders};
+use resonance_core::analysis_tags::{AnalysedValues, is_analysis_provider};
 use resonance_core::identity::ContentHash;
 use resonance_core::library::{AudioFormat, TagField};
 use resonance_core::staging::{
@@ -448,11 +449,37 @@ pub(crate) fn store_proposals_with_layers_in_tx(
     proposals: &[Proposal],
     now: i64,
 ) -> Result<(), DbError> {
+    store_scoped_proposals_in_tx(
+        transaction,
+        track_id,
+        file_tags,
+        user_tags,
+        existing_proposals,
+        proposals,
+        false,
+        now,
+    )
+}
+
+/// Stores the proposals of one source, online matches or analysis, and drops that source's
+/// pending proposals it no longer makes. The other source's proposals stay.
+#[allow(clippy::too_many_arguments)]
+fn store_scoped_proposals_in_tx(
+    transaction: &Transaction<'_>,
+    track_id: i64,
+    file_tags: &[(TagField, String)],
+    user_tags: &[(TagField, String)],
+    existing_proposals: &[StoredProposal],
+    proposals: &[Proposal],
+    from_analysis: bool,
+    now: i64,
+) -> Result<(), DbError> {
     let shown = effective_tags(file_tags, user_tags);
     let staged = changing_proposals(proposals.to_vec(), &shown);
     let staged_fields: HashSet<TagField> = staged.iter().map(|proposal| proposal.field).collect();
     for stored in existing_proposals {
         if stored.status == ProposalStatus::Pending
+            && is_analysis_provider(&stored.proposal.provider) == from_analysis
             && !staged_fields.contains(&stored.proposal.field)
         {
             transaction
@@ -1073,6 +1100,36 @@ impl Database {
     ) -> Result<(), DbError> {
         let transaction = self.connection.transaction()?;
         store_proposals_in_tx(&transaction, track_id, proposals, now_unix_ns())?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Replaces what analysis proposes for each of `track_ids` with what `propose` makes of the
+    /// track's analysis and tag layers, in one transaction. Online proposals, decided values and
+    /// the user layer stay as they are.
+    pub fn store_analysis_proposals(
+        &mut self,
+        track_ids: &[i64],
+        propose: impl Fn(&AnalysedValues, &TagLayers) -> Vec<Proposal>,
+    ) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        let now = now_unix_ns();
+        for &track_id in track_ids {
+            let Some(layers) = tag_layers_of(&transaction, track_id)? else {
+                continue;
+            };
+            let values = self.analysed_values(track_id)?;
+            store_scoped_proposals_in_tx(
+                &transaction,
+                track_id,
+                &layers.file,
+                &layers.user,
+                &layers.proposals,
+                &propose(&values, &layers),
+                true,
+                now,
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }

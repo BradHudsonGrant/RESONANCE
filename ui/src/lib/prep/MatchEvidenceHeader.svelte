@@ -11,6 +11,7 @@
     audd: 'AudD',
     filename: 'Filename',
     tags: 'File tags',
+    analysis: 'Analysis',
   };
 
   import type { MatchBasis } from '../ipc/bindings/MatchBasis';

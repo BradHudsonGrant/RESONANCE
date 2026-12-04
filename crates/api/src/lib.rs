@@ -1,4 +1,5 @@
 pub mod analysis;
+mod analysis_tags;
 pub mod artwork;
 mod auto_preview;
 mod beat_grid;
@@ -471,6 +472,12 @@ impl Api {
             Request::SetPreviewSettings { settings } => self
                 .set_preview_settings(settings)
                 .map(Response::SetPreviewSettings),
+            Request::AnalysisTagSettings => self
+                .analysis_tag_settings()
+                .map(Response::AnalysisTagSettings),
+            Request::SetAnalysisTagSettings { settings } => self
+                .set_analysis_tag_settings(&settings)
+                .map(Response::SetAnalysisTagSettings),
             Request::RelinkCandidates {
                 track_id,
                 search_folder,
@@ -962,9 +969,17 @@ pub fn track_key(key: Key) -> TrackKey {
     }
 }
 
-/// A value the user typed or accepted is theirs, even when it matches the file's.
-fn tag_source(row: &TrackRow, field: TagField) -> TagProvenance {
-    if row
+/// A value the user typed or accepted is theirs, even when it matches the file's. Where the
+/// track shows no value of its own, an analysed one stands in as an estimate.
+fn tag_source(row: &TrackRow, shown: &ScannedFile, field: TagField) -> TagProvenance {
+    let analysed = match field {
+        TagField::Bpm => shown.bpm().is_none() && row.analysed_bpm.is_some(),
+        TagField::Key => shown.key().is_none() && row.analysed_key.is_some(),
+        _ => false,
+    };
+    if analysed {
+        TagProvenance::Analysis
+    } else if row
         .user_tags
         .iter()
         .any(|(held, value)| *held == field && !value.is_empty())
@@ -996,8 +1011,8 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
         catno: tag(TagField::CatNo),
         composer: tag(TagField::Composer),
         remixer: tag(TagField::Remixer),
-        bpm: file.bpm(),
-        key: file.key().map(track_key),
+        bpm: file.bpm().or(row.analysed_bpm),
+        key: file.key().or(row.analysed_key).map(track_key),
 
         key_tag: tag(TagField::Key),
         format: file.format.name().to_owned(),
@@ -1026,8 +1041,8 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
         quality: row.quality.as_ref().map(quality::quality_flag),
         added_ms: row.added_ns / 1_000_000,
         modified_ms: file.modified_ns / 1_000_000,
-        bpm_source: tag_source(row, TagField::Bpm),
-        key_source: tag_source(row, TagField::Key),
+        bpm_source: tag_source(row, file, TagField::Bpm),
+        key_source: tag_source(row, file, TagField::Key),
         analysed: row.analysed,
         energy_level: row.energy_level,
     }

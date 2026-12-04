@@ -1003,6 +1003,16 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
 
+  // Third Rail's file has no BPM or key tag, so the table shows the analysed ones as estimates.
+  const thirdRail = table.getByRole('row').filter({ hasText: 'Kofi Bell - Third Rail' });
+  const thirdRailBpm = thirdRail.locator('.value[data-column="bpm"]');
+  await expect(thirdRailBpm).toHaveText('124.0');
+  await expect(thirdRailBpm).toHaveAttribute('data-provenance', 'estimated');
+  await expect(thirdRail.locator('.value[data-column="key"]')).toHaveAttribute(
+    'data-provenance',
+    'estimated',
+  );
+
   // A strong estimate: the summary, the phrase strip over the curve, traits, cues and notes.
   await table.getByText('Kofi Bell - Third Rail').click();
   const section = inspector.getByRole('region', { name: 'Analysis' });

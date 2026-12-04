@@ -35,6 +35,7 @@ use resonance_jobs::{JobExecution, JobInterrupt, JobOutcome};
 use resonance_library::identity::{DecodedFile, decode_file, full_asset_path};
 use serde::{Deserialize, Serialize};
 
+use crate::analysis_tags::propose_analysed_tags;
 use crate::command::{
     ActivitySnapshot, AnalysedEdges, AnalysedEnergy, AnalysedGrid, AnalysedKey, AnalysedPhrase,
     AnalysedTraits, AnalysisNote, AnalysisSource, CueProposalKindName, PhraseRoleName,
@@ -166,6 +167,9 @@ impl LibraryAnalyser {
             let first_time = seen.insert(candidate.audio_hash);
             if !first_time || all_cached(&lock(library), &candidate.audio_hash, &keys)? {
                 report.cached += 1;
+                // Analysed before its values were proposed, or shares a recording analysed
+                // earlier in this pass.
+                propose_analysed_tags(&mut lock(library), &[candidate.track_id])?;
                 continue;
             }
             let mut stage_reached = |stage| {
@@ -288,6 +292,8 @@ impl LibraryAnalyser {
         let mut db = lock(library);
         db.store_phrases_auto(hash, &phrases)?;
         db.record_analysis_run(hash, &run(phrases_key, AnalysisStatus::Done, confidence))?;
+        let tracks = db.tracks_of_recording(hash)?;
+        propose_analysed_tags(&mut db, &tracks)?;
         Ok(Outcome::Analysed)
     }
 }

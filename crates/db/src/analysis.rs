@@ -2,6 +2,7 @@ use resonance_core::analysis::{
     AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus, BeatGrid, KeyReading,
     decode_beats, encode_beats,
 };
+use resonance_core::analysis_tags::AnalysedValues;
 use resonance_core::bar_summary::{
     AudioTraits, BarSummary, EnergyProfile, MasteringCrest, decode_bars, encode_bars,
 };
@@ -23,18 +24,35 @@ macro_rules! analysed_sql {
     };
 }
 
-/// A listed track's analysis columns: whether it is analysed, and its energy.
+/// A listed track's analysis columns: whether it is analysed, its energy, and its analysed BPM
+/// and key.
 macro_rules! analysis_columns_sql {
     () => {
         concat!(
             $crate::analysis::analysed_sql!(),
-            ", (SELECT energy FROM energy_auto WHERE energy_auto.audio_hash = asset.audio_hash)"
+            ", (SELECT energy FROM energy_auto WHERE energy_auto.audio_hash = asset.audio_hash)",
+            ", asset.analysed_bpm, asset.analysed_key"
         )
     };
 }
 pub(crate) use {analysed_sql, analysis_columns_sql};
 
 pub(crate) const ANALYSED_SQL: &str = analysed_sql!();
+
+/// Sets the analysed BPM and key columns of the assets the condition picks: the user's grid of
+/// the track over the automatic grid of the file, moved into track time, and the estimated key.
+/// The sort key pads the Camelot hour to two digits, as `Key::sort_code` does.
+const REFRESH_ANALYSED_SQL: &str = "UPDATE asset
+     SET analysed_bpm = COALESCE(
+             (SELECT bpm FROM beat_grid_user WHERE beat_grid_user.track_id = asset.track_id),
+             (SELECT beat_grid_auto.bpm / asset.tempo_ratio FROM beat_grid_auto
+              WHERE beat_grid_auto.audio_hash = asset.audio_hash)
+         ),
+         analysed_key = (SELECT key FROM key_auto WHERE key_auto.audio_hash = asset.audio_hash),
+         analysed_sort_key = (
+             SELECT CASE WHEN length(key) = 2 THEN '0' || key ELSE key END
+             FROM key_auto WHERE key_auto.audio_hash = asset.audio_hash
+         )";
 
 /// The grid a track shows, in track time, and where it came from.
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +237,7 @@ impl Database {
                 f64::from(confidence)
             ],
         )?;
-        Ok(())
+        self.refresh_analysed_columns_of_recording(audio_hash)
     }
 
     /// Replaces the estimated key of a recording.
@@ -242,7 +260,7 @@ impl Database {
                 f64::from(reading.confidence)
             ],
         )?;
-        Ok(())
+        self.refresh_analysed_columns_of_recording(audio_hash)
     }
 
     pub fn key_auto(&self, audio_hash: &ContentHash) -> Result<Option<KeyReading>, DbError> {
@@ -404,14 +422,85 @@ impl Database {
                 grid.first_downbeat
             ],
         )?;
-        Ok(())
+        self.refresh_analysed_columns_of_track(track_id)
     }
 
     /// Drops the user's grid, so the track shows the automatic one again.
     pub fn clear_beat_grid_user(&mut self, track_id: i64) -> Result<(), DbError> {
         self.connection
             .execute("DELETE FROM beat_grid_user WHERE track_id = ?1", [track_id])?;
+        self.refresh_analysed_columns_of_track(track_id)
+    }
+
+    fn refresh_analysed_columns_of_recording(
+        &mut self,
+        audio_hash: &ContentHash,
+    ) -> Result<(), DbError> {
+        self.connection.execute(
+            &format!("{REFRESH_ANALYSED_SQL} WHERE audio_hash = ?1"),
+            [audio_hash.as_bytes().as_slice()],
+        )?;
         Ok(())
+    }
+
+    fn refresh_analysed_columns_of_track(&mut self, track_id: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            &format!("{REFRESH_ANALYSED_SQL} WHERE track_id = ?1"),
+            [track_id],
+        )?;
+        Ok(())
+    }
+
+    /// The tracks whose primary file is this recording, in track order.
+    pub fn tracks_of_recording(&self, audio_hash: &ContentHash) -> Result<Vec<i64>, DbError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT DISTINCT track_id FROM asset
+             WHERE audio_hash = ?1 AND is_primary = 1 AND included = 1
+             ORDER BY track_id",
+        )?;
+        let ids = statement
+            .query_map([audio_hash.as_bytes().as_slice()], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
+    /// What analysis knows about a track, for proposing its tags: the effective grid, the
+    /// estimated key and the energy of its primary file's recording.
+    pub fn analysed_values(&self, track_id: i64) -> Result<AnalysedValues, DbError> {
+        let grid = self
+            .effective_beat_grid(track_id)?
+            .map(|effective| (effective.grid, effective.provenance));
+        let Some(hash) = self.primary_audio_hash(track_id)? else {
+            return Ok(AnalysedValues {
+                grid,
+                ..AnalysedValues::default()
+            });
+        };
+        Ok(AnalysedValues {
+            grid,
+            key: self.key_auto(&hash)?,
+            energy: self
+                .energy_auto(&hash)?
+                .map(|(profile, confidence)| (profile.traits.energy, confidence)),
+        })
+    }
+
+    /// Every track with an analysis result, in track order.
+    pub fn analysed_tracks(&self) -> Result<Vec<i64>, DbError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT DISTINCT asset.track_id FROM asset
+             WHERE asset.is_primary = 1 AND asset.included = 1 AND (
+                 EXISTS (SELECT 1 FROM beat_grid_user WHERE beat_grid_user.track_id = asset.track_id)
+                 OR EXISTS (SELECT 1 FROM beat_grid_auto
+                            WHERE beat_grid_auto.audio_hash = asset.audio_hash)
+                 OR EXISTS (SELECT 1 FROM key_auto WHERE key_auto.audio_hash = asset.audio_hash)
+             )
+             ORDER BY asset.track_id",
+        )?;
+        let ids = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
     }
 
     /// The user's grid if there is one, else the automatic grid of the track's primary file
@@ -581,6 +670,129 @@ mod tests {
             .map(|track| (track.analysed, track.energy_level))
             .collect();
         assert_eq!(shown, [(true, Some(3)), (true, Some(3)), (false, None)]);
+    }
+
+    fn analysed_library() -> (Database, ContentHash) {
+        use resonance_core::library::{AudioFormat, ScannedFile, TagField};
+
+        let mut db = Database::open_in_memory().expect("db");
+        let source = db.source("music").expect("source");
+        let file = |path: &str, tags: Vec<(TagField, String)>| ScannedFile {
+            path: path.to_owned(),
+            size_bytes: 1,
+            modified_ns: 1,
+            format: AudioFormat::Flac,
+            audio: None,
+            tags,
+        };
+        db.record_scan(
+            source,
+            &[
+                file("a.flac", Vec::new()),
+                file("b.flac", vec![(TagField::Bpm, "90".to_owned())]),
+                file("c.flac", vec![(TagField::Bpm, "100".to_owned())]),
+            ],
+        )
+        .expect("scan");
+        let hash = ContentHash::from_bytes([7; 32]);
+        db.connection
+            .execute(
+                "UPDATE asset SET audio_hash = ?1, is_primary = 1 WHERE path IN ('a.flac', 'b.flac')",
+                [hash.as_bytes().as_slice()],
+            )
+            .expect("hashes");
+        (db, hash)
+    }
+
+    fn grid(bpm: f64) -> BeatGrid {
+        BeatGrid {
+            bpm,
+            beats_s: (0..64).map(|beat| f64::from(beat) * 60.0 / bpm).collect(),
+            first_downbeat: 0,
+        }
+    }
+
+    #[test]
+    fn a_track_without_tags_shows_sorts_and_filters_on_its_analysed_bpm_and_key() {
+        use resonance_core::columns::LibraryColumn;
+        use resonance_core::filter::{Condition, FieldFilter, FilterTerm};
+        use resonance_core::search::{SortDirection, TrackQuery, TrackSortField};
+
+        let (mut db, hash) = analysed_library();
+        db.store_beat_grid_auto(&hash, &grid(124.0), 0.9)
+            .expect("grid");
+        db.store_key_auto(
+            &hash,
+            &KeyReading {
+                key: "8A".parse().expect("key"),
+                tuning_cents: 0.0,
+                confidence: 0.8,
+            },
+        )
+        .expect("key");
+
+        let rows = db.tracks().expect("tracks");
+        let a = rows
+            .iter()
+            .find(|row| row.file.path == "a.flac")
+            .expect("a");
+        assert_eq!(a.analysed_bpm, Some(124.0));
+        assert_eq!(a.analysed_key.map(Key::camelot).as_deref(), Some("8A"));
+
+        let paths = |db: &Database, query: &TrackQuery| -> Vec<String> {
+            db.query_tracks_page(query, 0, 10)
+                .expect("page")
+                .into_iter()
+                .map(|track| track.file.path)
+                .collect()
+        };
+        let by_bpm = TrackQuery {
+            sort: TrackSortField::Bpm,
+            direction: SortDirection::Asc,
+            ..TrackQuery::default()
+        };
+        // b's tag wins over the analysed tempo it shares with a.
+        assert_eq!(paths(&db, &by_bpm), ["b.flac", "c.flac", "a.flac"]);
+
+        let fast = TrackQuery {
+            filters: vec![FilterTerm::one(
+                FieldFilter::new(
+                    LibraryColumn::Bpm,
+                    Condition::Range {
+                        min: Some(120.0),
+                        max: Some(130.0),
+                    },
+                )
+                .expect("filter"),
+            )],
+            ..TrackQuery::default()
+        };
+        assert_eq!(paths(&db, &fast), ["a.flac"]);
+        assert_eq!(db.library_facets().expect("facets").bpm_max, Some(124.0));
+
+        db.set_beat_grid_user(1, &grid(128.0)).expect("user grid");
+        let a = db.tracks().expect("tracks").remove(0);
+        assert_eq!(a.analysed_bpm, Some(128.0));
+        db.clear_beat_grid_user(1).expect("cleared");
+        assert_eq!(db.tracks().expect("tracks")[0].analysed_bpm, Some(124.0));
+    }
+
+    #[test]
+    fn analysed_values_follow_the_corrected_grid_and_the_recording() {
+        let (mut db, hash) = analysed_library();
+        assert_eq!(
+            db.analysed_values(1).expect("values"),
+            AnalysedValues::default()
+        );
+        db.store_beat_grid_auto(&hash, &grid(124.0), 0.9)
+            .expect("grid");
+        db.set_beat_grid_user(1, &grid(125.0)).expect("user grid");
+        let values = db.analysed_values(1).expect("values");
+        let (shown, provenance) = values.grid.expect("grid");
+        assert_eq!(shown.bpm, 125.0);
+        assert_eq!(provenance, AnalysisProvenance::ConfirmedByUser);
+        assert_eq!(db.tracks_of_recording(&hash).expect("tracks"), [1, 2]);
+        assert_eq!(db.analysed_tracks().expect("analysed"), [1, 2]);
     }
 
     #[test]

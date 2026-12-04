@@ -1,3 +1,13 @@
+<script lang="ts" module>
+  import type { AnalysisTagSettings } from '../ipc/bindings/AnalysisTagSettings';
+
+  /** Reads and saves how analysed values are proposed for files' tags. */
+  export interface AnalysisTagsClient {
+    load(): Promise<AnalysisTagSettings>;
+    save(settings: AnalysisTagSettings): Promise<AnalysisTagSettings>;
+  }
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte';
 
@@ -9,6 +19,7 @@
   import TextInput from '../design/TextInput.svelte';
   import type { FfmpegStatus } from '../ipc/bindings/FfmpegStatus';
   import type { PreviewStartPoint } from '../ipc/bindings/PreviewStartPoint';
+  import type { TagName } from '../ipc/bindings/TagName';
   import { getTheme, setTheme, type Theme } from '../design/theme';
   import FilenameSettings from '../library/FilenameSettings.svelte';
   import { keyNotation, setKeyNotation, type KeyNotation } from '../library/key-notation.svelte';
@@ -34,6 +45,7 @@
     ffmpegStatus?: () => Promise<FfmpegStatus>;
     /** Scrolls a named section into view when the sheet opens. */
     focusSection?: 'providers' | null;
+    analysisTagsClient?: AnalysisTagsClient;
   }
 
   let {
@@ -50,7 +62,58 @@
     onsourceschanged,
     focusSection = null,
     ffmpegStatus,
+    analysisTagsClient,
   }: Props = $props();
+
+  let analysisTags = $state<AnalysisTagSettings | null>(null);
+
+  async function saveAnalysisTags(settings: AnalysisTagSettings) {
+    if (!analysisTagsClient) return;
+    analysisTags = settings;
+    try {
+      analysisTags = await analysisTagsClient.save(settings);
+    } catch {
+      analysisTags = await analysisTagsClient.load().catch(() => null);
+    }
+  }
+
+  // Keys are written in the notation the library shows, so the core follows this choice.
+  $effect(() => {
+    if (!open || !analysisTagsClient) return;
+    void analysisTagsClient
+      .load()
+      .then((settings) => {
+        analysisTags = settings;
+        if (settings.key_notation !== keyNotation.current) {
+          void saveAnalysisTags({ ...settings, key_notation: keyNotation.current });
+        }
+      })
+      .catch(() => (analysisTags = null));
+  });
+
+  function chooseKeyNotation(id: string) {
+    setKeyNotation(id as KeyNotation);
+    if (analysisTags) void saveAnalysisTags({ ...analysisTags, key_notation: keyNotation.current });
+  }
+
+  const FIELD_LABELS: Partial<Record<TagName, string>> = {
+    comment: 'Comment',
+    composer: 'Composer',
+  };
+
+  const energyTabs = $derived<SegmentedTabItem[]>([
+    { id: 'off', label: 'Off' },
+    ...(analysisTags?.energy_fields ?? []).map((field) => ({
+      id: field,
+      label: FIELD_LABELS[field] ?? field,
+    })),
+  ]);
+
+  function chooseEnergyField(id: string) {
+    if (!analysisTags) return;
+    const field = analysisTags.energy_fields.find((known) => known === id) ?? null;
+    void saveAnalysisTags({ ...analysisTags, energy_field: field });
+  }
 
   let ffmpeg = $state<FfmpegStatus | null>(null);
 
@@ -135,10 +198,33 @@
         items={keyTabs}
         value={keyNotation.current}
         ariaLabel="Key notation"
-        onChange={(id) => setKeyNotation(id as KeyNotation)}
+        onChange={chooseKeyNotation}
       />
-      <p class="note">Sorting and key filters work the same in every notation.</p>
+      <p class="note">
+        Sorting and key filters work the same in every notation. Keys analysis proposes for your
+        files are written in it too.
+      </p>
     </section>
+
+    {#if analysisTags}
+      <ModularDivider />
+
+      <section class="section">
+        <div class="section-head">
+          <MonoLabel text="Energy in tags" tone="secondary" />
+        </div>
+        <SegmentedTabs
+          items={energyTabs}
+          value={analysisTags.energy_field ?? 'off'}
+          ariaLabel="Energy tag field"
+          onChange={chooseEnergyField}
+        />
+        <p class="note">
+          No tag holds energy as standard. Pick a field and Prep proposes each analysed track's
+          energy for it, such as Energy 4.
+        </p>
+      </section>
+    {/if}
 
     <ModularDivider />
 

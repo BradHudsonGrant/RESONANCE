@@ -47,7 +47,7 @@
   import CommandBar, { type Command } from './lib/shell/CommandBar.svelte';
   import PlayerBar from './lib/shell/PlayerBar.svelte';
   import { PreviewPlayer } from './lib/shell/preview.svelte';
-  import SettingsSheet from './lib/shell/SettingsSheet.svelte';
+  import SettingsSheet, { type AnalysisTagsClient } from './lib/shell/SettingsSheet.svelte';
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
   import Sidebar, { type SpaceName } from './lib/shell/Sidebar.svelte';
   import TopBar from './lib/shell/TopBar.svelte';
@@ -92,6 +92,10 @@
     identificationSettings: () => core.call('identification_settings'),
     saveIdentificationSettings: (settings) =>
       core.call('set_identification_settings', { settings }),
+  };
+  const analysisTagsClient: AnalysisTagsClient = {
+    load: () => core.call('analysis_tag_settings'),
+    save: (settings) => core.call('set_analysis_tag_settings', { settings }),
   };
   const desktop = isTauri();
   const gridClient: GridClient = {
@@ -1330,6 +1334,7 @@
     bind:open={settingsOpen}
     {sourcesClient}
     {providerKeysClient}
+    {analysisTagsClient}
     {renameClient}
     {sourcesRevision}
     focusSection={settingsFocusSection}

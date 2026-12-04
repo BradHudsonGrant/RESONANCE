@@ -12,6 +12,7 @@ use resonance_db::{Database, EffectiveBeatGrid, TrackRow};
 use resonance_engine::DeckId;
 
 use crate::Api;
+use crate::analysis_tags::propose_analysed_tags;
 use crate::command::{BeatGridEdit, ShownBeatGrid, TrackBeatGrid};
 use crate::error::ApiError;
 use crate::mix_frame;
@@ -153,6 +154,7 @@ impl Api {
         library
             .set_beat_grid_user(track_id, &edited)
             .map_err(ApiError::library_unreadable)?;
+        propose_analysed_tags(&mut library, &[track_id]).map_err(ApiError::library_unreadable)?;
         track_beat_grid(&library, track_id)
     }
 
@@ -162,6 +164,7 @@ impl Api {
         library
             .clear_beat_grid_user(track_id)
             .map_err(ApiError::library_unreadable)?;
+        propose_analysed_tags(&mut library, &[track_id]).map_err(ApiError::library_unreadable)?;
         track_beat_grid(&library, track_id)
     }
 
@@ -215,7 +218,9 @@ mod tests {
     use resonance_fixtures::signal::Signal;
 
     use super::*;
-    use crate::command::{Request, Response};
+    use crate::command::{
+        AnalysisTagSettings, KeyNotationName, Request, Response, TagName, TagProvenance,
+    };
 
     const SECONDS: f64 = 32.0;
 
@@ -279,6 +284,52 @@ mod tests {
             .unwrap();
     }
 
+    fn proposed(api: &Api, track_id: i64) -> Vec<(TagName, String, String)> {
+        let Response::StagingDiff(diff) = api.handle(Request::StagingDiff { track_id }).unwrap()
+        else {
+            panic!("expected the staging diff");
+        };
+        diff.fields
+            .into_iter()
+            .filter(|field| field.changes)
+            .map(|field| {
+                (
+                    field.field,
+                    field.proposed_value.unwrap_or_default(),
+                    field.provider.unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_analysed_tempo_shows_as_an_estimate_and_follows_a_corrected_grid_into_the_review() {
+        let (api, track_id) = analysed("analysed-bpm-proposal");
+        // Saving changed settings proposes every analysed track again.
+        api.handle(Request::SetAnalysisTagSettings {
+            settings: AnalysisTagSettings {
+                key_notation: KeyNotationName::Musical,
+                energy_field: None,
+                energy_fields: Vec::new(),
+            },
+        })
+        .unwrap();
+        let shown = crate::library_track(&api.locked_library().tracks().unwrap()[0]);
+        assert_eq!(shown.bpm, Some(64.0));
+        assert_eq!(shown.bpm_source, TagProvenance::Analysis);
+        assert_eq!(
+            proposed(&api, track_id),
+            [(TagName::Bpm, "64".to_owned(), "analysis".to_owned())]
+        );
+
+        edit(&api, track_id, BeatGridEdit::Double);
+        assert_eq!(
+            proposed(&api, track_id),
+            [(TagName::Bpm, "128".to_owned(), "analysis".to_owned())]
+        );
+        let shown = crate::library_track(&api.locked_library().tracks().unwrap()[0]);
+        assert_eq!(shown.bpm, Some(128.0));
+    }
     fn edit(api: &Api, track_id: i64, edit: BeatGridEdit) -> TrackBeatGrid {
         match api
             .handle(Request::EditBeatGrid { track_id, edit })

@@ -30,7 +30,7 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 
 The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Below 820 px Energy goes first, and energy stays in the inspector. Every other column stays at every size.
 
-A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers.
+A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
 
 A selected row sits on Raised inside a 1 px control border frame with 6 px corners. Its tick box is filled in Text with a dark tick, its status cell shows the play icon, and the 2 px accent mark sits at its left. The accent goes nowhere else on the row.
 

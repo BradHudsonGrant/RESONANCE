@@ -1293,20 +1293,33 @@
                   weight={look.weight}
                 >
                   {#if column.id === 'bpm' || column.id === 'key'}
-                    {@const confirmed = Boolean(
-                      value &&
-                      track?.[column.id === 'bpm' ? 'bpm_source' : 'key_source'] === 'user',
-                    )}
+                    {@const source = value
+                      ? track?.[column.id === 'bpm' ? 'bpm_source' : 'key_source']
+                      : undefined}
+                    {@const confirmed = source === 'user'}
+                    {@const estimated = source === 'analysis'}
                     <span class="marked">
                       <span
                         class={['confirmed', { shown: confirmed }]}
                         title={confirmed ? 'Confirmed by you' : undefined}
                         aria-hidden="true"><Icon name="check" size={10} /></span
                       ><span
-                        class="value"
+                        class={['estimated', { shown: estimated }]}
+                        title={estimated ? 'Analysed, not in the file yet' : undefined}
+                        aria-hidden="true"
+                      ></span><span
+                        class={['value', { estimate: estimated }]}
                         data-column={column.id}
-                        data-provenance={confirmed ? 'confirmed' : 'measured'}
-                        title={!wrap && value ? value : undefined}>{value}</span
+                        data-provenance={confirmed
+                          ? 'confirmed'
+                          : estimated
+                            ? 'estimated'
+                            : 'measured'}
+                        title={!wrap && value
+                          ? estimated
+                            ? `${value}, analysed, not in the file yet`
+                            : value
+                          : undefined}>{value}</span
                       >
                     </span>
                   {:else}
@@ -1607,6 +1620,28 @@
     opacity: 1;
   }
 
+  /* An analysed value the file does not hold yet: the hollow estimate mark in the same gutter. */
+  .estimated {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    width: var(--provenance-dot-size);
+    height: var(--provenance-dot-size);
+    margin-inline-end: var(--space-0-5);
+    border: var(--border-width) solid var(--color-text-2);
+    border-radius: var(--radius-pill);
+    opacity: 0;
+    transform: translateY(-50%);
+  }
+
+  .estimated.shown {
+    opacity: 1;
+  }
+
+  .value.estimate {
+    color: var(--color-text-2);
+  }
+
   .status-cell.missing .status-icon,
   :global(.row:hover) .status-cell:not(.shown, :disabled) .status-icon {
     color: var(--color-text-2);
@@ -1880,6 +1915,10 @@
 
     .thumb {
       border: var(--border-width) solid CanvasText;
+    }
+
+    .estimated {
+      border-color: CanvasText;
     }
 
     .tick.filled {

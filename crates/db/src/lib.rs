@@ -1,4 +1,5 @@
 mod analysis;
+mod analysis_tag_settings;
 mod artwork;
 mod collections;
 mod copies;
@@ -29,6 +30,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use resonance_core::analysis_display::energy_level;
+use resonance_core::key::Key;
 use resonance_core::quality::QualityFlag;
 
 pub use analysis::{AnalysisCandidate, EffectiveBeatGrid};
@@ -80,7 +82,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 32] = [
+const MIGRATIONS: [&str; 33] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -113,6 +115,7 @@ const MIGRATIONS: [&str; 32] = [
     include_str!("../migrations/0030_phrase_cues.sql"),
     include_str!("../migrations/0031_dismissed_cue_proposals.sql"),
     include_str!("../migrations/0032_analysed_pills.sql"),
+    include_str!("../migrations/0033_analysed_bpm_and_key.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -229,7 +232,7 @@ pub struct FileStamp {
 }
 
 /// A track as the library lists it: its file and where that file's source folder is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrackRow {
     pub track_id: i64,
     pub source_folder: String,
@@ -249,6 +252,10 @@ pub struct TrackRow {
     pub analysed: bool,
     /// The recording's analysed energy as a meter level from 1 to 5.
     pub energy_level: Option<u8>,
+    /// The tempo of the track's effective grid, shown where its tags have no BPM.
+    pub analysed_bpm: Option<f64>,
+    /// The recording's estimated key, shown where its tags have none.
+    pub analysed_key: Option<Key>,
 }
 
 /// The connection that writes. Readers open their own.
@@ -713,6 +720,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
     let quality = quality::parse_worst_flag(row.get(16)?)?;
     let analysed: bool = row.get(17)?;
     let energy: Option<f64> = row.get(18)?;
+    let analysed_bpm: Option<f64> = row.get(19)?;
+    let analysed_key: Option<String> = row.get(20)?;
     let track = TrackRow {
         track_id: row.get(1)?,
         source_folder: row.get(2)?,
@@ -733,6 +742,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
         quality,
         analysed,
         energy_level: energy.map(|value| energy_level(value as f32)),
+        analysed_bpm,
+        analysed_key: analysed_key.and_then(|code| code.parse().ok()),
     };
     Ok((row.get(0)?, track))
 }

@@ -260,6 +260,12 @@ pub enum Request {
     SetPreviewSettings {
         settings: PreviewSettings,
     },
+    /// How analysed values are written to files: the key notation and where energy goes.
+    AnalysisTagSettings,
+    /// Saves the settings and proposes every analysed track's values again with them.
+    SetAnalysisTagSettings {
+        settings: AnalysisTagSettings,
+    },
     /// Discovers ranked audio-matched candidate files across sources (or inside `search_folder`)
     /// for relinking `track_id`.
     RelinkCandidates {
@@ -676,6 +682,8 @@ pub enum Response {
     PreviewFocus(PreviewState),
     PreviewSettings(PreviewSettings),
     SetPreviewSettings(PreviewSettings),
+    AnalysisTagSettings(AnalysisTagSettings),
+    SetAnalysisTagSettings(AnalysisTagSettings),
     RelinkCandidates(Vec<RelinkCandidate>),
     PreviewRelink(Box<RelinkPreview>),
     ApplyRelink(Box<LibraryTrack>),
@@ -1035,6 +1043,8 @@ pub enum TagName {
 pub enum TagProvenance {
     File,
     User,
+    /// The file has no value, so the table shows the analysed one as an estimate.
+    Analysis,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -2148,6 +2158,27 @@ pub enum PreviewStartPoint {
     Seconds {
         seconds: u32,
     },
+}
+
+/// The notation keys are written to files in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum KeyNotationName {
+    Camelot,
+    OpenKey,
+    Musical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AnalysisTagSettings {
+    pub key_notation: KeyNotationName,
+    /// The field the energy level is proposed for, or none to leave it out of files.
+    pub energy_field: Option<TagName>,
+    /// The fields energy can go in. The core ignores what is sent here.
+    #[serde(default)]
+    pub energy_fields: Vec<TagName>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
