@@ -22,6 +22,7 @@ fn to_core(kind: ProviderKeyKind) -> ProviderKey {
         ProviderKeyKind::AcoustId => ProviderKey::AcoustId,
         ProviderKeyKind::Discogs => ProviderKey::Discogs,
         ProviderKeyKind::AudD => ProviderKey::AudD,
+        ProviderKeyKind::Tavily => ProviderKey::Tavily,
     }
 }
 
@@ -30,6 +31,7 @@ pub(crate) fn to_command(key: ProviderKey) -> ProviderKeyKind {
         ProviderKey::AcoustId => ProviderKeyKind::AcoustId,
         ProviderKey::Discogs => ProviderKeyKind::Discogs,
         ProviderKey::AudD => ProviderKeyKind::AudD,
+        ProviderKey::Tavily => ProviderKeyKind::Tavily,
     }
 }
 

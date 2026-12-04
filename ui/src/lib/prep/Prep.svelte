@@ -14,6 +14,7 @@
   import type { PrepStageCounts } from '../ipc/bindings/PrepStageCounts';
   import type { PrepStageName } from '../ipc/bindings/PrepStageName';
   import type { RenameScope } from '../ipc/bindings/RenameScope';
+  import type { StoreSiteKind } from '../ipc/bindings/StoreSiteKind';
   import type { TagName } from '../ipc/bindings/TagName';
   import type { TagWriteReport } from '../ipc/bindings/TagWriteReport';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
@@ -21,6 +22,8 @@
   import type { TrackCandidateArtwork } from '../ipc/bindings/TrackCandidateArtwork';
   import type { TrackIdentification } from '../ipc/bindings/TrackIdentification';
   import type { UndoReport } from '../ipc/bindings/UndoReport';
+  import { linkIn, onStorePage, openStoreSearch } from '../ipc/store-window';
+  import { isTauri } from '@tauri-apps/api/core';
   import BatchTagSheet from './BatchTagSheet.svelte';
   import PrepReview from './PrepReview.svelte';
   import PrepTrackList from './PrepTrackList.svelte';
@@ -79,6 +82,8 @@
     skipArtwork: (trackId: number) => Promise<PrepItem>;
     identifyOnline: (trackIds: number[], onlySelected: boolean) => Promise<ActivitySnapshot>;
     identifyWithUrl: (trackId: number, url: string) => Promise<TrackIdentification>;
+    /** The store's search page for a track, or null when it has no title to search for. */
+    storeSearchPage: (trackId: number, site: StoreSiteKind) => Promise<string | null>;
     previewBatchTag: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
     applyBatchTag: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
     previewTagWrites: (trackIds: number[]) => Promise<FileTagWrite[]>;
@@ -148,6 +153,9 @@
   let failures = $state<TagWriteReport['failed']>([]);
   let busy = $state(false);
   let linkBusy = $state(false);
+  /** The track the store window was opened for, and the release page it shows now. */
+  let storeTarget = $state<number | null>(null);
+  let storePage = $state<{ trackId: number; url: string } | null>(null);
   let batchOpen = $state(false);
   let writeOpen = $state(false);
   let toolIds = $state.raw<number[]>([]);
@@ -699,6 +707,66 @@
     });
     return found;
   }
+  async function findOnStore(item: PrepItem, site: StoreSiteKind) {
+    await run(async () => {
+      const url = await client.storeSearchPage(item.track.id, site);
+      if (!url) {
+        notice = 'Add a title to search for first';
+        return;
+      }
+      storeTarget = item.track.id;
+      storePage = null;
+      await openStoreSearch(url);
+      if (!isTauri()) notice = 'Open the release, copy its address and paste it here';
+    });
+  }
+  async function useStorePage(item: PrepItem) {
+    if (storePage?.trackId !== item.track.id) return;
+    if (await lookupLink(item, storePage.url)) storePage = null;
+  }
+  $effect(() =>
+    onStorePage((url) => {
+      if (storeTarget != null) storePage = { trackId: storeTarget, url };
+    }),
+  );
+  function typingIn(target: EventTarget | null) {
+    return (
+      target instanceof HTMLElement &&
+      (target.matches(
+        'input:not([type=checkbox]),textarea,select,[role="slider"],[role="combobox"],[role="listbox"]',
+      ) ||
+        target.isContentEditable)
+    );
+  }
+  function overlayOpen() {
+    return batchOpen || writeOpen || !!document.querySelector('dialog[open], [role="menu"]');
+  }
+  function onPaste(event: ClipboardEvent) {
+    if (event.defaultPrevented || !current || overlayOpen() || typingIn(event.target)) return;
+    const link = linkIn(event.clipboardData?.getData('text/plain') ?? '');
+    if (!link) return;
+    event.preventDefault();
+    void lookupLink(current, link);
+  }
+  function droppedLink(transfer: DataTransfer | null) {
+    if (!transfer || transfer.types.includes('Files')) return false;
+    return transfer.types.includes('text/uri-list') || transfer.types.includes('text/plain');
+  }
+  function onDragOver(event: DragEvent) {
+    if (!current || !droppedLink(event.dataTransfer)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+  function onDrop(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!current || !droppedLink(transfer)) return;
+    const link = linkIn(
+      transfer?.getData('text/uri-list') || transfer?.getData('text/plain') || '',
+    );
+    if (!link) return;
+    event.preventDefault();
+    void lookupLink(current, link);
+  }
   async function editTargets() {
     if (selectedCount > 0) return resolveSelectedIds();
     return activeId != null ? [activeId] : [];
@@ -719,23 +787,8 @@
   }
 
   function onKey(event: KeyboardEvent) {
-    if (
-      event.defaultPrevented ||
-      event.altKey ||
-      batchOpen ||
-      writeOpen ||
-      document.querySelector('dialog[open], [role="menu"]')
-    )
-      return;
     const target = event.target;
-    if (
-      target instanceof HTMLElement &&
-      (target.matches(
-        'input:not([type=checkbox]),textarea,select,[role="slider"],[role="combobox"],[role="listbox"]',
-      ) ||
-        target.isContentEditable)
-    )
-      return;
+    if (event.defaultPrevented || event.altKey || overlayOpen() || typingIn(target)) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && lastAction) {
       event.preventDefault();
       undo();
@@ -826,11 +879,13 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onpaste={onPaste} />
 <section
   class="prep"
   aria-label="Prep"
   tabindex="-1"
+  ondragover={onDragOver}
+  ondrop={onDrop}
   bind:this={workspace}
   bind:clientWidth={width}
 >
@@ -1038,6 +1093,9 @@
           onchoose={(index) => chooseMatch(item, index)}
           oncover={(index) => useCover(item, index)}
           onlookup={(link) => lookupLink(item, link)}
+          storePage={storePage?.trackId === item.track.id ? storePage.url : null}
+          onfindstore={(site) => findOnStore(item, site)}
+          onusestorepage={() => useStorePage(item)}
           onsearch={() => findMatch(item)}
           onedit={() => void showBatch()}
           onwrite={() => void showWrites()}

@@ -139,6 +139,13 @@ pub enum Request {
         track_id: i64,
         url: String,
     },
+    /// The store's search page for one track, for the user to look through. `None` when the
+    /// track has no title to search for.
+    StoreSearchPage {
+        #[ts(type = "number")]
+        track_id: i64,
+        site: StoreSiteKind,
+    },
     /// Runs beats, key, bar features and phrases as one Activity job: on the given tracks, or on
     /// every track when `track_ids` is empty. A recording analysed before by the same analysers
     /// is skipped.
@@ -653,6 +660,7 @@ pub enum Response {
     Identify(IdentifyReport),
     IdentifyOnline(ActivitySnapshot),
     IdentifyWithUrl(TrackIdentification),
+    StoreSearchPage(Option<String>),
     Analyse(ActivitySnapshot),
     TrackAnalysis(TrackAnalysis),
     AcceptProposedCue(TrackAnalysis),
@@ -1320,6 +1328,15 @@ pub struct UserTagReport {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum StoreSiteKind {
+    Bandcamp,
+    #[serde(rename = "soundcloud")]
+    SoundCloud,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum ProviderKeyKind {
     #[serde(rename = "acoustid")]
@@ -1328,6 +1345,8 @@ pub enum ProviderKeyKind {
     Discogs,
     #[serde(rename = "audd")]
     AudD,
+    #[serde(rename = "tavily")]
+    Tavily,
 }
 
 /// A key on its way into the credential store. Write-only: it is never serialised, and its

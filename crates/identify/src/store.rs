@@ -257,6 +257,7 @@ fn ranked_from_json(v: &Value) -> Option<RankedCandidate> {
         artwork_url: str_field("artwork_url"),
         artwork_provider: str_field("artwork_provider"),
         preview_url: None,
+        store_links: Vec::new(),
         release_kind: v
             .get("release_kind")
             .and_then(Value::as_str)

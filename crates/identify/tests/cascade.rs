@@ -20,7 +20,9 @@ use resonance_core::staging::{ProposalStatus, staging_diff};
 use resonance_db::{Database, IdentificationInput};
 use resonance_identify::audio::{AudioDecodeError, AudioFingerprinter};
 use resonance_identify::credentials::{CredentialStore, MemoryCredentialStore};
-use resonance_identify::http::{BytesResponse, HttpClient, HttpRequest, HttpResponse, Unreachable};
+use resonance_identify::http::{
+    BytesResponse, HttpClient, HttpRequest, HttpResponse, Method, Secret, Unreachable,
+};
 use resonance_identify::library::{
     identify_track_with_url, run_online_pass, select_candidate, use_candidate_artwork,
 };
@@ -329,6 +331,10 @@ fn steps_without_their_key_are_skipped_and_reported_not_failed() {
                     best: None
                 }
             ),
+            (
+                Some("tavily"),
+                StepOutcome::SkippedMissingKey(ProviderKey::Tavily)
+            ),
         ]
     );
     assert_eq!(
@@ -339,6 +345,7 @@ fn steps_without_their_key_are_skipped_and_reported_not_failed() {
     assert!(found.needs_url());
     assert_eq!(fixture.calls_to("https://api.acoustid.org"), 0);
     assert_eq!(fixture.calls_to("https://api.discogs.com"), 0);
+    assert_eq!(fixture.calls_to("https://api.tavily.com"), 0);
 }
 
 #[test]
@@ -2333,4 +2340,166 @@ fn named_edit_rejects_original_release_and_matches_remixer_credited_candidate() 
     let best = matched.best.as_ref().unwrap();
     assert!(best.confidence > 0.85, "got {}", best.confidence);
     assert_eq!(best.candidate.label.as_deref(), Some("Edit Imprint"));
+}
+
+fn night_drive_bandcamp_album() -> String {
+    format!(
+        "<html><head><script type=\"application/ld+json\">{}</script></head></html>",
+        json!({
+            "@type": "MusicAlbum", "name": "Night Drive EP",
+            "byArtist": { "name": "Some Artist" },
+            "datePublished": "03 May 2019 00:00:00 GMT",
+            "track": { "itemListElement": [
+                { "position": 1, "item": { "name": "Night Drive", "duration": "P00H06M52S" } }
+            ]}
+        })
+    )
+}
+
+#[test]
+fn a_musicbrainz_release_leads_to_the_bandcamp_page_it_links_to() {
+    let release = "c0a1b2c3-0000-4000-8000-0000000000aa";
+    let fixture = Fixture::default()
+        .route(
+            "https://musicbrainz.org/ws/2/recording",
+            json!({ "recordings": [{
+                "id": RECORDING, "score": 100, "title": "Night Drive", "length": 200_000,
+                "artist-credit": [{ "name": "Some Artist" }],
+                "releases": [{ "id": release, "title": "Night Drive EP", "date": "2019" }]
+            }]}),
+        )
+        .route(
+            &format!("https://musicbrainz.org/ws/2/release/{release}"),
+            json!({
+                "id": release, "title": "Night Drive EP", "date": "2019",
+                "artist-credit": [{ "name": "Some Artist" }],
+                "relations": [
+                    { "type": "discogs", "url": { "resource": "https://www.discogs.com/release/9" } },
+                    { "type": "purchase for download",
+                      "url": { "resource": "https://someone.bandcamp.com/album/night-drive-ep" } }
+                ],
+                "media": [{ "tracks": [{
+                    "number": "1", "title": "Night Drive", "length": 200_000,
+                    "recording": { "id": RECORDING, "title": "Night Drive" }
+                }]}]
+            }),
+        )
+        .route_when(
+            "https://someone.bandcamp.com/album/night-drive-ep",
+            |_| true,
+            night_drive_bandcamp_album(),
+        );
+    let (fixture, pipeline, _) = setup(fixture, &[]);
+
+    let found = pipeline
+        .identify(&[input(1, 412_000, false)], &never())
+        .remove(0);
+
+    let best = found.best.as_ref().unwrap();
+    assert_eq!(best.candidate.provider, "bandcamp");
+    assert_eq!(
+        best.candidate.url.as_deref(),
+        Some("https://someone.bandcamp.com/album/night-drive-ep")
+    );
+    assert_eq!(found.known.bandcamp_sellers, ["someone"]);
+    assert!(outcomes(&found, Step::TextSearch).contains(&(
+        Some("bandcamp"),
+        StepOutcome::Ran {
+            candidates: 1,
+            best: Some(best.confidence)
+        }
+    )));
+    let release_lookup = fixture
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(request, _)| request.url.ends_with(release))
+        .map(|(request, _)| param(request, "inc").unwrap_or_default().to_owned());
+    assert!(release_lookup.unwrap().contains("url-rels"));
+}
+
+#[test]
+fn a_web_search_key_finds_a_soundcloud_page_only_when_the_free_steps_miss() {
+    let fixture = Fixture::default()
+        .route(
+            "https://musicbrainz.org/ws/2/recording",
+            json!({ "recordings": [] }),
+        )
+        .route(
+            "https://api.tavily.com/search",
+            json!({ "results": [
+                { "url": "https://www.discogs.com/release/9" },
+                { "url": "https://soundcloud.com/someone/night-drive" }
+            ]}),
+        )
+        .route(
+            "https://soundcloud.com/oembed",
+            json!({ "title": "Some Artist - Night Drive", "author_name": "someone" }),
+        );
+    let (fixture, pipeline, _) = setup(fixture, &[ProviderKey::Tavily]);
+
+    let found = pipeline
+        .identify(&[input(1, 412_000, false)], &never())
+        .remove(0);
+
+    let best = found.best.as_ref().unwrap();
+    assert_eq!(best.candidate.provider, "soundcloud");
+    let text = outcomes(&found, Step::TextSearch);
+    assert!(text.contains(&(
+        Some("soundcloud"),
+        StepOutcome::Ran {
+            candidates: 1,
+            best: Some(best.confidence)
+        }
+    )));
+    assert!(text.contains(&(
+        Some("tavily"),
+        StepOutcome::Ran {
+            candidates: 1,
+            best: Some(best.confidence)
+        }
+    )));
+    let calls = fixture.calls.lock().unwrap();
+    let (search, _) = calls
+        .iter()
+        .find(|(request, _)| request.url == "https://api.tavily.com/search")
+        .unwrap();
+    assert_eq!(search.method, Method::PostJson);
+    let body: Value = serde_json::from_str(search.json.as_deref().unwrap()).unwrap();
+    assert_eq!(body["query"], "Some Artist Night Drive");
+    assert_eq!(
+        body["include_domains"],
+        json!(["bandcamp.com", "soundcloud.com"])
+    );
+    assert!(!search.json.as_deref().unwrap().contains("fixture-key"));
+    assert!(matches!(
+        &search.secret,
+        Some(Secret::Header { name: "Authorization", value }) if value == "Bearer fixture-key"
+    ));
+}
+
+#[test]
+fn a_track_the_free_steps_settle_never_costs_a_web_search() {
+    let fixture = Fixture::default()
+        .route(
+            "https://api.acoustid.org/v2/lookup",
+            acoustid_answer(
+                0.97,
+                json!({ "id": RECORDING, "title": "Night Drive", "duration": 412,
+                        "artists": [{ "name": "Some Artist" }] }),
+            ),
+        )
+        .route(
+            "https://musicbrainz.org/ws/2/release",
+            releases_of_recording(),
+        );
+    let (fixture, pipeline, _) = setup(fixture, &[ProviderKey::AcoustId, ProviderKey::Tavily]);
+
+    let found = pipeline
+        .identify(&[input(1, 412_300, true)], &never())
+        .remove(0);
+
+    assert!(found.is_complete());
+    assert_eq!(fixture.calls_to("https://api.tavily.com"), 0);
 }

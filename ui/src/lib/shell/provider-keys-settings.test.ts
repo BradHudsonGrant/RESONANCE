@@ -11,6 +11,7 @@ function fakeClient(initial: Partial<Record<ProviderKeyKind, boolean>> = {}, ini
     acoustid: false,
     discogs: false,
     audd: false,
+    tavily: false,
     ...initial,
   };
   let verifyPreviews = initialVerify;
@@ -20,7 +21,7 @@ function fakeClient(initial: Partial<Record<ProviderKeyKind, boolean>> = {}, ini
     paid: provider === 'audd',
   });
   const client: ProviderKeysClient = {
-    status: vi.fn(async () => (['acoustid', 'discogs', 'audd'] as const).map(status)),
+    status: vi.fn(async () => (['acoustid', 'discogs', 'audd', 'tavily'] as const).map(status)),
     save: vi.fn(async (provider: ProviderKeyKind) => {
       stored[provider] = true;
       return status(provider);

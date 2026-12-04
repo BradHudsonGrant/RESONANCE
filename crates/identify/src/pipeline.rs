@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use resonance_core::identify::{
     Candidate, ENRICHMENT_THRESHOLD, FINGERPRINT_MATCH_SCORE, KnownTags, MAX_STORED_CANDIDATES,
-    RankedCandidate, ReleaseUrl, STOP_THRESHOLD, Step, StepOutcome, confirm_by_fingerprint,
-    fuse_and_rank, guessed_bandcamp_pages, is_same_candidate, is_viable_alternative,
-    needs_preview_check, normalise_tags, parse_path, replaces_best, retain_viable_candidates,
+    RankedCandidate, ReleaseUrl, STOP_THRESHOLD, Step, StepOutcome, bandcamp_seller,
+    confirm_by_fingerprint, fuse_and_rank, guessed_bandcamp_pages, is_same_candidate,
+    is_viable_alternative, needs_preview_check, normalise_tags, parse_path, replaces_best,
+    retain_viable_candidates, store_pages,
 };
 use resonance_core::providers::ProviderKey;
 use resonance_db::{Database, IdentificationInput};
@@ -22,7 +23,7 @@ use crate::provider::{
     FetchCounts, Fetcher, IdentifyError, Lookup, MetadataProvider, Query, QueryKind,
 };
 use crate::providers::{
-    AcoustId, AudD, Bandcamp, Deezer, Discogs, Itunes, MusicBrainz, SoundCloud, YouTube,
+    AcoustId, AudD, Bandcamp, Deezer, Discogs, Itunes, MusicBrainz, SoundCloud, Tavily, YouTube,
 };
 use crate::rate::{RateLimit, RateLimiter};
 
@@ -182,6 +183,7 @@ impl Pipeline {
                 Box::new(SoundCloud),
                 Box::new(YouTube),
                 Box::new(AudD),
+                Box::new(Tavily),
             ],
             http,
             database,
@@ -306,7 +308,9 @@ impl Pipeline {
         self.isrc_fast_step(&mut states, &keys, abort);
         self.fingerprint_step(&mut states, &keys, abort);
         self.text_step(&mut states, &keys, abort);
+        self.catalogued_links_step(&mut states, &keys, abort);
         self.bandcamp_page_step(&mut states, &keys, abort);
+        self.web_search_step(&mut states, &keys, abort);
         self.enrichment_bridge_step(&mut states, &keys, abort);
 
         for state in &mut states {
@@ -609,18 +613,184 @@ impl Pipeline {
             }
             if found > 0 {
                 let best = self.settle(state);
-                report(state, Step::TextSearch, Some("bandcamp"), ran(found, best));
+                upsert_step_report(state, Step::TextSearch, "bandcamp", ran(found, best));
             } else if let Some(reason) = failure {
-                report(
+                upsert_step_report(
                     state,
                     Step::TextSearch,
-                    Some("bandcamp"),
+                    "bandcamp",
                     StepOutcome::Failed(reason),
                 );
             } else {
-                report(state, Step::TextSearch, Some("bandcamp"), ran(0, None));
+                upsert_step_report(state, Step::TextSearch, "bandcamp", ran(0, None));
             }
         }
+    }
+
+    /// A release MusicBrainz already holds often links to where it is sold. A track still
+    /// unmatched reads those Bandcamp and SoundCloud pages, and the Bandcamp seller joins the
+    /// sellers its names are guessed under.
+    fn catalogued_links_step(&self, states: &mut [TrackState], keys: &Keys, abort: &AtomicBool) {
+        let Some(mb) = self.find_registered("musicbrainz") else {
+            return;
+        };
+        if self.blocked(mb, QueryKind::Release, keys).is_some() {
+            return;
+        }
+        let lookup = self.lookup(mb, keys);
+        for state in states.iter_mut() {
+            if state.done {
+                continue;
+            }
+            let Some(release_id) = state
+                .fingerprinted
+                .iter()
+                .chain(state.collected.iter())
+                .filter(|candidate| candidate.provider == "musicbrainz")
+                .find_map(|candidate| candidate.release_id.clone())
+            else {
+                continue;
+            };
+            if abort.load(Ordering::Acquire) {
+                return;
+            }
+            let release = ReleaseUrl::MusicBrainzRelease(release_id);
+            let links = match mb.provider.lookup(&Query::Release(&release), &lookup) {
+                Ok(found) => {
+                    let mut links: Vec<String> = Vec::new();
+                    for link in found.iter().flat_map(|c| c.store_links.iter()) {
+                        if !links.contains(link) {
+                            links.push(link.clone());
+                        }
+                    }
+                    if !found.is_empty() {
+                        state.collected.extend(found);
+                        let _ = self.settle(state);
+                    }
+                    links
+                }
+                Err(error) => {
+                    upsert_step_report(
+                        state,
+                        Step::TextSearch,
+                        "musicbrainz",
+                        StepOutcome::Failed(error.to_string()),
+                    );
+                    continue;
+                }
+            };
+            let pages = store_pages(links.iter().map(String::as_str));
+            for page in &pages {
+                if let ReleaseUrl::Bandcamp(url) = page
+                    && let Some(seller) = bandcamp_seller(url)
+                {
+                    let sellers = &mut state.identification.known.bandcamp_sellers;
+                    if !sellers.iter().any(|held| held == seller) {
+                        sellers.insert(0, seller.to_owned());
+                    }
+                }
+            }
+            self.read_store_pages(state, &pages, keys, abort);
+        }
+    }
+
+    /// With the user's own key, a web search finds the Bandcamp or SoundCloud page of a track
+    /// that every free step missed. It runs last so the free steps always go first.
+    fn web_search_step(&self, states: &mut [TrackState], keys: &Keys, abort: &AtomicBool) {
+        let Some(search) = self.find_registered("tavily") else {
+            return;
+        };
+        let blocked = self.blocked(search, QueryKind::PageSearch, keys);
+        let lookup = self.lookup(search, keys);
+        for state in states.iter_mut() {
+            if state.done || !state.identification.known.is_searchable() {
+                continue;
+            }
+            if let Some(outcome) = &blocked {
+                report(state, Step::TextSearch, Some("tavily"), outcome.clone());
+                continue;
+            }
+            if abort.load(Ordering::Acquire) {
+                return;
+            }
+            let known = state.identification.known.clone();
+            match search.provider.lookup(&Query::PageSearch(&known), &lookup) {
+                Ok(found) => {
+                    let pages = store_pages(found.iter().filter_map(|c| c.url.as_deref()));
+                    self.read_store_pages(state, &pages, keys, abort);
+                    let best = state.identification.best.as_ref().map(|b| b.confidence);
+                    report(
+                        state,
+                        Step::TextSearch,
+                        Some("tavily"),
+                        ran(pages.len(), best),
+                    );
+                }
+                Err(error) => report(
+                    state,
+                    Step::TextSearch,
+                    Some("tavily"),
+                    StepOutcome::Failed(error.to_string()),
+                ),
+            }
+        }
+    }
+
+    /// Reads store pages with each store's own provider until one answers, and reports the
+    /// store that answered, or the first one asked.
+    fn read_store_pages(
+        &self,
+        state: &mut TrackState,
+        pages: &[ReleaseUrl],
+        keys: &Keys,
+        abort: &AtomicBool,
+    ) {
+        let mut found = 0;
+        let mut failure = None;
+        let mut asked = None;
+        for page in pages {
+            if abort.load(Ordering::Acquire) {
+                return;
+            }
+            let store = match page {
+                ReleaseUrl::Bandcamp(_) => "bandcamp",
+                ReleaseUrl::SoundCloud(_) => "soundcloud",
+                _ => continue,
+            };
+            let Some(registered) = self.find_registered(store) else {
+                continue;
+            };
+            if self.blocked(registered, QueryKind::Release, keys).is_some() {
+                continue;
+            }
+            let lookup = self.lookup(registered, keys);
+            asked.get_or_insert(store);
+            match registered.provider.lookup(&Query::Release(page), &lookup) {
+                Ok(candidates) if candidates.is_empty() => {}
+                Ok(candidates) => {
+                    asked = Some(store);
+                    found += candidates.len();
+                    state.collected.extend(candidates);
+                    break;
+                }
+                Err(error) => {
+                    asked = Some(store);
+                    failure = Some(error.to_string());
+                    break;
+                }
+            }
+        }
+        let Some(store) = asked else {
+            return;
+        };
+        let outcome = if found > 0 {
+            ran(found, self.settle(state))
+        } else if let Some(reason) = failure {
+            StepOutcome::Failed(reason)
+        } else {
+            ran(0, None)
+        };
+        upsert_step_report(state, Step::TextSearch, store, outcome);
     }
 
     fn enrichment_bridge_step(&self, states: &mut [TrackState], keys: &Keys, abort: &AtomicBool) {

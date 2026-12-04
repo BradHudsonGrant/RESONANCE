@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use resonance_core::identify::{
-    MatchBasis as CoreMatchBasis, MatchEvidence as CoreMatchEvidence, StepOutcome,
+    MatchBasis as CoreMatchBasis, MatchEvidence as CoreMatchEvidence, StepOutcome, StoreSite,
     parse_release_url,
 };
 use resonance_core::jobs::{JOB_KIND_IDENTIFY_ONLINE, JobTier, NewJob};
@@ -16,6 +16,7 @@ use resonance_identify::credentials::CredentialStore;
 use resonance_identify::http::HttpClient;
 use resonance_identify::library::{
     count_online_pending, identify_track_with_url, reidentify_tracks, run_online_pass,
+    store_search_page,
 };
 use resonance_identify::pipeline::{Identification, Pipeline, StepReport};
 use resonance_identify::provider::IdentifyError;
@@ -28,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::{
     ActivitySnapshot, IdentificationSettings, IdentifiedRelease, IdentifyStepOutcome,
-    IdentifyStepReport, MatchBasis, MatchEvidence, TrackIdentification,
+    IdentifyStepReport, MatchBasis, MatchEvidence, StoreSiteKind, TrackIdentification,
 };
 use crate::error::ApiError;
 use crate::jobs::{enqueue_identify_if_needed, job_api_error};
@@ -376,6 +377,18 @@ impl Api {
             })
             .map_err(job_api_error)?;
         self.jobs_snapshot()
+    }
+
+    pub(crate) fn store_search_page(
+        &self,
+        track_id: i64,
+        site: StoreSiteKind,
+    ) -> Result<Option<String>, ApiError> {
+        let site = match site {
+            StoreSiteKind::Bandcamp => StoreSite::Bandcamp,
+            StoreSiteKind::SoundCloud => StoreSite::SoundCloud,
+        };
+        store_search_page(&self.core.library, track_id, site).map_err(identify_error)
     }
 
     pub(crate) fn identify_with_url(

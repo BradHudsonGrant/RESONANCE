@@ -8,6 +8,7 @@
   import type { MatchCandidateSummary } from '../ipc/bindings/MatchCandidateSummary';
   import type { PrepItem } from '../ipc/bindings/PrepItem';
   import type { StagedField } from '../ipc/bindings/StagedField';
+  import type { StoreSiteKind } from '../ipc/bindings/StoreSiteKind';
   import type { TagName } from '../ipc/bindings/TagName';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import CopiesAndVersions from '../library/CopiesAndVersions.svelte';
@@ -43,6 +44,10 @@
     onchoose: (index: number) => void;
     oncover: (index: number) => void;
     onlookup: (url: string) => Promise<boolean>;
+    /** The release page the store window shows for this track, ready to use. */
+    storePage?: string | null;
+    onfindstore?: (site: StoreSiteKind) => void;
+    onusestorepage?: () => void;
     onsearch: () => void;
     onedit: () => void;
     onwrite: () => void;
@@ -71,6 +76,9 @@
     onchoose,
     oncover,
     onlookup,
+    storePage = null,
+    onfindstore,
+    onusestorepage,
     onsearch,
     onedit,
     onwrite,
@@ -456,6 +464,27 @@
       <Button type="submit" size="sm" disabled={busy || linkBusy || !url.trim()}
         >{linkBusy ? 'Looking up' : 'Look up'}</Button
       >
+      {#if onfindstore}
+        <div class="stores">
+          <Button size="sm" disabled={busy} onclick={() => onfindstore('bandcamp')}
+            >Find on Bandcamp</Button
+          >
+          <Button size="sm" disabled={busy} onclick={() => onfindstore('soundcloud')}
+            >Find on SoundCloud</Button
+          >
+        </div>
+      {/if}
+      {#if storePage}
+        <div class="store-page" role="status">
+          <span class="page-address" title={storePage}>{storePage}</span>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy || linkBusy}
+            onclick={() => onusestorepage?.()}>Use this page</Button
+          >
+        </div>
+      {/if}
     </form>
 
     <div class="details">
@@ -700,6 +729,22 @@
   .link label {
     color: var(--color-text-2);
   }
+  .stores,
+  .store-page {
+    grid-column: 2 / -1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-5);
+    min-width: 0;
+  }
+  .page-address {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-2);
+  }
   input[type='url'] {
     min-width: 0;
     height: var(--control-height-sm);
@@ -829,7 +874,9 @@
     .link {
       grid-template-columns: minmax(0, 1fr) auto;
     }
-    .link label {
+    .link label,
+    .stores,
+    .store-page {
       grid-column: 1 / -1;
     }
   }
