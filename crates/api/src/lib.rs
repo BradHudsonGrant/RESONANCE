@@ -119,6 +119,9 @@ impl Api {
         // Before the watcher or any job can touch a file. A problem is noted on the operation
         // itself, and a database that cannot be read shows up on the first request.
         let _ = resonance_library::journal::recover(&mut library);
+        // After recovery, so covers an interrupted write still needs are back in the journal,
+        // and before identification can fetch a cover.
+        let _ = library.remove_unused_artwork();
         let (watch_revisions, _) = watch::channel(0u64);
         let database = Arc::new(Mutex::new(library));
         let credentials = providers::default_credential_store();

@@ -126,6 +126,7 @@ pub const FILE_NAME: &str = "library.db";
 #[derive(Debug)]
 pub enum DbError {
     FileEdit(io::Error),
+    ArtworkFolder(io::Error),
     DecisionChanged,
     Folder {
         path: PathBuf,
@@ -159,6 +160,9 @@ impl fmt::Display for DbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FileEdit(error) => write!(f, "Could not replace the file: {error}"),
+            Self::ArtworkFolder(error) => {
+                write!(f, "The folder of pictures could not be read: {error}")
+            }
             Self::DecisionChanged => {
                 f.write_str("The tags changed during this operation. Review them again.")
             }

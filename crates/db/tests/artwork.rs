@@ -6,9 +6,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use resonance_core::artwork::{ArtworkRefusal, ImageKind};
+use resonance_core::journal::OperationKind;
 use resonance_core::library::{AudioFormat, ScannedFile};
 use resonance_db::{ArtworkError, ArtworkStore, CachedArtworkSource, Database, StoredArtwork};
 
@@ -281,4 +282,128 @@ fn fetched_artwork_cache_stores_hits_and_negative_entries_without_proposals() {
             .unwrap(),
         None
     );
+}
+
+fn back_date(path: &std::path::Path) {
+    let two_days_ago = SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60);
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(two_days_ago)
+        .unwrap();
+}
+
+#[test]
+fn only_old_pictures_nothing_refers_to_are_removed() {
+    let folder = test_folder("sweep");
+    let store_folder = folder.join("artwork");
+    let store = ArtworkStore::new(&store_folder);
+    let (mut database, ids) = library_of(&["A.mp3", "B.mp3", "C.mp3"]);
+    database.set_artwork_folder(&store_folder);
+    let source = database.source("C:/Music").unwrap();
+    let pictures: Vec<StoredArtwork> = (1..=9)
+        .map(|seed| store.put(&jpeg(seed)).unwrap())
+        .collect();
+    let [
+        in_file,
+        picked,
+        proposed,
+        fetched,
+        journaled,
+        dropped,
+        replaced,
+        loose,
+        fresh,
+    ] = pictures.as_slice()
+    else {
+        unreachable!()
+    };
+
+    database
+        .record_scanned_artwork(
+            source,
+            &[
+                ("A.mp3".to_owned(), Some(in_file.clone())),
+                ("B.mp3".to_owned(), Some(dropped.clone())),
+            ],
+        )
+        .unwrap();
+    database
+        .record_scanned_artwork(source, &[("B.mp3".to_owned(), None)])
+        .unwrap();
+    database.set_user_artwork(ids[1], replaced).unwrap();
+    database.set_user_artwork(ids[1], picked).unwrap();
+    database
+        .store_proposed_artwork(ids[2], proposed, "deezer", "https://covers/proposed.jpg")
+        .unwrap();
+    database
+        .record_fetched_artwork("https://covers/fetched.jpg", Some(fetched))
+        .unwrap();
+    database
+        .begin_operation(
+            OperationKind::WriteTags,
+            "Write tags",
+            "{}",
+            &format!(
+                r#"{{"files":[{{"cover":{{"hash":"{}"}}}}]}}"#,
+                journaled.hash
+            ),
+        )
+        .unwrap();
+    let unfinished = store_folder.join(format!("{}.jpg.ThreadId(3).tmp", "f0".repeat(32)));
+    let not_ours = store_folder.join("notes.txt");
+    fs::write(&unfinished, b"half").unwrap();
+    fs::write(&not_ours, b"keep").unwrap();
+    for picture in &pictures {
+        if picture != fresh {
+            back_date(&store.path_of(&picture.hash, picture.kind));
+        }
+    }
+    back_date(&unfinished);
+    back_date(&not_ours);
+
+    assert_eq!(database.remove_unused_artwork().unwrap(), 4);
+
+    let kept = |picture: &StoredArtwork| store.find(&picture.hash).is_some();
+    for picture in [in_file, picked, proposed, fetched, journaled, fresh] {
+        assert!(kept(picture), "{} was removed", picture.hash);
+    }
+    for picture in [dropped, replaced, loose] {
+        assert!(!kept(picture), "{} was kept", picture.hash);
+        assert_eq!(database.artwork(&picture.hash).unwrap(), None);
+    }
+    assert!(!unfinished.exists());
+    assert!(not_ours.exists());
+    assert_eq!(
+        database.track_artwork(ids[0]).unwrap().as_ref(),
+        Some(in_file)
+    );
+    assert_eq!(
+        database.track_artwork(ids[1]).unwrap().as_ref(),
+        Some(picked)
+    );
+}
+
+#[test]
+fn a_picture_stored_again_is_kept_for_another_day() {
+    let folder = test_folder("sweep-again");
+    let mut database = Database::open(&folder.join("library.db")).unwrap();
+    let store = database.artwork_store().unwrap();
+    let picture = store.put(&jpeg(1)).unwrap();
+    back_date(&store.path_of(&picture.hash, picture.kind));
+
+    assert_eq!(store.put(&jpeg(1)).unwrap(), picture);
+    assert_eq!(database.remove_unused_artwork().unwrap(), 0);
+    assert!(store.find(&picture.hash).is_some());
+}
+
+#[test]
+fn a_library_without_pictures_has_nothing_to_remove() {
+    let mut in_memory = Database::open_in_memory().unwrap();
+    assert_eq!(in_memory.remove_unused_artwork().unwrap(), 0);
+
+    let folder = test_folder("sweep-none");
+    let mut on_disk = Database::open(&folder.join("library.db")).unwrap();
+    assert_eq!(on_disk.remove_unused_artwork().unwrap(), 0);
 }
