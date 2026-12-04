@@ -17,7 +17,7 @@ In the stack table, a row marked Fixed is settled. A row marked Default is a rec
 | Time-stretch | Signalsmith Stretch when keylock is on, plain resampling when it is off | Default |
 | Tags | `lofty` `0.25.5`; ID3v2.3 for MP3, WAV and AIFF, Vorbis comments for FLAC, MP4 atoms for M4A | Settled ([ADR 0007](adr/0007-scan-and-first-schema.md), [ADR 0019](adr/0019-writing-tags-into-files.md)) |
 | Identity & fingerprint | `blake3` `1.8.7` (`Apache-2.0`), `rusty-chromaprint` `0.3.0` (`MIT`) and AcoustID | Settled ([ADR 0004](adr/0004-identity-model.md)) |
-| Metadata lookups | `ureq` `3.5.2` with `rustls` and the OS certificate store; AcoustID, MusicBrainz, Discogs and pasted Bandcamp pages | Settled ([ADR 0017](adr/0017-identification-providers-over-ureq.md)) |
+| Metadata lookups | `ureq` `3.5.2` with `rustls` and the OS certificate store; AcoustID, MusicBrainz, Discogs, Bandcamp and SoundCloud pages, and Tavily search with the user's key | Settled ([ADR 0017](adr/0017-identification-providers-over-ureq.md), [ADR 0035](adr/0035-finding-store-pages.md)) |
 | Filesystem watching | `notify` `8.2.2` with quiet-window coalescing | Settled ([ADR 0013](adr/0013-filesystem-watching-with-notify.md)) |
 | Model runtime | ONNX Runtime 1.31 in-process through `ort` `=2.0.0-rc.15`; TensorRT, then CUDA, then CPU | Settled ([ADR 0002](adr/0002-model-runtime.md)), with the fallback under Model runtime |
 | Trash | the `trash` crate | Default |

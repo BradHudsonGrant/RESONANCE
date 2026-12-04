@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use resonance_core::identify::{RankedCandidate, ReleaseUrl, learned_sellers};
+use resonance_core::identify::{
+    RankedCandidate, ReleaseUrl, StoreSite, learned_sellers, store_search_url,
+};
 use resonance_core::prep::local_proposals;
 use resonance_core::staging::proposals_from;
 use resonance_db::{
@@ -326,6 +328,19 @@ fn run_pass_inner(
     report.network_requests = end.network - start.network;
     report.cached_answers = end.cached - start.cached;
     Ok(report)
+}
+
+/// The store's search page for a track, from what its tags and file name say it is.
+pub fn store_search_page(
+    database: &Mutex<Database>,
+    track_id: i64,
+    site: StoreSite,
+) -> Result<Option<String>, IdentifyError> {
+    let input = database
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .identification_input(IdentificationPass::Any, track_id)?;
+    Ok(input.and_then(|input| store_search_url(site, &identify_locally(&input).known)))
 }
 
 /// Step 6 for one track, stored over any earlier result.

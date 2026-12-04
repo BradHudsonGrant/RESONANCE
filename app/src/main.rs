@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use clap::Parser;
 use resonance_api::Api;
@@ -11,12 +12,22 @@ use resonance_api::command::{Request, Response};
 use resonance_api::data_folder::default_data_folder;
 use resonance_api::error::ApiError;
 use resonance_api::overviews;
+use resonance_core::identify::{ReleaseUrl, store_pages};
 use resonance_db::{Database, FILE_NAME};
 use tauri::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use tauri::http::{Request as ProtocolRequest, Response as ProtocolResponse, StatusCode};
 use tauri::utils::config::AppDirectoriesOverride;
 use tauri::webview::NewWindowResponse;
-use tauri::{Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+
+/// The window the user looks through a store's search in. It shows the store's own pages and
+/// is given no capabilities, so nothing in it can call the app.
+const STORE_WINDOW: &str = "store-search";
+/// How often the store window's address is read. SoundCloud changes pages without a
+/// navigation, so the address is watched rather than waited for.
+const STORE_WATCH_INTERVAL: Duration = Duration::from_millis(400);
 
 #[derive(Parser)]
 #[command(name = "resonance-app", version, about = "Resonance for the desktop")]
@@ -180,6 +191,60 @@ async fn open_external_url(url: String) -> Result<(), ApiError> {
     .map_err(ApiError::internal)?
 }
 
+/// Only the search pages the core builds, on the stores' own sites, open in the store window.
+fn store_search_page(raw: &str) -> Option<Url> {
+    let url = Url::parse(raw).ok()?;
+    let allowed = url.scheme() == "https"
+        && matches!(url.host_str(), Some("bandcamp.com" | "soundcloud.com"))
+        && url.path().starts_with("/search")
+        && url.username().is_empty()
+        && url.port().is_none();
+    allowed.then_some(url)
+}
+
+#[tauri::command]
+async fn open_store_search(app: AppHandle, url: String) -> Result<(), ApiError> {
+    let page = store_search_page(&url).ok_or_else(|| {
+        ApiError::invalid_input("Only a Bandcamp or SoundCloud search opens here.")
+    })?;
+    if let Some(window) = app.get_webview_window(STORE_WINDOW) {
+        window.navigate(page).map_err(ApiError::internal)?;
+        let _ = window.unminimize();
+        return window.set_focus().map_err(ApiError::internal);
+    }
+    let window = WebviewWindowBuilder::new(&app, STORE_WINDOW, WebviewUrl::External(page))
+        .title("Find the release")
+        .inner_size(1040.0, 780.0)
+        .min_inner_size(480.0, 400.0)
+        .on_navigation(|url| url.scheme() == "https")
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()
+        .map_err(ApiError::internal)?;
+    watch_store_window(app, window);
+    Ok(())
+}
+
+/// Tells the main window each time the store window shows a release page, so Prep can offer
+/// to use it. Stops when the store window closes.
+fn watch_store_window(app: AppHandle, window: WebviewWindow) {
+    std::thread::spawn(move || {
+        let mut last = None;
+        while app.get_webview_window(STORE_WINDOW).is_some() {
+            std::thread::sleep(STORE_WATCH_INTERVAL);
+            let Ok(current) = window.url() else {
+                break;
+            };
+            let page = store_pages([current.as_str()]).into_iter().next();
+            if page != last {
+                if let Some(ReleaseUrl::Bandcamp(url) | ReleaseUrl::SoundCloud(url)) = &page {
+                    let _ = app.emit_to("main", "resonance://store-page", url);
+                }
+                last = page;
+            }
+        }
+    });
+}
+
 /// A stored picture for `artwork://<hash>`, the desktop's way to the same files the local
 /// socket serves at `/artwork/<hash>`.
 fn artwork_response(
@@ -292,7 +357,8 @@ fn run(options: Options) -> Result<(), AppError> {
             pick_folder,
             pick_playlist_file,
             pick_playlist_save_path,
-            open_external_url
+            open_external_url,
+            open_store_search
         ])
         .setup(move |app| {
             let window =
@@ -393,6 +459,28 @@ mod tests {
                 .data_folder
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_store_window_opens_only_store_search_pages() {
+        for address in [
+            "https://bandcamp.com/search?q=Night+Drive&item_type=t",
+            "https://soundcloud.com/search/sounds?q=Night+Drive",
+        ] {
+            assert!(store_search_page(address).is_some(), "{address}");
+        }
+        for address in [
+            "http://bandcamp.com/search?q=x",
+            "https://someone.bandcamp.com/search?q=x",
+            "https://bandcamp.com/api/x",
+            "https://soundcloud.com/someone/track",
+            "https://user@soundcloud.com/search?q=x",
+            "https://soundcloud.com:8443/search?q=x",
+            "https://example.com/search?q=x",
+            "file:///search",
+        ] {
+            assert!(store_search_page(address).is_none(), "{address}");
+        }
     }
 
     #[test]

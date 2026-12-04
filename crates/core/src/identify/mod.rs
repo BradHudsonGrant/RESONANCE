@@ -25,8 +25,9 @@ pub use score::{
     mix_search_hint, rank, score, score_confidence,
 };
 pub use url::{
-    MAX_GUESSED_BANDCAMP_PAGES, MatchedPage, ReleaseUrl, UrlRejected, bandcamp_seller,
-    extract_release_urls, guessed_bandcamp_pages, learned_sellers, mix_maker, parse_release_url,
+    MAX_GUESSED_BANDCAMP_PAGES, MAX_STORE_PAGES, MatchedPage, ReleaseUrl, StoreSite, UrlRejected,
+    bandcamp_seller, extract_release_urls, guessed_bandcamp_pages, learned_sellers, mix_maker,
+    parse_release_url, store_pages, store_search_url,
 };
 
 use crate::library::TagField;
@@ -314,6 +315,8 @@ pub struct Candidate {
     pub artist_is_seller: bool,
     /// Per-field winning provider recorded by fusion.
     pub field_providers: Vec<(TagField, String)>,
+    /// Bandcamp and SoundCloud pages a catalogue links this release to.
+    pub store_links: Vec<String>,
 }
 
 impl Candidate {

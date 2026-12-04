@@ -41,7 +41,7 @@ fn status(api: &Api) -> Vec<ProviderKeyStatus> {
 fn every_key_starts_not_set_and_paid_keys_are_marked() {
     let (api, _) = api();
     let keys = status(&api);
-    assert_eq!(keys.len(), 3);
+    assert_eq!(keys.len(), 4);
     assert!(keys.iter().all(|key| !key.configured));
     assert_eq!(
         keys.iter()

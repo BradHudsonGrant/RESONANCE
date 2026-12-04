@@ -204,6 +204,68 @@ pub fn guessed_bandcamp_pages(known: &super::KnownTags) -> Vec<ReleaseUrl> {
     pages
 }
 
+/// A store whose own search the user can look through for a track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreSite {
+    Bandcamp,
+    SoundCloud,
+}
+
+/// The store's search page for a track's artist and full title, for the user to open. Only the
+/// user reads these pages: Bandcamp's `robots.txt` keeps automated readers off `/search`.
+pub fn store_search_url(site: StoreSite, known: &super::KnownTags) -> Option<String> {
+    let title = known
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())?;
+    let full_title = crate::staging::title_with_mix(title, known.mix.as_deref());
+    let terms = match known.artist.as_deref().map(str::trim) {
+        Some(artist) if !artist.is_empty() => format!("{artist} {full_title}"),
+        _ => full_title,
+    };
+    let query = form_encode(&terms);
+    Some(match site {
+        StoreSite::Bandcamp => format!("https://bandcamp.com/search?q={query}&item_type=t"),
+        StoreSite::SoundCloud => format!("https://soundcloud.com/search/sounds?q={query}"),
+    })
+}
+
+/// Encodes text for a query string the way a browser form does.
+fn form_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// Most store pages one catalogue entry or one web search is followed to.
+pub const MAX_STORE_PAGES: usize = 3;
+
+/// The Bandcamp and SoundCloud release pages among some links, each once, in the order given.
+pub fn store_pages<'a>(links: impl IntoIterator<Item = &'a str>) -> Vec<ReleaseUrl> {
+    let mut pages = Vec::new();
+    for link in links {
+        if let Ok(page @ (ReleaseUrl::Bandcamp(_) | ReleaseUrl::SoundCloud(_))) =
+            parse_release_url(link)
+            && !pages.contains(&page)
+        {
+            pages.push(page);
+            if pages.len() == MAX_STORE_PAGES {
+                break;
+            }
+        }
+    }
+    pages
+}
+
 /// Who made a mix, from its name: "Will & Batty Edit" gives "Will & Batty".
 pub fn mix_maker(mix: &str) -> Option<String> {
     let mut words: Vec<&str> = mix.split_whitespace().collect();
@@ -492,6 +554,49 @@ mod tests {
             Some("kitsounds")
         );
         assert_eq!(bandcamp_seller("https://www.discogs.com/release/1"), None);
+    }
+
+    #[test]
+    fn store_search_pages_name_the_artist_and_full_title() {
+        let known = super::super::KnownTags {
+            artist: Some("Ròse & Kit".to_owned()),
+            title: Some("Blue Hour".to_owned()),
+            mix: Some("Dub".to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(
+            store_search_url(StoreSite::Bandcamp, &known).as_deref(),
+            Some("https://bandcamp.com/search?q=R%C3%B2se+%26+Kit+Blue+Hour+%28Dub%29&item_type=t")
+        );
+        assert_eq!(
+            store_search_url(StoreSite::SoundCloud, &known).as_deref(),
+            Some("https://soundcloud.com/search/sounds?q=R%C3%B2se+%26+Kit+Blue+Hour+%28Dub%29")
+        );
+        assert_eq!(
+            store_search_url(StoreSite::Bandcamp, &super::super::KnownTags::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn store_pages_keep_bandcamp_and_soundcloud_releases_once() {
+        let pages = store_pages([
+            "https://kitrowe.bandcamp.com/album/blue-hour?from=search",
+            "https://www.discogs.com/release/1",
+            "https://kitrowe.bandcamp.com/album/blue-hour",
+            "https://kitrowe.bandcamp.com",
+            "https://soundcloud.com/kitrowe/blue-hour-edit",
+            "https://soundcloud.com/kitrowe/other",
+            "https://soundcloud.com/kitrowe/third",
+        ]);
+        assert_eq!(
+            pages,
+            [
+                ReleaseUrl::Bandcamp("https://kitrowe.bandcamp.com/album/blue-hour".to_owned()),
+                ReleaseUrl::SoundCloud("https://soundcloud.com/kitrowe/blue-hour-edit".to_owned()),
+                ReleaseUrl::SoundCloud("https://soundcloud.com/kitrowe/other".to_owned()),
+            ]
+        );
     }
 
     #[test]

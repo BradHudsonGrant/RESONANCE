@@ -41,6 +41,7 @@ The review pane answers one question first: is this the right release?
 - **Matches** lists every release the search found, numbered, each with its cover. The one in use says so and the others say Use. Choosing another one, or pressing its number, updates the suggestions.
 - **Cover** shows the file's cover and each match's cover at a size worth judging. Choosing a match's cover suggests it; choosing the file's keeps it. Match covers are fetched for viewing when the track opens and are not suggested until chosen.
 - **Not the right release?** takes a pasted release page and looks the track up from it.
+- **Find on Bandcamp** and **Find on SoundCloud** open the store's search for the track. In the desktop app it opens in its own window, and when that window shows a release, **Use this page** appears under the link box. In a browser it opens a new tab. A release link pasted anywhere in Prep outside a text box, or dropped on it, is looked up for the open track ([ADR 0035](../adr/0035-finding-store-pages.md)).
 - **Search details** shows what each provider returned, and links to provider settings when a key is missing.
 
 A track that has not been searched offers **Find a match**. A track with no match offers **Search again** and the link box.

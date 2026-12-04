@@ -383,6 +383,9 @@ impl Api {
             Request::IdentifyWithUrl { track_id, url } => self
                 .identify_with_url(track_id, &url)
                 .map(Response::IdentifyWithUrl),
+            Request::StoreSearchPage { track_id, site } => self
+                .store_search_page(track_id, site)
+                .map(Response::StoreSearchPage),
             Request::Analyse { track_ids } => self.analyse(&track_ids).map(Response::Analyse),
             Request::TrackAnalysis { track_id } => {
                 self.track_analysis(track_id).map(Response::TrackAnalysis)

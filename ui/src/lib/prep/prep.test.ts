@@ -6,6 +6,7 @@ import { fakeTrack } from '../library/fake-library';
 import type { CopyFile } from '../ipc/bindings/CopyFile';
 import type { MatchCandidateSummary } from '../ipc/bindings/MatchCandidateSummary';
 import type { PrepItem } from '../ipc/bindings/PrepItem';
+import type { StoreSiteKind } from '../ipc/bindings/StoreSiteKind';
 import type { PrepStageName } from '../ipc/bindings/PrepStageName';
 import type { StagedField } from '../ipc/bindings/StagedField';
 import type { TagName } from '../ipc/bindings/TagName';
@@ -180,6 +181,9 @@ function makeClient(items: PrepItem[]) {
       best: null,
       needs_url: false,
     })),
+    storeSearchPage: vi.fn(
+      async (_id: number, site: StoreSiteKind) => `https://${site}.com/search?q=Night+Drive`,
+    ),
     previewBatchTag: vi.fn(async () => ({ tracks: 0, fields: 0 })),
     applyBatchTag: vi.fn(async () => ({ tracks: 0, fields: 0 })),
     previewTagWrites: vi.fn(async () => []),
@@ -537,6 +541,71 @@ describe('Prep', () => {
         'review-' + items[0]!.track.id,
       ),
     );
+  });
+
+  it('looks up a release link pasted anywhere outside a text box', async () => {
+    const items = [makeItem(0)];
+    const client = makeClient(items);
+    render(Prep, { client });
+    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    const link = 'https://someone.bandcamp.com/track/night-drive';
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: (type: string) => (type === 'text/plain' ? link : '') },
+    });
+    window.dispatchEvent(paste);
+    await waitFor(() =>
+      expect(client.identifyWithUrl).toHaveBeenCalledWith(items[0]!.track.id, link),
+    );
+    expect(paste.defaultPrevented).toBe(true);
+
+    const typed = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(typed, 'clipboardData', {
+      value: { getData: () => 'https://soundcloud.com/someone/night-drive' },
+    });
+    document.getElementById('prep-release-link')!.dispatchEvent(typed);
+    expect(client.identifyWithUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up a release link dropped on Prep', async () => {
+    const items = [makeItem(0)];
+    const client = makeClient(items);
+    render(Prep, { client });
+    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    const link = 'https://soundcloud.com/someone/night-drive';
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: {
+        types: ['text/uri-list', 'text/plain'],
+        getData: (type: string) => (type === 'text/uri-list' ? `# from a tab\r\n${link}` : ''),
+      },
+    });
+    screen.getByRole('region', { name: 'Prep' }).dispatchEvent(drop);
+    await waitFor(() =>
+      expect(client.identifyWithUrl).toHaveBeenCalledWith(items[0]!.track.id, link),
+    );
+  });
+
+  it('opens the store search for the track in a new tab in a browser', async () => {
+    const items = [makeItem(0)];
+    const client = makeClient(items);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(Prep, { client });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Find on Bandcamp' }));
+    await waitFor(() =>
+      expect(client.storeSearchPage).toHaveBeenCalledWith(items[0]!.track.id, 'bandcamp'),
+    );
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        'https://bandcamp.com/search?q=Night+Drive',
+        '_blank',
+        'noopener,noreferrer',
+      ),
+    );
+    expect(
+      await screen.findByText('Open the release, copy its address and paste it here'),
+    ).toBeTruthy();
+    open.mockRestore();
   });
 
   it('searches the focused track with Enter when it has not been searched', async () => {

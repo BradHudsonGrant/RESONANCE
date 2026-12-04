@@ -56,6 +56,15 @@
       registerLabel: 'Create token on Discogs',
     },
     {
+      provider: 'tavily',
+      label: 'Tavily API key',
+      name: 'Tavily key',
+      paid: false,
+      hint: 'Optional. Finds Bandcamp and SoundCloud pages only for tracks the other steps miss',
+      registerUrl: 'https://app.tavily.com/',
+      registerLabel: 'Get a key from Tavily',
+    },
+    {
       provider: 'audd',
       label: 'AudD API token',
       name: 'AudD token',
@@ -73,8 +82,14 @@
     acoustid: false,
     discogs: false,
     audd: false,
+    tavily: false,
   });
-  let drafts = $state<Record<ProviderKeyKind, string>>({ acoustid: '', discogs: '', audd: '' });
+  let drafts = $state<Record<ProviderKeyKind, string>>({
+    acoustid: '',
+    discogs: '',
+    audd: '',
+    tavily: '',
+  });
   let verifyPreviews = $state(true);
   let paidOpen = $state(false);
   let busy = $state(false);

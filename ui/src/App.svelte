@@ -214,6 +214,7 @@
     identifyOnline: (track_ids, only_selected) =>
       core.call('identify_online', { track_ids, only_selected }),
     identifyWithUrl: (track_id, url) => core.call('identify_with_url', { track_id, url }),
+    storeSearchPage: (track_id, site) => core.call('store_search_page', { track_id, site }),
     previewBatchTag: (track_ids, tool) => core.call('preview_batch_tag', { track_ids, tool }),
     applyBatchTag: (track_ids, tool) => core.call('apply_batch_tag', { track_ids, tool }),
     previewTagWrites: (track_ids) => core.call('preview_tag_writes', { track_ids }),

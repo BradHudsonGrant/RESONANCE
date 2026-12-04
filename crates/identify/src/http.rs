@@ -20,6 +20,8 @@ pub enum Method {
     Get,
     /// A form-encoded body, for requests too long for a URL such as a fingerprint lookup.
     PostForm,
+    /// A JSON body, for search APIs that take nothing else.
+    PostJson,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -30,6 +32,8 @@ pub struct HttpRequest {
     pub params: Vec<(String, String)>,
     /// Optional stable cache key override when params carry a large binary payload.
     pub cache_id: Option<String>,
+    /// The body of a `PostJson` request. It never holds the key.
+    pub json: Option<String>,
     /// A key sent alongside: as a form field for AcoustID/AudD, as a header for Discogs. It is
     /// never part of the cache key and never formatted.
     pub secret: Option<Secret>,
@@ -58,6 +62,7 @@ impl HttpRequest {
             url: url.into(),
             params: Vec::new(),
             cache_id: None,
+            json: None,
             secret: None,
         }
     }
@@ -65,6 +70,14 @@ impl HttpRequest {
     pub fn post_form(url: impl Into<String>) -> Self {
         Self {
             method: Method::PostForm,
+            ..Self::get(url)
+        }
+    }
+
+    pub fn post_json(url: impl Into<String>, body: String) -> Self {
+        Self {
+            method: Method::PostJson,
+            json: Some(body),
             ..Self::get(url)
         }
     }
@@ -90,8 +103,13 @@ impl HttpRequest {
         hasher.update(match self.method {
             Method::Get => b"GET\n",
             Method::PostForm => b"POST\n",
+            Method::PostJson => b"POST JSON\n",
         });
         hasher.update(self.url.as_bytes());
+        if let Some(json) = &self.json {
+            hasher.update(b"\n");
+            hasher.update(json.as_bytes());
+        }
         if let Some(cache_id) = &self.cache_id {
             hasher.update(b"\n#id=");
             hasher.update(cache_id.as_bytes());
@@ -194,6 +212,16 @@ impl HttpClient for NetworkClient {
                     form.push((name, value));
                 }
                 builder.send_form(form)
+            }
+            Method::PostJson => {
+                let mut builder = self
+                    .agent()
+                    .post(&request.url)
+                    .header("content-type", "application/json");
+                if let Some(Secret::Header { name, value }) = &request.secret {
+                    builder = builder.header(*name, value);
+                }
+                builder.send(request.json.as_deref().unwrap_or("{}"))
             }
         };
         // ureq errors can quote the URL, and an AcoustID URL never carries the key, but the

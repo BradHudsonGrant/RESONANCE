@@ -31,10 +31,12 @@ pub enum ProviderKey {
     Discogs,
     /// AudD API token, a paid recogniser.
     AudD,
+    /// Tavily API key, for finding Bandcamp and SoundCloud pages when the free steps miss.
+    Tavily,
 }
 
 impl ProviderKey {
-    pub const ALL: [Self; 3] = [Self::AcoustId, Self::Discogs, Self::AudD];
+    pub const ALL: [Self; 4] = [Self::AcoustId, Self::Discogs, Self::AudD, Self::Tavily];
 
     /// The account name the key is stored under, stable across releases.
     pub fn account(self) -> &'static str {
@@ -42,6 +44,7 @@ impl ProviderKey {
             Self::AcoustId => "acoustid",
             Self::Discogs => "discogs",
             Self::AudD => "audd",
+            Self::Tavily => "tavily",
         }
     }
 
@@ -105,6 +108,7 @@ mod tests {
         assert!(!ProviderKey::AcoustId.is_paid());
         assert!(!ProviderKey::Discogs.is_paid());
         assert!(ProviderKey::AudD.is_paid());
+        assert!(!ProviderKey::Tavily.is_paid());
     }
 
     #[test]

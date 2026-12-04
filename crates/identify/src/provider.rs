@@ -89,6 +89,7 @@ pub fn display_name(provider: &str) -> &str {
         "soundcloud" => "SoundCloud",
         "youtube" => "YouTube",
         "audd" => "AudD",
+        "tavily" => "Tavily",
         other => other,
     }
 }
@@ -111,6 +112,9 @@ pub enum Query<'a> {
     Isrc(&'a str),
     /// A web page or stream URL checked against MusicBrainz URL relationships.
     Url(&'a str),
+    /// Store pages on the web that may sell the track. The answer holds only their addresses,
+    /// which the store's own provider then reads.
+    PageSearch(&'a KnownTags),
     /// A compact WAV excerpt kept in RAM for opt-in recognisers.
     AudioExcerpt {
         wav_bytes: &'a [u8],
@@ -126,6 +130,7 @@ pub enum QueryKind {
     Release,
     Isrc,
     Url,
+    PageSearch,
     AudioExcerpt,
 }
 
@@ -138,6 +143,7 @@ impl Query<'_> {
             Self::Release(_) => QueryKind::Release,
             Self::Isrc(_) => QueryKind::Isrc,
             Self::Url(_) => QueryKind::Url,
+            Self::PageSearch(_) => QueryKind::PageSearch,
             Self::AudioExcerpt { .. } => QueryKind::AudioExcerpt,
         }
     }

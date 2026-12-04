@@ -4,7 +4,7 @@
 
 use resonance_core::identify::{
     Candidate, KnownTags, ReleaseKind, ReleaseUrl, artist_search_terms, mix_family_matches,
-    mix_search_hint, normalise_tokens, search_title_clean, split_mix,
+    mix_search_hint, normalise_tokens, search_title_clean, split_mix, store_pages,
 };
 use resonance_core::providers::ProviderKey;
 use serde_json::Value;
@@ -109,13 +109,17 @@ fn release_by_id(id: &str, lookup: &Lookup<'_>) -> Result<Vec<Candidate>, Identi
         return Ok(Vec::new());
     }
     let request = HttpRequest::get(format!("{API}/release/{id}"))
-        .param("inc", "recordings artist-credits labels release-groups")
+        .param(
+            "inc",
+            "recordings artist-credits labels release-groups url-rels",
+        )
         .param("fmt", "json");
     let Some(body) = lookup.fetch(&request)? else {
         return Ok(Vec::new());
     };
     let release = parse_json(ID, &body)?;
-    let base = release_candidate(&release);
+    let mut base = release_candidate(&release);
+    base.store_links = store_links(&release);
     let mut out = Vec::new();
     for medium in release
         .get("media")
@@ -159,6 +163,24 @@ fn release_by_id(id: &str, lookup: &Lookup<'_>) -> Result<Vec<Candidate>, Identi
         }
     }
     Ok(out)
+}
+
+/// The Bandcamp and SoundCloud pages a release links to, such as where it is sold.
+fn store_links(release: &Value) -> Vec<String> {
+    let links = release
+        .get("relations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|relation| relation.get("url").and_then(|url| text(url, "resource")));
+    let pages = store_pages(links.collect::<Vec<_>>().iter().map(String::as_str));
+    pages
+        .into_iter()
+        .filter_map(|page| match page {
+            ReleaseUrl::Bandcamp(url) | ReleaseUrl::SoundCloud(url) => Some(url),
+            _ => None,
+        })
+        .collect()
 }
 
 fn isrc_lookup(isrc: &str, lookup: &Lookup<'_>) -> Result<Vec<Candidate>, IdentifyError> {
