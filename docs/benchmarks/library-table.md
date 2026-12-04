@@ -364,6 +364,53 @@ Machine: the same ROG Zephyrus G16, Core Ultra 9 285H, 64 GB RAM, Windows 11 Pro
 
 Every condition type (text, missing/present, artwork, generic tag, numeric range and bound, date, choice, location) and both three-condition combinations run in 4.6 to 48.7 ms median on 100,000 tracks, inside the 50 ms filter budget. None of the query plans touches `file_tag`.
 
+## 3 December 2026, fling at 2,560 by 1,440 with every column ([#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136))
+
+Machine: the same ROG Zephyrus G16, Windows 11 Pro. Headed Edge with a 2,560 by 1,440 viewport, the 100,000-track synthetic library and a release build of `resonance serve`. The page was the production build in benchmark mode, as the desktop app runs it. The display refresh measured 6.1 ms (164 Hz). Every column except Waveform was picked, which has its own issue ([#187](https://github.com/BradHudsonGrant/RESONANCE/issues/187)): 18 columns in view in a table 1,864 px wide. Wrap was off. Each run is one `measureTableScroll()`, and one more run was recorded with the `gpu`, `cc`, `viz` and `devtools.timeline` trace categories.
+
+### Where the frame goes
+
+In the fling, the page's main thread took 12.5 ms per frame, so every frame landed on the second refresh. The GPU process presented in 0.4 ms. Unlike the compositor findings at 1,440 by 900 above, the time went to the page:
+
+| Work per fling frame | Time |
+| --- | --- |
+| Svelte's update in the scroll event | 3.8 ms |
+| Layout, 1,205 dirty objects | 2.9 ms |
+| Paint of the rows layer | 2.4 ms |
+| Layerize | 1.3 ms |
+| Pre-paint and style | 1.4 ms |
+
+Rows were drawn by position: the first row element always showed the first track drawn. A fling step moves the view by about two rows, so every one of the 61 drawn rows took the next track's text, and each step rewrote, laid out and painted all of them.
+
+### The change
+
+Each track now keeps its row element while it stays drawn. Rows are keyed by their place in the library modulo the number of rows the view holds, and unwrapped rows sit at their own place, so a fling step rewrites only the rows that come into view. Wrapped rows keep the old layout, because their heights come from measuring them.
+
+| Table | Run | Pass | Median frame | 99th percentile | Longest frame | Missed frames |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 1 | Fling | 12.1 ms | 24.3 ms | 30.3 ms | 560 |
+| Before | 1 | Jumps | 6.1 ms | 12.3 ms | 36.3 ms | 71 |
+| Before | 2 | Fling | 12.1 ms | 18.4 ms | 24.5 ms | 549 |
+| Before | 2 | Jumps | 6.1 ms | 12.2 ms | 18.2 ms | 83 |
+| Before | 3 | Fling | 12.1 ms | 18.3 ms | 18.3 ms | 542 |
+| Before | 3 | Jumps | 6.1 ms | 18.2 ms | 18.3 ms | 122 |
+| After | 1 | Fling | 6.1 ms | 12.1 ms | 12.3 ms | 11 |
+| After | 1 | Jumps | 6.1 ms | 18.2 ms | 18.3 ms | 179 |
+| After | 2 | Fling | 6.1 ms | 12.1 ms | 12.4 ms | 12 |
+| After | 2 | Jumps | 6.1 ms | 18.2 ms | 18.3 ms | 160 |
+| After | 3 | Fling | 6.1 ms | 6.2 ms | 6.3 ms | 0 |
+| After | 3 | Jumps | 6.1 ms | 18.2 ms | 18.3 ms | 182 |
+
+In the traced fling after the change, the main thread took 4.3 ms per frame: 0.5 ms of script, 0.5 ms of layout and 2.2 ms of paint and layerize together.
+
+Jumps miss more often than before. A jump lands on all new tracks, so the keyed rows are moved in the page to keep reading order, and each moved row is built again. Layout and style in a jump frame rose from 1.5 ms to 3.1 ms.
+
+The same fling through the dev server, with Svelte's development checks, had an 18.1 ms median before the change. The numbers above use the production build.
+
+### Conclusion
+
+The fling with every column now holds the display's refresh rate with no frame over 12.4 ms, against a 12.1 ms median and frames up to 30.3 ms before. Jumps keep the refresh-rate median, but their longest frame is still 18.3 ms and they miss 160 to 182 frames in 600, against 71 to 122 before. The change stays, and the jump frames over 16 ms carry [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) into v0.7.0.
+
 ## 26 November 2026, Waveform column ([#186](https://github.com/BradHudsonGrant/RESONANCE/issues/186))
 
 Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Edge, 1920 by 1080, 40 rows in view, display refresh 6.1 ms (164 Hz), dev build of the core. A copy of the synthetic library had an overview on every one of its 100,000 tracks, so every row drew bars. `measureTableScroll()` as above, three runs each, 600 frames a pass.
