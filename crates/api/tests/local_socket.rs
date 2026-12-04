@@ -280,6 +280,49 @@ async fn a_picture_set_over_the_socket_is_served_by_hash_with_the_token() {
 }
 
 #[tokio::test]
+async fn a_track_waveform_that_cannot_be_read_says_why() {
+    let folder =
+        std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("socket-track-waveform");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("tone.flac");
+    Signal::tone(700.0, 2.0, -6.0, 44_100)
+        .write_flac(&file)
+        .unwrap();
+    let mut database = Database::open_in_memory().unwrap();
+    resonance_library::scan::scan(&mut database, &folder, &[]).unwrap();
+    resonance_library::identity::identify_pending(&mut database).unwrap();
+    let track_id = database.tracks().unwrap()[0].track_id;
+    let server = Server::bind().await.unwrap();
+    let address = server.address().unwrap().to_string();
+    let token = server.token().to_owned();
+    tokio::spawn(server.run(Arc::new(Api::new(database))));
+
+    let target = format!("/waveforms?track={track_id}");
+    let served = {
+        let (address, target, token) = (address.clone(), target.clone(), token.clone());
+        tokio::task::spawn_blocking(move || get(&address, &target, Some(&token)))
+            .await
+            .unwrap()
+    };
+    fs::remove_file(&file).unwrap();
+    let failed = tokio::task::spawn_blocking(move || get(&address, &target, Some(&token)))
+        .await
+        .unwrap();
+
+    assert!(served.0.starts_with("HTTP/1.1 200 OK"), "{}", served.0);
+    assert_eq!(served.1[0], 2);
+    assert!(failed.0.starts_with("HTTP/1.1 500"), "{}", failed.0);
+    assert!(failed.0.contains("Content-Type: text/plain"));
+    let reason = String::from_utf8(failed.1).unwrap();
+    assert!(
+        reason.starts_with("The waveform could not be read from the file: "),
+        "{reason}"
+    );
+    assert!(!reason.contains("tone.flac"), "{reason}");
+}
+
+#[tokio::test]
 async fn overviews_are_served_for_the_tracks_asked_for_in_their_order() {
     let folder = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("socket-overviews");
     let _ = fs::remove_dir_all(&folder);

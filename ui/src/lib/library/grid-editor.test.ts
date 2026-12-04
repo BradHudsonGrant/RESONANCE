@@ -8,6 +8,21 @@ import type { WaveformFrame } from '../mix/frames';
 import GridEditor, { type GridClient } from './GridEditor.svelte';
 import { lowerBound } from './grid-renderer';
 
+// happy-dom has no WebGL2, so a stand-in renderer records the waveform it is given.
+const drawn = vi.hoisted(() => ({ waveforms: [] as unknown[] }));
+vi.mock('./grid-renderer', async (actual) => ({
+  ...(await actual<typeof import('./grid-renderer')>()),
+  GridRenderer: {
+    on: () => ({
+      palette: {},
+      setWaveform: (frame: unknown) => drawn.waveforms.push(frame),
+      resize: () => {},
+      draw: () => {},
+      release: () => {},
+    }),
+  },
+}));
+
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
 
@@ -142,6 +157,48 @@ describe('GridEditor', () => {
     await fireEvent.click(toggle);
     await waitFor(() => expect(metronome.at(-1)).toBe(false));
     expect(metronome).toContain(true);
+  });
+
+  it('says why the waveform did not load, and keeps saying it through an edit', async () => {
+    const { client, edits } = fakeClient(shown(steady));
+    const reason = 'The waveform could not be read from the file. The file is missing.';
+    render(GridEditor, {
+      trackId: 7,
+      client,
+      loadWaveform: () => Promise.reject(new Error(reason)),
+    });
+    expect(await screen.findByText(reason)).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Nudge grid later' }));
+    await waitFor(() => expect(edits).toHaveLength(1));
+    expect(screen.getByText(reason)).toBeTruthy();
+  });
+
+  it('reads the grid again when analysis finishes, without the track being picked again', async () => {
+    const before: TrackBeatGrid = { track_id: 7, duration_s: 30, has_auto: false, grid: null };
+    const { client } = fakeClient(before);
+    vi.mocked(client.load).mockResolvedValueOnce(before).mockResolvedValue(shown(steady));
+    const frame: WaveformFrame = {
+      deck: 0,
+      generation: 0,
+      binsPerSecond: 300,
+      bins: new Uint8Array(4),
+    };
+    const loadWaveform = vi
+      .fn<(trackId: number) => Promise<WaveformFrame>>()
+      .mockRejectedValueOnce(new Error('The waveform did not load (502).'))
+      .mockResolvedValue(frame);
+    const view = render(GridEditor, { trackId: 7, client, loadWaveform, analysed: false });
+    await screen.findByText('No beat grid yet. Play the track and tap along with T');
+    await screen.findByText('The waveform did not load (502).');
+
+    await view.rerender({ analysed: true });
+
+    expect(await screen.findByText('120.00 BPM')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('The waveform did not load (502).')).toBeNull());
+    expect(client.load).toHaveBeenCalledTimes(2);
+    expect(loadWaveform).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(drawn.waveforms.at(-1)).toBe(frame));
   });
 });
 

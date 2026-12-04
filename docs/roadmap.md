@@ -161,7 +161,7 @@ The app is reshaped before Discovery is built into it: one Library with Tag and 
 First, the bugs and the measure:
 
 - [x] Design for the overhaul ([#232](https://github.com/BradHudsonGrant/RESONANCE/issues/232)). Evidence: merged in [#264](https://github.com/BradHudsonGrant/RESONANCE/pull/264); ADR 0036 and `docs/design/journey.md`.
-- [ ] The grid editor draws the analysed waveform ([#233](https://github.com/BradHudsonGrant/RESONANCE/issues/233))
+- [x] The grid editor draws the analysed waveform ([#233](https://github.com/BradHudsonGrant/RESONANCE/issues/233)). Evidence: merged in [#265](https://github.com/BradHudsonGrant/RESONANCE/pull/265); the editor reads the grid again when analysis finishes, a failed waveform says why under the lane, `grid-editor.test.ts` and `local_socket.rs` cover both
 - [ ] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234))
 - [ ] A timed task script, run once on the current build ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262))
 

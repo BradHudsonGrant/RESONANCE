@@ -226,6 +226,7 @@ fn serve_artwork(writer: &mut std::net::TcpStream, api: &Api, hash: &str) {
 }
 
 /// Waveforms change when a file is read again or replaced, so the browser keeps none of them.
+/// A failure carries its message as the body, so the page can say why.
 fn serve_overviews(writer: &mut std::net::TcpStream, api: &Api, query: &str) {
     let Some(query) = overviews::WaveformQuery::parse(query) else {
         respond(writer, "400 Bad Request", "", b"");
@@ -238,7 +239,12 @@ fn serve_overviews(writer: &mut std::net::TcpStream, api: &Api, query: &str) {
             "Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n",
             &body,
         ),
-        Err(_) => respond(writer, "500 Internal Server Error", "", b""),
+        Err(error) => respond(
+            writer,
+            "500 Internal Server Error",
+            "Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n",
+            error.message.as_bytes(),
+        ),
     }
 }
 
