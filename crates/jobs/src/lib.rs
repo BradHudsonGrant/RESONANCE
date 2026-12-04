@@ -109,6 +109,13 @@ impl Shared {
         self.revisions.send_modify(|revision| *revision += 1);
     }
 
+    /// Lanes check the queue and then wait with the coordinator held. Taking it here means a
+    /// lane that read the queue before this change is already waiting, so the wake is not lost.
+    fn wake_lanes(&self) {
+        drop(self.state.lock().unwrap_or_else(PoisonError::into_inner));
+        self.wake.notify_all();
+    }
+
     fn bump_progress_throttled(&self) {
         let now = Instant::now();
         let should_push = {
@@ -374,7 +381,7 @@ impl JobRunner {
             }
         }
 
-        shared.wake.notify_all();
+        shared.wake_lanes();
         Ok(Self {
             shared,
             workers: Mutex::new(workers),
@@ -391,7 +398,7 @@ impl JobRunner {
         let previous = self.shared.mix_live.swap(live, Ordering::AcqRel);
         if previous != live {
             self.shared.bump_revision();
-            self.shared.wake.notify_all();
+            self.shared.wake_lanes();
         }
     }
 
@@ -418,7 +425,7 @@ impl JobRunner {
             db.enqueue_job(new_job)?
         };
         self.shared.bump_revision();
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         Ok(job)
     }
 
@@ -434,7 +441,7 @@ impl JobRunner {
         if inserted {
             self.shared.bump_revision();
         }
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         Ok((job, inserted))
     }
 
@@ -463,7 +470,7 @@ impl JobRunner {
         if inserted {
             self.shared.bump_revision();
         }
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         Ok((job, rx))
     }
 
@@ -496,7 +503,7 @@ impl JobRunner {
                 let _ = tx.send(cancelled.clone());
             }
             self.shared.bump_revision();
-            self.shared.wake.notify_all();
+            self.shared.wake_lanes();
             return Ok(cancelled);
         }
 
@@ -511,7 +518,7 @@ impl JobRunner {
         };
         drop(db);
         drop(state);
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         if let Some(rx) = wait_rx
             && let Ok(settled) = rx.recv_timeout(Duration::from_millis(500))
         {
@@ -553,7 +560,7 @@ impl JobRunner {
                 .ok_or(JobError::NotFound { job_id })?
         };
         self.shared.bump_revision();
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         Ok(updated)
     }
 
@@ -574,7 +581,7 @@ impl JobRunner {
             db.retry_job(job_id)?.ok_or(JobError::NotFound { job_id })?
         };
         self.shared.bump_revision();
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         Ok(retried)
     }
 
@@ -608,7 +615,7 @@ impl Drop for JobRunner {
                 handle.abort.store(true, Ordering::Release);
             }
         }
-        self.shared.wake.notify_all();
+        self.shared.wake_lanes();
         let handles =
             std::mem::take(&mut *self.workers.lock().unwrap_or_else(PoisonError::into_inner));
         for handle in handles {
@@ -681,7 +688,7 @@ fn run_lane(shared: Arc<Shared>, handler: JobHandler, interactive: bool) {
         let (job, cancelled, abort) = claimed;
         shared.bump_revision();
         if interactive {
-            shared.wake.notify_all();
+            shared.wake_lanes();
         }
 
         let exec = JobExecution {
@@ -732,6 +739,6 @@ fn run_lane(shared: Arc<Shared>, handler: JobHandler, interactive: bool) {
             shared.notify_waiters(&finished);
             shared.bump_revision();
         }
-        shared.wake.notify_all();
+        shared.wake_lanes();
     }
 }
