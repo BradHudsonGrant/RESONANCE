@@ -205,6 +205,15 @@
     ),
   );
   const shown = $derived(Math.min(unclippedShown, rowCap));
+  // A track keeps its row element while it stays drawn, keyed by its place modulo the rows the
+  // view can hold, so a scroll step rewrites only the rows that come into view.
+  const rowSlots = $derived(
+    Math.max(
+      1,
+      viewportHeight > 0 ? Math.ceil(rowsHeight / rowHeight) + 2 * overscan : INITIAL_ROWS,
+    ),
+  );
+  const rowIndices = $derived(Array.from({ length: shown }, (_, offset) => first + offset));
 
   // Overviews are read for the rows drawn, and only while the Waveform column shows.
   const showsWaveform = $derived(shownColumns.some((column) => column.id === 'waveform'));
@@ -1153,11 +1162,10 @@
       <div
         class="rows"
         bind:this={rowsEl}
-        style:transform="translateY({rowsTop}px)"
+        style:transform={wrap ? `translateY(${rowsTop}px)` : undefined}
         oncontextmenu={openCellMenu}
       >
-        {#each { length: shown }, offset}
-          {@const index = first + offset}
+        {#each rowIndices as index (index % rowSlots)}
           {@const track = pages.track(index)}
           {@const isSelected = index === selected}
           {@const isChecked = track ? checkedIds.has(track.id) : false}
@@ -1171,7 +1179,9 @@
             data-track-id={track?.id}
             selected={isSelected}
             checked={isChecked && !isSelected}
-            style="grid-template-columns: var(--active-columns)"
+            style="grid-template-columns: var(--active-columns){wrap
+              ? ''
+              : `; top: ${index * rowHeight}px`}"
             onclick={(event) => onRowClick(event, index, track)}
             ondblclick={() => {
               select(index);
@@ -1490,11 +1500,19 @@
   }
 
   .rows {
+    position: relative;
     will-change: transform;
   }
 
   .rows > :global([role='row']) {
     contain: layout paint;
+  }
+
+  /* Unwrapped rows sit at their own place, so a row that keeps its track never moves. Wrapped
+     rows vary in height and follow one another. */
+  .table:not(.wrap) .rows > :global([role='row']) {
+    position: absolute;
+    inset-inline: 0;
   }
 
   .tick {
