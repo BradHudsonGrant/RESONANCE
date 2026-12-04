@@ -167,6 +167,11 @@ pub(crate) fn execute_identify_online_job(
             if !payload.only_selected {
                 core.local_pass_dirty.store(false, Ordering::Release);
             }
+            let _ = core
+                .library
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove_unused_artwork();
             if pushed_final {
                 core.watch_revisions.send_modify(|rev| *rev += 1);
             }

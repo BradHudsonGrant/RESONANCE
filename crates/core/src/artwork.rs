@@ -4,6 +4,8 @@
 //! album share one file. Only JPEG and PNG are kept, because those are the formats DJ hardware
 //! and every tag format can show.
 
+use std::time::Duration;
+
 /// The largest picture the library takes. Front covers from shops and archives are well under
 /// this, and anything bigger slows every tag write that carries it.
 pub const MAX_ARTWORK_BYTES: usize = 10 * 1024 * 1024;
@@ -58,6 +60,62 @@ pub fn is_artwork_hash(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// How long a picture nothing refers to stays in the store. Identification fetches a cover
+/// before it records which track it belongs to, and Prep shows covers fetched for viewing that
+/// no row keeps, so a day covers both.
+pub const UNUSED_ARTWORK_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// A file the artwork folder holds, read from its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreFile<'a> {
+    /// `<hash>.<extension>`.
+    Picture { hash: &'a str },
+    /// A picture's temporary file, left behind when the app stopped while writing it.
+    Unfinished,
+}
+
+impl<'a> StoreFile<'a> {
+    /// `None` for a name the store does not give, which the sweep leaves alone.
+    pub fn from_name(name: &'a str) -> Option<Self> {
+        let (stem, rest) = name.split_once('.')?;
+        if !is_artwork_hash(stem) {
+            return None;
+        }
+        let (extension, tail) = match rest.split_once('.') {
+            Some((extension, tail)) => (extension, Some(tail)),
+            None => (rest, None),
+        };
+        if !ImageKind::ALL
+            .into_iter()
+            .any(|kind| kind.extension() == extension)
+        {
+            return None;
+        }
+        match tail {
+            None => Some(Self::Picture { hash: stem }),
+            Some(tail) if tail.ends_with(".tmp") => Some(Self::Unfinished),
+            Some(_) => None,
+        }
+    }
+
+    /// Whether the sweep removes the file: a picture no row refers to or a temporary file, once
+    /// it has been left alone for the grace period.
+    pub fn is_unused(self, referenced: impl FnOnce(&str) -> bool, untouched_for: Duration) -> bool {
+        untouched_for >= UNUSED_ARTWORK_GRACE
+            && match self {
+                Self::Picture { hash } => !referenced(hash),
+                Self::Unfinished => true,
+            }
+    }
+}
+
+/// Every picture hash written in `text`, such as the journal's record of a cover a tag write
+/// replaced, which undo puts back.
+pub fn artwork_hashes_in(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|symbol: char| !matches!(symbol, '0'..='9' | 'a'..='f'))
+        .filter(|word| is_artwork_hash(word))
 }
 
 /// Why a picture is not taken.
@@ -159,6 +217,52 @@ mod tests {
         assert!(!is_artwork_hash(&"a1".repeat(31)));
         assert!(!is_artwork_hash("../../library.db"));
         assert!(!is_artwork_hash(&format!("{}.jpg", "a".repeat(60))));
+    }
+
+    #[test]
+    fn the_store_knows_its_own_file_names_only() {
+        let hash = "a1".repeat(32);
+        assert_eq!(
+            StoreFile::from_name(&format!("{hash}.jpg")),
+            Some(StoreFile::Picture { hash: &hash })
+        );
+        assert_eq!(
+            StoreFile::from_name(&format!("{hash}.png.ThreadId(7).tmp")),
+            Some(StoreFile::Unfinished)
+        );
+        assert_eq!(StoreFile::from_name(&format!("{hash}.gif")), None);
+        assert_eq!(StoreFile::from_name(&format!("{hash}.jpg.bak")), None);
+        assert_eq!(StoreFile::from_name(&hash), None);
+        assert_eq!(StoreFile::from_name("cover.jpg"), None);
+        assert_eq!(StoreFile::from_name("desktop.ini"), None);
+    }
+
+    #[test]
+    fn only_old_unreferenced_files_are_unused() {
+        let hash = "b2".repeat(32);
+        let picture = StoreFile::Picture { hash: &hash };
+        let old = UNUSED_ARTWORK_GRACE;
+        let new = UNUSED_ARTWORK_GRACE - Duration::from_secs(1);
+        assert!(picture.is_unused(|_| false, old));
+        assert!(!picture.is_unused(|_| false, new));
+        assert!(!picture.is_unused(|seen| seen == hash, old));
+        assert!(StoreFile::Unfinished.is_unused(|_| true, old));
+        assert!(!StoreFile::Unfinished.is_unused(|_| false, new));
+    }
+
+    #[test]
+    fn hashes_are_found_in_journal_text() {
+        let first = "c3".repeat(32);
+        let second = "d4".repeat(32);
+        let text = format!(
+            r#"{{"cover":{{"hash":"{first}"}},"prior":"{second}","other":"{}","short":"abc"}}"#,
+            "e5".repeat(33)
+        );
+        assert_eq!(
+            artwork_hashes_in(&text).collect::<Vec<_>>(),
+            [first.as_str(), second.as_str()]
+        );
+        assert_eq!(artwork_hashes_in("").count(), 0);
     }
 
     #[test]

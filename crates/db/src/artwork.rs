@@ -10,10 +10,13 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::{PoisonError, RwLock};
+use std::time::{Duration, SystemTime};
 
 use crate::{IN_CHUNK, placeholders};
-use resonance_core::artwork::{ArtworkRefusal, ImageKind, check_artwork, is_artwork_hash};
+use resonance_core::artwork::{
+    ArtworkRefusal, ImageKind, StoreFile, artwork_hashes_in, check_artwork, is_artwork_hash,
+};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::search::now_unix_ns;
@@ -80,6 +83,9 @@ impl ArtworkStore {
 
     /// Checks the bytes are a picture the library keeps and stores them unless the same picture
     /// is already there.
+    ///
+    /// A picture stored again counts as new, so the sweep leaves it for a day while the caller
+    /// records which track it belongs to.
     pub fn put(&self, bytes: &[u8]) -> Result<StoredArtwork, ArtworkError> {
         let kind = check_artwork(bytes).map_err(ArtworkError::Refused)?;
         let hash = blake3::hash(bytes).to_hex().to_string();
@@ -89,7 +95,14 @@ impl ArtworkStore {
             kind,
         };
         let path = self.path_of(&stored.hash, kind);
-        if fs::metadata(&path).is_ok_and(|metadata| metadata.len() == stored.byte_len) {
+        let _no_sweep = STORE_SWEEP.read().unwrap_or_else(PoisonError::into_inner);
+        if fs::metadata(&path).is_ok_and(|metadata| metadata.len() == stored.byte_len)
+            && fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now()))
+                .is_ok()
+        {
             return Ok(stored);
         }
         fs::create_dir_all(&self.folder).map_err(ArtworkError::Io)?;
@@ -130,7 +143,67 @@ impl ArtworkStore {
     pub fn read(&self, artwork: &StoredArtwork) -> io::Result<Vec<u8>> {
         fs::read(self.path_of(&artwork.hash, artwork.kind))
     }
+
+    /// Removes the store's own files that are unused and returns the hashes of the pictures
+    /// that went, with how many files went in all. `referenced` is asked only when a file is old
+    /// enough to go. Links and folders are skipped, so nothing outside the folder is touched, and
+    /// a file that cannot be removed now is left for the next sweep.
+    fn remove_unused(
+        &self,
+        referenced: impl FnOnce() -> Result<HashSet<String>, DbError>,
+    ) -> Result<(Vec<String>, u32), DbError> {
+        let _no_put = STORE_SWEEP.write().unwrap_or_else(PoisonError::into_inner);
+        match fs::symlink_metadata(&self.folder) {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Ok((Vec::new(), 0)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
+            Err(error) => return Err(DbError::ArtworkFolder(error)),
+        }
+        let now = SystemTime::now();
+        let mut old_files = Vec::new();
+        for entry in fs::read_dir(&self.folder).map_err(DbError::ArtworkFolder)? {
+            let entry = entry.map_err(DbError::ArtworkFolder)?;
+            if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                continue;
+            }
+            let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
+                continue;
+            };
+            let untouched_for = now.duration_since(modified).unwrap_or_default();
+            let name = entry.file_name();
+            let Some(file) = name.to_str().and_then(StoreFile::from_name) else {
+                continue;
+            };
+            if file.is_unused(|_| false, untouched_for) {
+                old_files.push((name, untouched_for));
+            }
+        }
+        if old_files.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+        let referenced = referenced()?;
+        let mut removed_pictures = Vec::new();
+        let mut removed = 0;
+        for (name, untouched_for) in old_files {
+            let Some(file) = name.to_str().and_then(StoreFile::from_name) else {
+                continue;
+            };
+            if file.is_unused(|hash| referenced.contains(hash), untouched_for)
+                && fs::remove_file(self.folder.join(&name)).is_ok()
+            {
+                removed += 1;
+                if let StoreFile::Picture { hash } = file {
+                    removed_pictures.push(hash.to_owned());
+                }
+            }
+        }
+        Ok((removed_pictures, removed))
+    }
 }
+
+/// Held for reading while a picture is stored and for writing while unused ones are removed, so
+/// a sweep never removes a file that is being stored again.
+static STORE_SWEEP: RwLock<()> = RwLock::new(());
 
 /// A release picture identification found for a track.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -805,6 +878,50 @@ impl Database {
             .optional()?;
         Ok(dirty.is_some())
     }
+
+    /// Removes the pictures no file, user choice, suggestion, fetched address or journal entry
+    /// refers to, once they are a day old, and returns how many files went. Run it where no
+    /// identification is fetching covers: at startup, or after an identify pass.
+    pub fn remove_unused_artwork(&mut self) -> Result<u32, DbError> {
+        let Some(store) = self.artwork.clone() else {
+            return Ok(0);
+        };
+        let (removed_pictures, removed) =
+            store.remove_unused(|| referenced_artwork(&self.connection))?;
+        let tx = self.connection.transaction()?;
+        for hash in removed_pictures {
+            tx.prepare_cached("DELETE FROM artwork WHERE hash = ?1")?
+                .execute([hash])?;
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+}
+
+/// Every picture hash the library still needs, including covers the journal keeps so undo can
+/// write them back.
+fn referenced_artwork(connection: &Connection) -> Result<HashSet<String>, DbError> {
+    let mut referenced: HashSet<String> = connection
+        .prepare(
+            "SELECT artwork_hash FROM asset WHERE artwork_hash IS NOT NULL
+             UNION SELECT artwork_hash FROM user_artwork
+             UNION SELECT artwork_hash FROM proposed_artwork
+             UNION SELECT artwork_hash FROM artwork_source WHERE artwork_hash IS NOT NULL",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut journal = connection.prepare(
+        "SELECT forward_json || ' ' || inverse_json FROM operation
+         UNION ALL SELECT forward_json || ' ' || inverse_json FROM operation_step
+         UNION ALL SELECT coalesce(prior_value, '') || ' ' || accepted_value
+             FROM operation_tag_decision WHERE field = 'artwork'",
+    )?;
+    let mut rows = journal.query([])?;
+    while let Some(row) = rows.next()? {
+        let text: String = row.get(0)?;
+        referenced.extend(artwork_hashes_in(&text).map(str::to_owned));
+    }
+    Ok(referenced)
 }
 
 pub(crate) fn accept_proposed_artwork_in_tx(
