@@ -375,3 +375,52 @@ fn only_a_suggestion_the_user_can_take_keeps_a_track_waiting() {
         "the user's own genre is kept"
     );
 }
+
+#[test]
+fn analysis_and_online_proposals_each_replace_only_their_own() {
+    let mut db = library(&[scanned("a.flac", &[(TagField::Title, "Song")])]);
+    let analysed = |field, value: &str| Proposal {
+        provider: "analysis".to_owned(),
+        audio_matched: false,
+        ..proposal(field, value, 0.8)
+    };
+    db.store_proposals(1, &[proposal(TagField::Artist, "Online Artist", 0.9)])
+        .unwrap();
+    db.store_analysis_proposals(&[1], |_, _| {
+        vec![
+            analysed(TagField::Bpm, "124"),
+            analysed(TagField::Key, "8A"),
+        ]
+    })
+    .unwrap();
+    db.accept_proposals(1, &[TagField::Key]).unwrap();
+
+    // A new online match keeps the analysis proposals.
+    db.store_proposals(1, &[proposal(TagField::Album, "Album", 0.9)])
+        .unwrap();
+    // A new analysis drops its own stale BPM, keeps the online album and the accepted key.
+    db.store_analysis_proposals(&[1], |_, _| Vec::new())
+        .unwrap();
+
+    let layers = db.tag_layers(1).unwrap().unwrap();
+    let mut left: Vec<(TagField, &str, ProposalStatus)> = layers
+        .proposals
+        .iter()
+        .map(|stored| {
+            (
+                stored.proposal.field,
+                stored.proposal.provider.as_str(),
+                stored.status,
+            )
+        })
+        .collect();
+    left.sort_by_key(|(field, _, _)| *field);
+    assert_eq!(
+        left,
+        [
+            (TagField::Album, "musicbrainz", ProposalStatus::Pending),
+            (TagField::Key, "analysis", ProposalStatus::Accepted),
+        ]
+    );
+    assert!(layers.user.contains(&(TagField::Key, "8A".to_owned())));
+}

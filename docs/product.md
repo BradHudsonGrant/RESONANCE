@@ -135,6 +135,8 @@ Every result records the analyser, its version and its parameters. The cache key
 
 User corrections are stored separately and always win. Re-analysis never deletes a correction.
 
+The analysed BPM, key and energy level are offered for the file's own tags as proposals from Analysis, with their confidence, beside online ones in the Prep review. The BPM comes from the track's grid, a corrected one over the automatic one, and is written as a whole number when the grid keeps a constant whole tempo to 0.01 BPM, else to one decimal. The key is written in the notation chosen in Settings, Camelot by default. Energy has no standard tag, so it is only proposed for the field picked in Settings (Comment or Composer), off by default. A field the user set is never proposed over, a new analysis replaces only its own pending proposals, and accepting writes through the journal, so it can be undone. Until then the table shows the analysed BPM and key as estimates where the file has none.
+
 Every value has a confidence. A low-confidence grid becomes a Prep item ("check grid") so it isn't trusted silently.
 
 The grid editor has a metronome, shift, halve, double, tap, set-downbeat, and a variable grid for vinyl rips that drift.

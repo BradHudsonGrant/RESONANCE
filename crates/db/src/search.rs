@@ -568,9 +568,9 @@ impl Database {
             .collect::<Result<Vec<String>, _>>()?;
 
         let (bpm_min, bpm_max): (Option<f64>, Option<f64>) = self.connection.query_row(
-            "SELECT MIN(tag_bpm), MAX(tag_bpm)
+            "SELECT MIN(COALESCE(tag_bpm, analysed_bpm)), MAX(COALESCE(tag_bpm, analysed_bpm))
              FROM asset
-             WHERE included = 1 AND tag_bpm IS NOT NULL",
+             WHERE included = 1",
             [],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
@@ -721,9 +721,17 @@ fn filter_target(column: LibraryColumn) -> FilterTarget {
         LibraryColumn::Composer => column_of("asset.tag_composer"),
         LibraryColumn::Remixer => column_of("asset.tag_remixer"),
         LibraryColumn::Mix => column_of("asset.tag_mix"),
-        LibraryColumn::Key => column_of("asset.tag_key"),
+        LibraryColumn::Key => FilterTarget::Column {
+            sql: "COALESCE(asset.tag_key, asset.analysed_key)",
+            scale: 1.0,
+            missing: Some("(asset.tag_key IS NULL AND asset.analysed_key IS NULL)"),
+        },
         LibraryColumn::Format => column_of("asset.format"),
-        LibraryColumn::Bpm => column_of("asset.tag_bpm"),
+        LibraryColumn::Bpm => FilterTarget::Column {
+            sql: "COALESCE(asset.tag_bpm, asset.analysed_bpm)",
+            scale: 1.0,
+            missing: Some("(asset.tag_bpm IS NULL AND asset.analysed_bpm IS NULL)"),
+        },
         LibraryColumn::Year => column_of("asset.tag_year"),
         LibraryColumn::Time => FilterTarget::Column {
             sql: "asset.duration_ms",
@@ -1244,8 +1252,8 @@ fn sort_terms(
         }
         TrackSortField::Title => column("asset.sort_title"),
         TrackSortField::Artist => nullable("asset.sort_artist"),
-        TrackSortField::Bpm => nullable("asset.tag_bpm"),
-        TrackSortField::Key => nullable("asset.sort_key"),
+        TrackSortField::Bpm => nullable("COALESCE(asset.tag_bpm, asset.analysed_bpm)"),
+        TrackSortField::Key => nullable("COALESCE(asset.sort_key, asset.analysed_sort_key)"),
         TrackSortField::Duration => nullable("asset.duration_ms"),
         TrackSortField::Added => vec![format!("track.added_ns {dir}"), format!("track.id {dir}")],
         TrackSortField::Album => nullable("asset.tag_album"),

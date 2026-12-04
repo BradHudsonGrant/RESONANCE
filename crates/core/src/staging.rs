@@ -247,7 +247,8 @@ impl FieldDiff {
 }
 
 /// Every staged field of one track: what it shows now, where that came from, and what is
-/// proposed.
+/// proposed. A field outside [`STAGED_FIELDS`] is added after them when something is proposed
+/// for it, such as the energy level in the composer field.
 pub fn staging_diff(
     file: &[(TagField, String)],
     user: &[(TagField, String)],
@@ -258,8 +259,16 @@ pub fn staging_diff(
             .find(|(held, _)| *held == field)
             .map(|(_, value)| value.clone())
     };
+    let mut extra: Vec<TagField> = proposals
+        .iter()
+        .map(|stored| stored.proposal.field)
+        .filter(|field| !STAGED_FIELDS.contains(field))
+        .collect();
+    extra.sort();
+    extra.dedup();
     STAGED_FIELDS
         .into_iter()
+        .chain(extra)
         .map(|field| {
             let user_value = find(user, field);
             let (current_value, current_provenance) = match user_value {
@@ -490,6 +499,17 @@ mod tests {
         let year = diff_of(&diff, TagField::Year);
         assert_eq!(year.current_value, None);
         assert_eq!(year.current_provenance, None);
+    }
+
+    #[test]
+    fn a_proposed_field_outside_the_staged_list_joins_the_diff_after_it() {
+        let proposals = [pending(TagField::Composer, "Energy 4", 0.8)];
+        let diff = staging_diff(&[], &[], &proposals);
+        assert_eq!(diff.len(), STAGED_FIELDS.len() + 1);
+        let composer = diff.last().unwrap();
+        assert_eq!(composer.field, TagField::Composer);
+        assert!(composer.changes());
+        assert_eq!(staging_diff(&[], &[], &[]).len(), STAGED_FIELDS.len());
     }
 
     #[test]

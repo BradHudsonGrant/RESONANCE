@@ -367,6 +367,11 @@
                 {#if offered}{field.proposed_value || 'Clear'}{:else if field.changes}<span
                     class="kept">{field.proposed_value}</span
                   >{/if}
+                {#if field.changes && field.provider === 'analysis' && field.confidence !== null}<span
+                    class="source"
+                    >{formatProviderName(field.provider)}
+                    <span class="numeric">{percent(field.confidence)}</span></span
+                  >{/if}
               </td>
               <td class="action">
                 {#if offered}
@@ -569,6 +574,11 @@
   .confidence {
     font-size: var(--text-lg);
     color: var(--color-text);
+  }
+  .source {
+    margin-inline-start: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-2);
   }
   .hero-actions {
     display: flex;

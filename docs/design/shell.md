@@ -10,7 +10,7 @@ The shell is the frame around every space: the top bar, the sidebar, the command
 - Right, 20 px from the edge: three 28 px icon buttons with 18 px icons in Text 2, 30 px apart centre to centre.
   - Audio status. Opens the audio device and latency popover. Live in M7.
   - Activity. Opens the job queue and undo history as a sheet. Live in M2. Each active job has Pause (Resume once paused) and Cancel. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job also names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases) in 11 px Text 2, and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
-  - Settings. Opens settings as a sheet. #51 gives it the theme switch (Dark, Light, System). Sources arrive in M2, provider keys and the key notation (Camelot, Open Key, Musical; #126) in M3, and audio and MIDI devices in M7.
+  - Settings. Opens settings as a sheet. #51 gives it the theme switch (Dark, Light, System). Sources arrive in M2, provider keys and the key notation (Camelot, Open Key, Musical; #126) in M3, the field analysed energy is proposed for (Off, Comment, Composer; #209) in M5, and audio and MIDI devices in M7.
 
 Activity and Settings sit here, as `concept-dark.png` shows, and not at the foot of the sidebar ([ADR 0012](../adr/0012-concept-boards-as-design-target.md)).
 

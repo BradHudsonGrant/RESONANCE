@@ -3,4 +3,4 @@
 /**
  * Which layer a value shows from.
  */
-export type TagProvenance = "file" | "user";
+export type TagProvenance = "file" | "user" | "analysis";
