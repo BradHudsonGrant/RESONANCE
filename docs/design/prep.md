@@ -46,7 +46,7 @@ The review pane answers one question first: is this the right release?
 
 A track that has not been searched offers **Find a match**. A track with no match offers **Search again** and the link box.
 
-The footer holds the actions. **Accept N changes** writes every suggestion, so the track leaves To review. **Skip** sets every suggestion aside. **Edit tags**, **Write edits** (when library edits are waiting for the file) and **Rename file** apply to the ticked tracks, or to this track when none are ticked. After a save, **Undo** restores the files. Activity keeps the history.
+The footer holds the actions. **Accept N changes** writes every suggestion, so the track leaves To review. **Skip** sets every suggestion aside. While an action runs, the line above the list says what it is doing, such as Saving and the track's title, and the buttons wait. It then says what was saved, or why nothing was. **Edit tags**, **Write edits** (when library edits are waiting for the file) and **Rename file** apply to the ticked tracks, or to this track when none are ticked. After a save, **Undo** restores the files. Activity keeps the history.
 
 If a file has changed or cannot be written, Prep lists it with the reason and keeps its suggestions waiting.
 

@@ -18,8 +18,8 @@ use resonance_db::Database;
 use resonance_fixtures::audio_file::pcm16;
 use resonance_fixtures::signal::Signal;
 use resonance_library::identity::{
-    AUDIO_DECODER_VERSION, compute_byte_hash, compute_identity, extract_pcm_wav_excerpt,
-    fingerprint_audio_bytes, fingerprint_file_full, identify_pending,
+    AUDIO_DECODER_VERSION, compute_audio_hash, compute_byte_hash, compute_identity,
+    extract_pcm_wav_excerpt, fingerprint_audio_bytes, fingerprint_file_full, identify_pending,
 };
 use resonance_library::scan::scan;
 use rusty_chromaprint::{Configuration, FingerprintCompressor};
@@ -186,6 +186,11 @@ fn lossless_wav_flac_aiff_24bit_and_retagged_copies_share_one_audio_hash_without
             id.audio.as_ref(),
             Some(baseline_audio),
             "audio_hash mismatch for {path:?}"
+        );
+        assert_eq!(
+            compute_audio_hash(path).expect("audio hash").as_ref(),
+            Some(baseline_audio),
+            "the hash alone differs for {path:?}"
         );
         assert_eq!(
             id.chromaprint.as_ref(),
