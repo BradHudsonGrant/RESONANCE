@@ -7,11 +7,10 @@ import type { CopyFile } from '../ipc/bindings/CopyFile';
 import type { TrackCopies } from '../ipc/bindings/TrackCopies';
 import type { TrackQuality } from '../ipc/bindings/TrackQuality';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
-import { fakeFilters, fakeLibrary, fakeTableLayout, fakeTrack } from './fake-library';
+import { fakeFilters, fakeLibrary, fakeTableLayout, fakeTrack, pagesFrom } from './fake-library';
 import { audioSummary, trackSeed } from './format';
 import Inspector from './Inspector.svelte';
 import Library from './Library.svelte';
-import { TrackPages } from './track-pages.svelte';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
@@ -74,7 +73,7 @@ describe('Library', () => {
 
   it('toggles filter pills and returns to all tracks when an active pill is clicked again', async () => {
     const queries: TrackQuery[] = [];
-    const pages = new TrackPages((offset, limit, query) => {
+    const pages = pagesFrom((offset, limit, query) => {
       if (query) queries.push(query);
       const count = query?.pill === 'favourites' ? 2 : 12;
       return Promise.resolve({
@@ -111,7 +110,7 @@ describe('Library', () => {
 
   it('cycles column sort headers, toggles row favourites and opens the filter drawer', async () => {
     const queries: TrackQuery[] = [];
-    const pages = new TrackPages((offset, limit, query) => {
+    const pages = pagesFrom((offset, limit, query) => {
       if (query) queries.push(query);
       return Promise.resolve({
         total: 4,
@@ -179,7 +178,7 @@ describe('Library', () => {
   });
 
   it('shows a distinct no-matches empty state when filtered results are empty and clears all filters', async () => {
-    const pages = new TrackPages((_offset, _limit, query) =>
+    const pages = pagesFrom((_offset, _limit, query) =>
       Promise.resolve({
         total: query?.text ? 0 : 3,
         library_total: 3,
@@ -219,7 +218,7 @@ describe('Library', () => {
   });
 
   it('shows a busy loading state while reading the library', () => {
-    const pages = new TrackPages(() => new Promise(() => {}));
+    const pages = pagesFrom(() => new Promise(() => {}));
     pages.load();
 
     render(Library, { pages, onscan: vi.fn() });
@@ -228,7 +227,7 @@ describe('Library', () => {
   });
 
   it('says what went wrong and offers to try again', async () => {
-    const pages = new TrackPages(() =>
+    const pages = pagesFrom(() =>
       Promise.reject(new CoreError('disconnected', 'The core is not running.')),
     );
     await pages.load();
@@ -240,7 +239,7 @@ describe('Library', () => {
   });
 
   it('shows active collection breadcrumb, empty collection state and keeps collection when clearing filters', async () => {
-    const pages = new TrackPages((_offset, _limit, query) =>
+    const pages = pagesFrom((_offset, _limit, query) =>
       Promise.resolve({
         total: query?.text ? 0 : 0,
         library_total: 4,
@@ -267,7 +266,7 @@ describe('Library', () => {
   });
 
   it('supports multi-select checkboxes, Shift+Arrow range ticks, shortcuts and row actions', async () => {
-    const pages = new TrackPages(async () => ({
+    const pages = pagesFrom(async () => ({
       total: 3,
       library_total: 3,
       offset: 0,
@@ -408,12 +407,12 @@ describe('Library', () => {
     const selectAll = screen.getByRole('button', { name: 'Select all' });
     expect(selectAll.getAttribute('aria-disabled')).toBe('false');
     await fireEvent.click(selectAll);
-    expect(screen.getByText('4 selected')).toBeTruthy();
+    expect(await screen.findByText('4 selected')).toBeTruthy();
     // It stays in place, disabled, so the buttons beside it do not shift.
     expect(screen.getByRole('button', { name: 'Select all' })).toBe(selectAll);
     expect(selectAll.getAttribute('aria-disabled')).toBe('true');
     await fireEvent.click(selectAll);
-    expect(screen.getByText('4 selected')).toBeTruthy();
+    expect(await screen.findByText('4 selected')).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByRole('region', { name: 'Selected tracks' })).toBeNull();
@@ -421,7 +420,7 @@ describe('Library', () => {
 
     // Ctrl+A selects all loaded tracks; header checkbox deselects all; empty viewport click deselects.
     await fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
-    expect(screen.getByText('4 selected')).toBeTruthy();
+    expect(await screen.findByText('4 selected')).toBeTruthy();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Deselect all tracks' }));
     expect(screen.queryByRole('region', { name: 'Selected tracks' })).toBeNull();
     expect(selectedRows()).toHaveLength(0);

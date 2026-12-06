@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use resonance_core::identify::Step;
 use resonance_core::library::TagField;
 use resonance_core::prep::{
-    PrepStage, TextCase, find_and_replace_edits, fix_case_edits, parent_folder, release_edits_from,
+    PrepStage, TextCase, clear_edits, find_and_replace_edits, fix_case_edits, parent_folder,
+    release_edits_from, set_edits,
 };
 use resonance_core::staging::{effective_tags, fields_to_accept_above, staging_diff};
 use rusqlite::{OptionalExtension, params};
@@ -20,11 +21,10 @@ use crate::{Database, DbError};
 /// A batch tag tool run across a selection, release or Prep batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BatchTagOperation {
-    /// Sets or clears one or more fields (`Some("")` blanks the file's value; `None` hands back
-    /// to the file).
-    SetFields {
-        edits: Vec<(TagField, Option<String>)>,
-    },
+    /// Sets one or more fields. A blank value changes nothing.
+    SetFields { edits: Vec<(TagField, String)> },
+    /// Blanks `fields`, hiding the file's values.
+    ClearFields { fields: Vec<TagField> },
     /// Replaces text across `fields` (or all text fields when empty).
     FindAndReplace {
         fields: Vec<TagField>,
@@ -353,25 +353,18 @@ impl Database {
 
             match operation {
                 BatchTagOperation::SetFields { edits } => {
-                    for (field, value) in edits {
-                        let changes = match value {
-                            Some(val) => current_of(*field) != Some(val.as_str()),
-                            None => layers.user.iter().any(|(held, _)| *held == *field),
-                        };
-                        if !changes {
-                            continue;
-                        }
+                    for (field, next) in set_edits(&effective, edits) {
                         track_changed_fields += 1;
                         if !dry_run {
-                            match value {
-                                Some(val) => write_user_tag(&tx, track_id, *field, val, now)?,
-                                None => {
-                                    tx.prepare_cached(
-                                        "DELETE FROM user_tag WHERE track_id = ?1 AND field = ?2",
-                                    )?
-                                    .execute(params![track_id, field.name()])?;
-                                }
-                            }
+                            write_user_tag(&tx, track_id, field, &next, now)?;
+                        }
+                    }
+                }
+                BatchTagOperation::ClearFields { fields } => {
+                    for (field, blank) in clear_edits(&effective, fields) {
+                        track_changed_fields += 1;
+                        if !dry_run {
+                            write_user_tag(&tx, track_id, field, &blank, now)?;
                         }
                     }
                 }

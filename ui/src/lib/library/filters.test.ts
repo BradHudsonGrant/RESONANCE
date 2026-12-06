@@ -12,11 +12,11 @@ import {
   fakeTrack,
   MISSING_GENRE,
   settled,
+  pagesFrom,
 } from './fake-library';
 import FilterDrawer from './FilterDrawer.svelte';
 import { FilterState, type FiltersClient } from './filters.svelte';
 import Library from './Library.svelte';
-import { TrackPages } from './track-pages.svelte';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
@@ -108,7 +108,7 @@ describe('Filter builder', () => {
 
 async function library() {
   const queries: TrackQuery[] = [];
-  const pages = new TrackPages((offset, limit, query) => {
+  const pages = pagesFrom((offset, limit, query) => {
     queries.push(query);
     return Promise.resolve({
       total: query.filters?.length ? 2 : 4,

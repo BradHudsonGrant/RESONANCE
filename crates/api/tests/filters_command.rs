@@ -142,6 +142,40 @@ fn prep_select_all_covers_every_page_and_respects_missing_tags_and_selection() {
 }
 
 #[test]
+fn track_ids_follow_the_rows_of_the_same_query() {
+    let api = library();
+    let rows = |query: &Value| match call(
+        &api,
+        json!({"command":"tracks","params":{"offset":0,"limit":200,"query":query}}),
+    ) {
+        Response::Tracks(page) => page.tracks.iter().map(|t| t.id).collect::<Vec<_>>(),
+        _ => panic!("expected tracks"),
+    };
+    let ids = |query: &Value, offset: u32, limit: Value| match call(
+        &api,
+        json!({"command":"track_ids","params":{"offset":offset,"limit":limit,"query":query}}),
+    ) {
+        Response::TrackIds(ids) => ids,
+        _ => panic!("expected track IDs"),
+    };
+    for query in [
+        Value::Null,
+        json!({"sort":"title","direction":"desc"}),
+        json!({"sort":"genre","direction":"asc"}),
+        json!({"filters":[parse(&api,"/missing genre").term]}),
+    ] {
+        let shown = rows(&query);
+        assert!(!shown.is_empty());
+        assert_eq!(ids(&query, 0, Value::Null), shown, "{query}");
+        assert_eq!(
+            ids(&query, 1, json!(2)),
+            shown[1..shown.len().min(3)],
+            "{query}"
+        );
+    }
+}
+
+#[test]
 fn a_filter_that_does_not_suit_its_column_is_refused() {
     let api = library();
     let error = api

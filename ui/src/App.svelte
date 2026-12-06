@@ -57,8 +57,9 @@
 
   const commandInput = 'command-bar';
   const overviews = new TrackOverviews(fetchOverviews);
-  const pages = new TrackPages((offset, limit, query) =>
-    core.call('tracks', { offset, limit, query }),
+  const pages = new TrackPages(
+    (offset, limit, query) => core.call('tracks', { offset, limit, query }),
+    (offset, limit, query) => core.call('track_ids', { offset, limit, query }),
   );
   const tableLayout = new TableLayoutState(
     () => core.call('table_layout'),

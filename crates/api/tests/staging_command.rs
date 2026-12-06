@@ -349,6 +349,31 @@ fn prep_queue_and_batch_tools_fix_case_replace_text_and_apply_release_fields() {
     assert_eq!(value_of(&after_second, TagName::CatNo), Some("VEC001"));
     assert_eq!(value_of(&after_second, TagName::Year), Some("2024"));
 
+    let batch = |command: &str, track_ids: &[i64], tool: serde_json::Value| {
+        api.handle(request(json!({
+            "command": command,
+            "params": { "track_ids": track_ids, "tool": tool }
+        })))
+    };
+    let genre = |value: &str| json!({ "kind": "set_fields", "edits": [{ "field": "genre", "value": value }] });
+    let clear_genre = json!({ "kind": "clear_fields", "fields": ["genre"] });
+    batch("apply_batch_tag", &ids[..1], genre("House")).unwrap();
+
+    for command in ["preview_batch_tag", "apply_batch_tag"] {
+        let empty = batch(command, &ids, genre("  ")).expect_err("an empty value is refused");
+        assert_eq!(empty.code, ErrorCode::BadRequest);
+    }
+    assert_eq!(value_of(&diff(&api, ids[0]), TagName::Genre), Some("House"));
+
+    let Response::PreviewBatchTag(clearing) =
+        batch("preview_batch_tag", &ids, clear_genre.clone()).unwrap()
+    else {
+        panic!("expected a batch preview");
+    };
+    assert_eq!(clearing.tracks, 1, "the second track has no genre to clear");
+    batch("apply_batch_tag", &ids, clear_genre).unwrap();
+    assert_eq!(value_of(&diff(&api, ids[0]), TagName::Genre), None);
+
     let bad = api
         .handle(Request::AcceptPrepItems {
             track_ids: vec![ids[0], ids[1]],

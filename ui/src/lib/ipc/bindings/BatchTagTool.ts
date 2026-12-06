@@ -3,4 +3,4 @@ import type { TagName } from "./TagName";
 import type { TextCaseName } from "./TextCaseName";
 import type { UserTagEdit } from "./UserTagEdit";
 
-export type BatchTagTool = { "kind": "set_fields", edits: Array<UserTagEdit>, } | { "kind": "find_and_replace", fields: Array<TagName>, find: string, replace: string, case_sensitive: boolean, } | { "kind": "fix_case", fields: Array<TagName>, text_case: TextCaseName, } | { "kind": "apply_release_fields", source_track_id: number, fields: Array<TagName>, };
+export type BatchTagTool = { "kind": "set_fields", edits: Array<UserTagEdit>, } | { "kind": "clear_fields", fields: Array<TagName>, } | { "kind": "find_and_replace", fields: Array<TagName>, find: string, replace: string, case_sensitive: boolean, } | { "kind": "fix_case", fields: Array<TagName>, text_case: TextCaseName, } | { "kind": "apply_release_fields", source_track_id: number, fields: Array<TagName>, };
