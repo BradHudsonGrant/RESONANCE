@@ -1,22 +1,27 @@
 <script lang="ts" module>
   import type { IconName } from '../design/Icon.svelte';
 
-  export type SpaceName = 'Library' | 'Prep' | 'Sets' | 'Mix' | 'Replay';
+  export type SpaceName = 'Library' | 'Prep' | 'Mix';
 
   export interface Space {
     name: SpaceName;
     icon: IconName;
-    /** The milestone that builds it. Missing once the space exists. */
-    arrives?: string;
+    /** The number key that opens it, on its own or with Ctrl. */
+    key: string;
+    /** What the command bar calls opening it. */
+    command: string;
   }
 
-  /** In sidebar order. The number keys 1 to 5 follow it. */
+  /**
+   * The spaces that work, in sidebar order. The sidebar, the number keys and the command bar all
+   * read this list. Mix is still the spike, so only development builds have it until M7.
+   */
   export const spaces: Space[] = [
-    { name: 'Library', icon: 'library' },
-    { name: 'Prep', icon: 'prep' },
-    { name: 'Sets', icon: 'sets', arrives: 'M10' },
-    { name: 'Mix', icon: 'mix' },
-    { name: 'Replay', icon: 'replay', arrives: 'M9' },
+    { name: 'Library', icon: 'library', key: '1', command: 'Go to the library' },
+    { name: 'Prep', icon: 'prep', key: '2', command: 'Go to Prep' },
+    ...(import.meta.env.DEV
+      ? [{ name: 'Mix', icon: 'mix', key: '4', command: 'Go to Mix' } as const]
+      : []),
   ];
 </script>
 
@@ -120,9 +125,6 @@
   );
   const manualCollections = $derived(collections.filter((col) => !col.mirror));
   const playlists = $derived(collections.filter((col) => col.mirror));
-
-  // Only the first space still to come takes focus, so Tab does not stop on every placeholder.
-  const firstToCome = spaces.find((space) => space.arrives)?.name;
 
   $effect(() => {
     if (creating && createInput) createInput.focus();
@@ -352,28 +354,23 @@
   </div>
 {/snippet}
 
-{#snippet spaceButton(space: Space, index: number)}
-  {@const tooltipText = space.arrives
-    ? `${space.name} arrives in ${space.arrives}`
-    : space.name === 'Library' && activeCollection
+{#snippet spaceButton(space: Space)}
+  {@const tooltipText =
+    space.name === 'Library' && activeCollection
       ? `Library · ${activeCollection.name}`
       : space.name === 'Prep' && prepCount != null && prepCount > 0
         ? `Prep · ${prepCount.toLocaleString('en-GB')} pending`
         : space.name}
   {@const subActive = space.name === 'Library' && activeCollectionId != null}
-  <Tooltip text={tooltipText} shortcut={space.arrives ? undefined : String(index + 1)} side="right">
+  <Tooltip text={tooltipText} shortcut={space.key} side="right">
     <button
       type="button"
       class={['space', { 'sub-active': subActive }]}
       aria-label={space.name}
       aria-current={space.name === activeSpace ? 'page' : undefined}
-      aria-disabled={space.arrives ? 'true' : undefined}
-      tabindex={space.arrives && space.name !== firstToCome ? -1 : undefined}
       onclick={() => {
-        if (!space.arrives) {
-          if (space.name === 'Library') onSelectCollection?.(null);
-          onSelectSpace(space.name);
-        }
+        if (space.name === 'Library') onSelectCollection?.(null);
+        onSelectSpace(space.name);
       }}
     >
       <Icon name={space.icon} size="sm" />
@@ -408,8 +405,8 @@
   </div>
 
   <div class="spaces">
-    {#each spaces as space, index (space.name)}
-      {@render spaceButton(space, index)}
+    {#each spaces as space (space.name)}
+      {@render spaceButton(space)}
       {#if space.name === 'Library'}
         <div class="collections">
           <div class="collections-head">
@@ -744,7 +741,7 @@
       color var(--duration-fast) var(--ease-out);
   }
 
-  .space:hover:not([aria-disabled='true']) {
+  .space:hover {
     color: var(--color-text);
   }
 
@@ -762,11 +759,6 @@
     width: var(--selection-bar-width);
     background: var(--color-accent);
     content: '';
-  }
-
-  .space[aria-disabled='true'] {
-    color: var(--color-muted);
-    cursor: default;
   }
 
   .space.sub-active[aria-current='page'] {
@@ -1036,10 +1028,6 @@
   }
 
   @media (forced-colors: active) {
-    .space[aria-disabled='true'] {
-      color: GrayText;
-    }
-
     .collection-row.active {
       outline: var(--border-width) solid Highlight;
     }

@@ -305,40 +305,16 @@ describe('Sidebar', () => {
     onCollapse: vi.fn(),
   };
 
-  it('lists the five spaces in order, with the active one current', () => {
+  it('lists the spaces that work in order, with the active one current', () => {
     render(Sidebar, { ...props, prepCount: 14 });
 
-    expect(spaces.map((space) => space.name)).toEqual(['Library', 'Prep', 'Sets', 'Mix', 'Replay']);
+    expect(spaces.map((space) => space.name)).toEqual(['Library', 'Prep', 'Mix']);
     expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe(
       'page',
     );
     expect(screen.getByText('12,846')).toBeTruthy();
     expect(screen.getByText('14')).toBeTruthy();
     expect(tooltipTexts().some((text) => text?.includes('Prep · 14 pending'))).toBe(true);
-  });
-
-  it('names the milestone of each space still to come, and does not open it', async () => {
-    const onSelectSpace = vi.fn();
-    render(Sidebar, { ...props, onSelectSpace });
-
-    for (const name of ['Sets', 'Replay']) {
-      expect(screen.getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
-    }
-    await fireEvent.click(screen.getByRole('button', { name: 'Sets' }));
-    expect(onSelectSpace).not.toHaveBeenCalled();
-
-    const tooltips = tooltipTexts();
-    expect(tooltips.some((text) => text?.includes('Sets arrives in M10'))).toBe(true);
-    expect(tooltips.some((text) => text?.includes('Replay arrives in M9'))).toBe(true);
-  });
-
-  it('keeps only the first space still to come in the Tab order', () => {
-    render(Sidebar, props);
-
-    expect(screen.getByRole('button', { name: 'Prep' }).tabIndex).toBe(0);
-    expect(screen.getByRole('button', { name: 'Sets' }).tabIndex).toBe(0);
-    expect(screen.getByRole('button', { name: 'Replay' }).tabIndex).toBe(-1);
-    expect(screen.getByRole('button', { name: 'New collection' }).tabIndex).toBe(0);
   });
 
   it('opens a space that exists', async () => {

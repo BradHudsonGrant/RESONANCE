@@ -175,7 +175,7 @@ Then the fixes that need no new structure:
 - [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
 - [ ] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240))
 - [ ] The activity line ([#241](https://github.com/BradHudsonGrant/RESONANCE/issues/241))
-- [ ] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261))
+- [x] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261)). Evidence: merged in [#281](https://github.com/BradHudsonGrant/RESONANCE/pull/281); `release-spaces.test.ts` checks the sidebar, the keys and the command bar with the development flag off
 - [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))
 - [ ] The selected track stays when the sort or search changes ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)), and the keyboard goes from search to the table and back between spaces ([#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269))
 - [ ] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271))
