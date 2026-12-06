@@ -10,6 +10,9 @@ This page is the target for the v0.7.0 overhaul ([ADR 0036](../adr/0036-one-libr
 - **Modes change the tools, not the frame.** The sidebar, the search box, the selection, the player and the inspector header look and work the same in every mode and space.
 - **Every click answers.** Anything that starts work shows in the activity line at once and says how it ended. Nothing needs a panel opened to find out.
 - **Out of the way when not needed.** Popovers, menus and sheets close on a click outside or on Escape. Nothing has a Done button.
+- **The DJ keeps their place.** The selected track stays through a sort, a change of space and any search that still finds it, and the app opens laid out as it was left ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268), [#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269), [#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274)).
+- **Everything can be undone or asks first.** Files, tags and playlists share one undo ([#270](https://github.com/BradHudsonGrant/RESONANCE/issues/270)). Only what can't be undone asks.
+- **Dragging is never the only way.** Whatever can be dragged can also be moved from a menu and with the keyboard.
 - **Nothing that isn't used.** A control that does nothing in a space isn't shown there. A setting nobody changes isn't offered.
 
 ## The journey
@@ -165,7 +168,7 @@ A page in the workspace, not a sheet. Sections on the left, a search box at the 
 
 | Section | Holds |
 | --- | --- |
-| General | Theme, key notation, keyboard shortcuts |
+| General | Theme, interface size ([#275](https://github.com/BradHudsonGrant/RESONANCE/issues/275)), key notation, keyboard shortcuts |
 | Music folders | Folders and subfolders, watching, Check for changes |
 | Tags and look-up | Write changes into files (always or ask), providers and keys, file name template, the field energy is written to |
 | Analysis | Analyse new tracks automatically, the processor analysis runs on |
@@ -226,6 +229,16 @@ Quick filter recommendations move to the quick filters' own menu. Convert and re
 | Analysis order | [#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260) |
 | Hiding spaces not built | [#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261) |
 | Usability task script | [#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262) |
+| Select all and Shift ranges | [#266](https://github.com/BradHudsonGrant/RESONANCE/issues/266) |
+| Empty batch edits | [#267](https://github.com/BradHudsonGrant/RESONANCE/issues/267) |
+| Keeping the selected track | [#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268) |
+| Keyboard between search, table and spaces | [#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269) |
+| Undo for playlist edits | [#270](https://github.com/BradHudsonGrant/RESONANCE/issues/270) |
+| Tooltips | [#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271) |
+| High contrast, focus ring and player errors | [#272](https://github.com/BradHudsonGrant/RESONANCE/issues/272) |
+| Click areas in the table | [#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273) |
+| Opening the way it was left | [#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274) |
+| Interface size | [#275](https://github.com/BradHudsonGrant/RESONANCE/issues/275) |
 | Importing playlists (v0.8.0) | [#263](https://github.com/BradHudsonGrant/RESONANCE/issues/263) |
 | Mix with the library and playlists (v0.8.0) | [#254](https://github.com/BradHudsonGrant/RESONANCE/issues/254) |
 | Blend preview (v0.8.0) | [#255](https://github.com/BradHudsonGrant/RESONANCE/issues/255) |
@@ -235,4 +248,3 @@ Quick filter recommendations move to the quick filters' own menu. Convert and re
 - A played history from Mix, so "not played in the last month" is a filter.
 - Pinning one track in the inspector to compare it with the selected one.
 - Dragging a row straight onto a deck in Mix.
-- Undo for playlist edits through the same history as file changes.
