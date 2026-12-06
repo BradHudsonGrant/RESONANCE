@@ -162,7 +162,7 @@ First, the bugs and the measure:
 
 - [x] Design for the overhaul ([#232](https://github.com/BradHudsonGrant/RESONANCE/issues/232)). Evidence: merged in [#264](https://github.com/BradHudsonGrant/RESONANCE/pull/264); ADR 0036 and `docs/design/journey.md`.
 - [x] The grid editor draws the analysed waveform ([#233](https://github.com/BradHudsonGrant/RESONANCE/issues/233)). Evidence: merged in [#265](https://github.com/BradHudsonGrant/RESONANCE/pull/265); the editor reads the grid again when analysis finishes, a failed waveform says why under the lane, `grid-editor.test.ts` and `local_socket.rs` cover both
-- [ ] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234))
+- [x] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234)). Evidence: merged in [#278](https://github.com/BradHudsonGrant/RESONANCE/pull/278); a save to a 15 MB MP3 takes 3 s instead of 13 s in the development core and says what it is doing, `prep.test.ts` covers a slow, a refused and a background-refresh save
 - [ ] Select all and Shift ranges tick every track ([#266](https://github.com/BradHudsonGrant/RESONANCE/issues/266))
 - [ ] An empty batch edit changes nothing ([#267](https://github.com/BradHudsonGrant/RESONANCE/issues/267))
 - [ ] A timed task script, run once on the current build ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262))

@@ -152,6 +152,12 @@
   let notice = $state('');
   let failures = $state<TagWriteReport['failed']>([]);
   let busy = $state(false);
+  /** What a running action is doing, shown while it holds the buttons. */
+  let working = $state('');
+  // An action's own rows are being read again. The buttons wait for them, so a second click never
+  // acts on values that were just saved. Other library changes don't hold the buttons: the review
+  // token catches a stale row.
+  let settling = $state(false);
   let linkBusy = $state(false);
   /** The track the store window was opened for, and the release page it shows now. */
   let storeTarget = $state<number | null>(null);
@@ -361,6 +367,7 @@
           if (hadFocus && active != null) keyboardTarget = active;
         }
         reloading = false;
+        settling = false;
         loading = false;
         void focusKeyboardRow();
       })
@@ -371,6 +378,7 @@
         activeId = null;
         loadError = message(err);
         reloading = false;
+        settling = false;
         loading = false;
       });
   });
@@ -513,18 +521,24 @@
   function updateItem(updated: PrepItem) {
     byId = { ...byId, [updated.track.id]: updated };
   }
-  async function run(action: () => Promise<void>) {
+  function reloadRows() {
+    settling = true;
+    refresh++;
+  }
+  async function run(doing: string, action: () => Promise<void>) {
     if (busy) return;
     busy = true;
+    working = doing;
     failures = [];
     notice = '';
     try {
       await action();
     } catch (err) {
       notice = message(err);
-      refresh++;
+      reloadRows();
     } finally {
       busy = false;
+      working = '';
     }
   }
   function recordSave(report: AcceptedTagWriteReport, track: number | null) {
@@ -537,8 +551,8 @@
     notice = formatSaveNotice(report);
   }
   function acceptTrack(item: PrepItem, fields: TagName[], includeArtwork: boolean) {
-    if (reloading || item.track.id !== activeId || (!fields.length && !includeArtwork)) return;
-    void run(async () => {
+    if (!fields.length && !includeArtwork) return;
+    void run('Saving ' + item.track.title, async () => {
       markOwnWrite();
       const report = await client.acceptAndWrite(
         [item.track.id],
@@ -547,33 +561,36 @@
         item.review_token,
       );
       recordSave(report, item.track.id);
-      refresh++;
+      reloadRows();
     });
   }
   function skipTrack(item: PrepItem) {
-    if (reloading || busy) return;
-    void run(async () => {
+    if (settling) return;
+    void run('Skipping ' + item.track.title, async () => {
       markOwnWrite();
       await client.skipItems([item.track.id], []);
       notice = 'Skipped ' + item.track.title;
-      refresh++;
+      reloadRows();
     });
   }
   function saveTicked() {
-    if (busy || reloading || !!loadError || !selectedCount) return;
-    void resolveSelectedIds().then((target) => {
-      if (!target.length) return;
-      void run(async () => {
-        markOwnWrite();
-        recordSave(await client.acceptAndWrite(target, null, true), null);
-        refresh++;
-      });
+    if (!!loadError || !selectedCount) return;
+    const ticked = selectedCount.toLocaleString('en-GB');
+    void run(`Saving ${ticked} ${selectedCount === 1 ? 'track' : 'tracks'}`, async () => {
+      const target = await resolveSelectedIds();
+      if (!target.length) {
+        notice = 'None of the ticked tracks are in this view';
+        return;
+      }
+      markOwnWrite();
+      recordSave(await client.acceptAndWrite(target, null, true), null);
+      reloadRows();
     });
   }
   function undo() {
     const saved = lastAction;
     if (!saved) return;
-    void run(async () => {
+    void run('Undoing the last save', async () => {
       const result = await client.undoOperation(saved.operation);
       markOwnWrite();
       if (saved.track !== null) clearChosenCover(saved.track);
@@ -584,14 +601,14 @@
           (result.restored === 1 ? ' file' : ' files')
         : 'Library changes undone';
       history = history.slice(0, -1);
-      refresh++;
+      reloadRows();
     });
   }
   function runOnlineSearch(target: number[]) {
     if (!target.length) return;
     searchingIds = new Set(target);
     searchSummary = null;
-    void run(async () => {
+    void run('Starting the search', async () => {
       const result = await client.identifyOnline(target, true);
       const done = result.recent.find((job) => job.kind === 'identify_online');
       const running = result.active.some((job) => job.kind === 'identify_online');
@@ -603,7 +620,7 @@
         markOwnWrite();
         await summariseSearch();
       }
-      refresh++;
+      reloadRows();
     });
   }
   function findMatches() {
@@ -621,16 +638,15 @@
     if (!searchBusy) runOnlineSearch([item.track.id]);
   }
   function chooseMatch(item: PrepItem, index: number) {
-    if (reloading || activeId !== item.track.id || index === item.selected_candidate) return;
-    void run(async () => {
+    if (index === item.selected_candidate) return;
+    void run('Changing the match', async () => {
       const updated = await client.selectCandidate(item.track.id, index, item.review_token);
       clearChosenCover(item.track.id);
       updateItem(updated);
     });
   }
   function useCover(item: PrepItem, index: number) {
-    if (reloading || activeId !== item.track.id) return;
-    void run(async () => {
+    void run('Fetching the cover', async () => {
       const updated = await client.useCandidateArtwork(
         item.track.id,
         index,
@@ -642,8 +658,7 @@
     });
   }
   function keepFileCover(item: PrepItem) {
-    if (reloading || activeId !== item.track.id) return;
-    void run(async () => {
+    void run('Keeping the cover in the file', async () => {
       markOwnWrite();
       const updated = await client.skipArtwork(item.track.id);
       chosenCoverByTrack = Object.fromEntries(
@@ -692,14 +707,14 @@
     if (busy || linkBusy) return false;
     linkBusy = true;
     let found = false;
-    await run(async () => {
+    await run('Looking up the link', async () => {
       try {
         const result = await client.identifyWithUrl(item.track.id, link);
         notice = formatUrlLookupNotice(result);
         if (result.best) {
           found = true;
           markOwnWrite();
-          refresh++;
+          reloadRows();
         }
       } finally {
         linkBusy = false;
@@ -708,7 +723,7 @@
     return found;
   }
   async function findOnStore(item: PrepItem, site: StoreSiteKind) {
-    await run(async () => {
+    await run('Opening the store search', async () => {
       const url = await client.storeSearchPage(item.track.id, site);
       if (!url) {
         notice = 'Add a title to search for first';
@@ -938,7 +953,7 @@
           <Button size="sm" onclick={clearTicks}>Clear</Button>
           <Button
             size="sm"
-            disabled={busy || reloading || !!loadError}
+            disabled={busy || settling || !!loadError}
             title="Save every suggestion for the ticked tracks (Shift+A)"
             onclick={saveTicked}>Save ticked</Button
           >
@@ -1012,11 +1027,11 @@
     </div>
   {/if}
 
-  {#if notice || failures.length}
-    <div class="feedback" hidden={detailOpen && !failures.length}>
-      <span role="status">{notice}</span>
+  {#if working || notice || failures.length}
+    <div class="feedback">
+      <span role="status">{working || notice}</span>
       {#if failures.length}
-        <details>
+        <details open={failures.length === 1}>
           <summary
             >{failures.length.toLocaleString('en-GB')}
             {failures.length === 1 ? 'file needs' : 'files need'} attention</summary
@@ -1080,7 +1095,7 @@
         <PrepReview
           bind:this={review}
           {item}
-          busy={busy || reloading}
+          busy={busy || settling}
           searching={searchBusy}
           {linkBusy}
           {compact}
@@ -1245,9 +1260,6 @@
     gap: var(--space-3);
     padding: var(--space-2) var(--space-4);
     border-bottom: var(--border-width) solid var(--color-border);
-  }
-  .feedback[hidden] {
-    display: none;
   }
   .feedback ul {
     margin: var(--space-2) 0 0;
