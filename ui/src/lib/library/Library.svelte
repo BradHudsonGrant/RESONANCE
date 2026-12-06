@@ -21,6 +21,7 @@
   import type { TrackOverviews } from './overviews.svelte';
   import { sameSort, sortQuery, TableLayoutState } from './table-layout.svelte';
   import { countActiveDrawerFilters, hasQueryFilters, type TrackPages } from './track-pages.svelte';
+  import { TrackSelection } from './track-selection.svelte';
   import TrackTable from './TrackTable.svelte';
 
   interface Props {
@@ -123,9 +124,36 @@
       if (!sameSort(pages.query, wanted)) void pages.setQuery({ ...pages.query, ...wanted });
     });
   });
-  let checkedCount = $state(0);
-  let allChecked = $state(false);
-  const selecting = $derived(checkedCount > 0);
+  const selection = untrack(() => new TrackSelection(pages));
+  const selecting = $derived(selection.size > 0 || selection.problem !== '');
+  // An action waits for the whole choice, so it never runs on the part that is loaded.
+  const actionable = $derived(selection.size > 0 && !selection.pending);
+  const selectionText = $derived.by(() => {
+    if (selection.problem) return selection.problem;
+    const count = selection.size.toLocaleString('en-GB') + ' selected';
+    return selection.hidden
+      ? `${count}, ${selection.hidden.toLocaleString('en-GB')} not in this view`
+      : count;
+  });
+
+  $effect(() => {
+    void pages.viewRevision;
+    untrack(() => void selection.viewChanged());
+  });
+
+  // Ticks belong to the collection they were made in, even when the next one has no rows to draw.
+  let tickedIn = untrack(() => pages.query.collection_id ?? null);
+  $effect(() => {
+    const collection = pages.query.collection_id ?? null;
+    if (collection === tickedIn) return;
+    tickedIn = collection;
+    untrack(() => selection.clear());
+  });
+
+  function clearSelection() {
+    if (table) table.clearSelection();
+    else selection.clear();
+  }
 
   let drawerOpen = $state(false);
   let drawerMounted = $state(false);
@@ -367,65 +395,72 @@
           onkeydown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              table?.clearSelection();
+              clearSelection();
             }
           }}
         >
-          <span class="selection-count numeric" aria-live="polite">{checkedCount} selected</span>
+          <span class="selection-count" aria-live="polite">{selectionText}</span>
           <Button
             variant="quiet"
             size="sm"
-            aria-disabled={allChecked}
+            aria-disabled={selection.all}
             onclick={() => {
-              if (!allChecked) table?.selectAllLoaded();
+              if (!selection.all) void selection.selectAll();
             }}
           >
             Select all
           </Button>
           <Button
             size="sm"
+            disabled={!actionable}
             onclick={(event) => table?.addSelectionToCollection(event.currentTarget)}
           >
             Add to collection
           </Button>
           {#if onopeninprep}
-            <Button size="sm" onclick={() => onopeninprep(table?.checkedTrackIds() ?? [])}>
+            <Button size="sm" disabled={!actionable} onclick={() => onopeninprep(selection.ids())}>
               Open in Prep
             </Button>
           {/if}
           {#if onidentifyonline}
-            <Button size="sm" onclick={() => onidentifyonline(table?.checkedTrackIds() ?? [])}>
+            <Button
+              size="sm"
+              disabled={!actionable}
+              onclick={() => onidentifyonline(selection.ids())}
+            >
               Look up online
             </Button>
           {/if}
           {#if onbatchtag}
-            <Button size="sm" onclick={() => onbatchtag(table?.checkedTrackIds() ?? [])}>
+            <Button size="sm" disabled={!actionable} onclick={() => onbatchtag(selection.ids())}>
               Batch tags
             </Button>
           {/if}
           {#if onrename}
             <Button
               size="sm"
+              disabled={!actionable}
               onclick={() =>
-                onrename(
-                  { kind: 'tracks', track_ids: table?.checkedTrackIds() ?? [] },
-                  'Selected tracks',
-                )}
+                onrename({ kind: 'tracks', track_ids: selection.ids() }, 'Selected tracks')}
             >
               Rename
             </Button>
           {/if}
           {#if ondelete}
-            <Button size="sm" onclick={() => ondelete(table?.checkedTrackIds() ?? [])}>
+            <Button size="sm" disabled={!actionable} onclick={() => ondelete(selection.ids())}>
               Move to bin
             </Button>
           {/if}
           {#if activeCollection && !activeCollection.mirror}
-            <Button size="sm" onclick={() => table?.removeSelectionFromCollection()}>
+            <Button
+              size="sm"
+              disabled={!actionable}
+              onclick={() => table?.removeSelectionFromCollection()}
+            >
               <span class="collection-name">Remove from {activeCollection.name}</span>
             </Button>
           {/if}
-          <Button variant="quiet" size="sm" onclick={() => table?.clearSelection()}>Clear</Button>
+          <Button variant="quiet" size="sm" onclick={() => clearSelection()}>Clear</Button>
         </div>
       </div>
     {/if}
@@ -478,8 +513,7 @@
     {:else}
       <TrackTable
         bind:this={table}
-        bind:checkedCount
-        bind:allChecked
+        {selection}
         {pages}
         {overviews}
         {progressiveStartup}
@@ -771,6 +805,7 @@
 
   .selection-count {
     min-width: 11ch;
+    font-variant-numeric: tabular-nums;
     margin-right: var(--space-2);
     color: var(--color-text);
     font-size: var(--text-sm);

@@ -567,16 +567,15 @@
   anchorEl={menuAnchor}
   label={menuShowFavourite ? 'Track actions' : 'Add to collection'}
   {collections}
-  selectedTracks={track ? [track] : []}
+  trackIds={track ? [track.id] : []}
+  loadedTracks={track ? [track] : []}
   {activeCollection}
   showFavourite={menuShowFavourite}
   onToggleFavourite={ontogglefavourite}
   onRelink={onrelink}
-  onOpenInPrep={menuShowFavourite && onopeninprep
-    ? (tracks) => tracks[0] && onopeninprep(tracks[0])
-    : undefined}
+  onOpenInPrep={menuShowFavourite && onopeninprep ? () => track && onopeninprep(track) : undefined}
   onIdentifyOnline={menuShowFavourite && onidentifyonline
-    ? (tracks) => tracks[0] && onidentifyonline(tracks[0])
+    ? () => track && onidentifyonline(track)
     : undefined}
   onAdd={onaddtocollection}
   onRemove={onremovefromcollection}

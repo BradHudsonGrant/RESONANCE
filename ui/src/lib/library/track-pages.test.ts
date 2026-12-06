@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { CoreError } from '../ipc/client';
-import { fakeLibrary, fakeTrack, settled } from './fake-library';
-import { PAGE_SIZE, TrackPages } from './track-pages.svelte';
+import { fakeLibrary, fakeTrack, settled, pagesFrom } from './fake-library';
+import { PAGE_SIZE } from './track-pages.svelte';
 
 describe('TrackPages', () => {
   it('reads the first page and the size of the library when it loads', async () => {
@@ -61,7 +61,7 @@ describe('TrackPages', () => {
   it('sends two reads at a time and drops the ones a newer view no longer needs', async () => {
     const asked: number[] = [];
     const answers: (() => void)[] = [];
-    const pages = new TrackPages(
+    const pages = pagesFrom(
       (offset, limit) =>
         new Promise((resolve) => {
           asked.push(offset);
@@ -85,7 +85,7 @@ describe('TrackPages', () => {
   });
 
   it('says what went wrong when the core cannot answer', async () => {
-    const pages = new TrackPages(() =>
+    const pages = pagesFrom(() =>
       Promise.reject(new CoreError('disconnected', 'The core is not running.')),
     );
 
@@ -164,7 +164,7 @@ describe('TrackPages', () => {
 
   it('refreshes loaded pages in place while keeping selection and clamping when tracks shrink', async () => {
     let currentTotal = 10;
-    const pages = new TrackPages((offset, limit) =>
+    const pages = pagesFrom((offset, limit) =>
       Promise.resolve({
         total: currentTotal,
         library_total: currentTotal,
@@ -196,7 +196,7 @@ describe('TrackPages', () => {
   it('switches query without clearing cached rows until page 0 arrives, then resets scroll', async () => {
     let releaseSecond!: () => void;
     let call = 0;
-    const pages = new TrackPages((offset, limit, query) => {
+    const pages = pagesFrom((offset, limit, query) => {
       call += 1;
       if (call === 1) {
         return Promise.resolve({
@@ -242,7 +242,7 @@ describe('TrackPages', () => {
     const sentTexts: (string | null | undefined)[] = [];
     const resolvers: (() => void)[] = [];
 
-    const pages = new TrackPages((offset, _limit, query) => {
+    const pages = pagesFrom((offset, _limit, query) => {
       sentTexts.push(query.text ?? null);
       if (sentTexts.length === 1) {
         return Promise.resolve({
@@ -289,26 +289,9 @@ describe('TrackPages', () => {
     expect(pages.track(0)?.title).toBe('Hit:abc');
   });
 
-  it('checks whether all cached tracks are ticked without allocating when none are ticked', async () => {
-    const pages = new TrackPages(() =>
-      Promise.resolve({
-        total: 2,
-        library_total: 2,
-        offset: 0,
-        tracks: [fakeTrack(0), fakeTrack(1)],
-      }),
-    );
-
-    expect(pages.allLoadedChecked(new Set())).toBe(false);
-    await pages.load();
-    expect(pages.allLoadedChecked(new Set())).toBe(false);
-    expect(pages.allLoadedChecked(new Set([1]))).toBe(false);
-    expect(pages.allLoadedChecked(new Set([1, 2]))).toBe(true);
-  });
-
   it('follows the selected track by id when refresh reorders rows after relink', async () => {
     let reordered = false;
-    const pages = new TrackPages(() =>
+    const pages = pagesFrom(() =>
       Promise.resolve({
         total: 3,
         library_total: 3,

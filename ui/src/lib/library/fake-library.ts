@@ -56,6 +56,13 @@ export function fakeTrack(index: number): LibraryTrack {
   };
 }
 
+/** Pages over `read`, whose track IDs come from the same rows. */
+export function pagesFrom(read: ReadPage): TrackPages {
+  return new TrackPages(read, async (offset, limit, query) =>
+    (await read(offset, limit ?? Number.MAX_SAFE_INTEGER, query)).tracks.map((track) => track.id),
+  );
+}
+
 /** A library of `total` made-up tracks, and the offset of every page read from it. */
 export function fakeLibrary(total: number) {
   const asked: number[] = [];
@@ -69,7 +76,7 @@ export function fakeLibrary(total: number) {
       tracks: Array.from({ length: count }, (_, at) => fakeTrack(offset + at)),
     };
   };
-  return { asked, pages: new TrackPages(read) };
+  return { asked, pages: pagesFrom(read) };
 }
 
 /** Lets every page read that has started arrive. */

@@ -23,6 +23,13 @@ const READ_AHEAD = PAGE_SIZE / 2;
 
 export type ReadPage = (offset: number, limit: number, query: TrackQuery) => Promise<TrackPage>;
 
+/** The track of each row from `offset` on, in the query's order. No limit reads to the end. */
+export type ReadTrackIds = (
+  offset: number,
+  limit: number | null,
+  query: TrackQuery,
+) => Promise<number[]>;
+
 export type LibraryState =
   { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
 
@@ -54,8 +61,11 @@ export class TrackPages {
   libraryTotal = $state(0);
   query = $state<TrackQuery>({});
   scrollResetCount = $state(0);
+  /** Goes up whenever the rows in the view may have changed. */
+  viewRevision = $state(0);
 
   #read: ReadPage;
+  #readIds: ReadTrackIds;
   #pages = new SvelteMap<number, LibraryTrack[]>();
   #selected = $state<number | null>(null);
   #selectedTrack = $state<LibraryTrack>();
@@ -69,9 +79,16 @@ export class TrackPages {
   #activeQueryLoop: symbol | null = null;
   #queryQueued = false;
   #queryWaiters: (() => void)[] = [];
+  #refreshing = false;
 
-  constructor(read: ReadPage) {
+  constructor(read: ReadPage, readIds: ReadTrackIds) {
     this.#read = read;
+    this.#readIds = readIds;
+  }
+
+  /** The tracks of `limit` rows from `offset`, or of every row in the view. */
+  trackIds(offset = 0, limit: number | null = null): Promise<number[]> {
+    return this.#readIds(offset, limit, this.query);
   }
 
   get selected(): number | null {
@@ -167,6 +184,7 @@ export class TrackPages {
       });
     }
     this.#generation += 1;
+    this.#refreshing = true;
     this.#reading.clear();
     const cached = [...this.#pages.keys()].sort(
       (a, b) => Math.abs(a + 0.5 - this.#centre) - Math.abs(b + 0.5 - this.#centre),
@@ -271,30 +289,15 @@ export class TrackPages {
     return this.#selectedTrack?.id === trackId ? this.#selectedTrack : undefined;
   }
 
-  /** Tracks currently held in cached pages. */
-  loadedTracks(): LibraryTrack[] {
-    const out: LibraryTrack[] = [];
-    for (const tracks of this.#pages.values()) {
-      out.push(...tracks);
-    }
-    return out;
-  }
-
-  /**
-   * True when at least one page is cached and every cached track id is in `checkedIds`.
-   * Checks `checkedIds.size` before touching `#pages` so scrolling with nothing ticked does not
-   * subscribe to page reads or allocate an array.
-   */
-  allLoadedChecked(checkedIds: ReadonlySet<number>): boolean {
-    if (checkedIds.size === 0) return false;
-    let count = 0;
-    for (const tracks of this.#pages.values()) {
-      for (const track of tracks) {
-        count += 1;
-        if (!checkedIds.has(track.id)) return false;
-      }
-    }
-    return count > 0;
+  /** The loaded tracks among `trackIds`, in page order. */
+  tracksById(trackIds: number[]): LibraryTrack[] {
+    if (trackIds.length === 0) return [];
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup set
+    const wanted = new Set(trackIds);
+    const found = [...this.#pages.values()].flat().filter((track) => wanted.delete(track.id));
+    const selected = this.#selectedTrack;
+    if (selected && wanted.has(selected.id)) found.push(selected);
+    return found;
   }
 
   /**
@@ -337,6 +340,10 @@ export class TrackPages {
         this.#pages.clear();
         this.selected = null;
         this.scrollResetCount += 1;
+      }
+      if (replacePages || this.#refreshing || this.state.kind === 'loading') {
+        this.#refreshing = false;
+        this.viewRevision += 1;
       }
       this.total = reply.total;
       this.libraryTotal = reply.library_total;

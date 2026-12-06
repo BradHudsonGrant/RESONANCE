@@ -14,6 +14,17 @@ pub enum Request {
         #[ts(optional = nullable)]
         query: Option<TrackQuery>,
     },
+    /// The track ID of each row `Tracks` would return for the same query, without the rows. With
+    /// no `limit`, every row from `offset` on.
+    TrackIds {
+        offset: u32,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        limit: Option<u32>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        query: Option<TrackQuery>,
+    },
     /// Marks or unmarks a track as a favourite.
     SetTrackFavourite {
         #[ts(type = "number")]
@@ -630,6 +641,7 @@ pub enum RenameScope {
 pub enum Response {
     AppInfo(AppInfo),
     Tracks(TrackPage),
+    TrackIds(#[ts(type = "Array<number>")] Vec<i64>),
     SetTrackFavourite(FavouriteState),
     Collections(Vec<LibraryCollection>),
     CreateCollection(LibraryCollection),
