@@ -2426,8 +2426,12 @@ pub enum TextCaseName {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export)]
 pub enum BatchTagTool {
+    /// Every edit needs a value. `ClearFields` blanks one.
     SetFields {
         edits: Vec<UserTagEdit>,
+    },
+    ClearFields {
+        fields: Vec<TagName>,
     },
     FindAndReplace {
         #[serde(default)]

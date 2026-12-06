@@ -78,12 +78,19 @@ fn convert_batch_tool(tool: BatchTagTool) -> Result<BatchTagOperation, ApiError>
                         .as_deref()
                         .map(|raw| normalise_value(field, raw))
                         .transpose()
-                        .map_err(ApiError::invalid_input)?;
+                        .map_err(ApiError::invalid_input)?
+                        .filter(|value| !value.is_empty())
+                        .ok_or_else(|| {
+                            ApiError::invalid_input("Type a value, or clear the field instead.")
+                        })?;
                     Ok((field, value))
                 })
                 .collect::<Result<Vec<_>, ApiError>>()?;
             Ok(BatchTagOperation::SetFields { edits })
         }
+        BatchTagTool::ClearFields { fields } => Ok(BatchTagOperation::ClearFields {
+            fields: fields_of(&fields),
+        }),
         BatchTagTool::FindAndReplace {
             fields,
             find,

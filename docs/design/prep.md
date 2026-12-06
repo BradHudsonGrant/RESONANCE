@@ -48,6 +48,8 @@ A track that has not been searched offers **Find a match**. A track with no matc
 
 The footer holds the actions. **Accept N changes** writes every suggestion, so the track leaves To review. **Skip** sets every suggestion aside. **Edit tags**, **Write edits** (when library edits are waiting for the file) and **Rename file** apply to the ticked tracks, or to this track when none are ticked. After a save, **Undo** restores the files. Activity keeps the history.
 
+Edit tags on several tracks opens on the value box. An empty box changes nothing, and the sheet says to type a value or tick **Clear this field**. Clearing is its own choice, and the button names it: `Clear genre on 3 tracks`. The count is of tracks whose value will change, so a track that already has the value, or has nothing to clear, is left out.
+
 If a file has changed or cannot be written, Prep lists it with the reason and keeps its suggestions waiting.
 
 ## Keyboard
