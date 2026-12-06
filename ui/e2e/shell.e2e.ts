@@ -79,11 +79,11 @@ test('sidebar tooltips show whole, beside the sidebar and in the collapsed rail'
   page,
 }) => {
   await open(page, 1586, 992);
-  await page.getByRole('button', { name: 'Sets' }).hover();
-  const sets = page.getByRole('tooltip', { name: 'Sets arrives in M10' });
-  await expect(sets).toBeVisible();
-  await expect(sets).toBeInViewport({ ratio: 1 });
-  expect(await sets.evaluate((tip) => tip.matches(':popover-open'))).toBe(true);
+  await page.getByRole('button', { name: 'Mix', exact: true }).hover();
+  const wide = page.getByRole('tooltip', { name: 'Mix 4' });
+  await expect(wide).toBeVisible();
+  await expect(wide).toBeInViewport({ ratio: 1 });
+  expect(await wide.evaluate((tip) => tip.matches(':popover-open'))).toBe(true);
 
   await open(page, 1280, 720);
   const rail = page.getByRole('button', { name: 'Mix', exact: true });
@@ -184,15 +184,9 @@ test('a theme chosen in Settings repaints the canvas art', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveAttribute('data-theme');
 });
 
-test('with forced colours the disabled spaces and scrub tracks stay distinct', async ({ page }) => {
+test('with forced colours the scrub tracks stay distinct', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await open(page, 1586, 992);
-
-  const colour = (name: string) =>
-    page
-      .getByRole('button', { name, exact: true })
-      .evaluate((button) => getComputedStyle(button).color);
-  expect(await colour('Sets')).not.toBe(await colour('Mix'));
 
   const track = await page
     .getByRole('slider', { name: 'Scrub' })

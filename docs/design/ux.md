@@ -6,7 +6,7 @@ The two concept boards are the design target, with `concept-dark.png` leading ([
 
 The v0.7.0 overhaul replaces this section and the layout below with [journey.md](journey.md) ([ADR 0036](../adr/0036-one-library-with-modes.md)). Each part changes here as its issue lands.
 
-Five spaces in the sidebar: Library, Prep, Sets, Mix and Replay. Activity and Settings sit at the top right of the top bar.
+The sidebar shows the spaces that work: Library and Prep today. Mix, Replay and Sets join it when their milestones build them. Activity and Settings sit at the top right of the top bar.
 
 Each space is a job with a beginning and an end. Analysis, history and "intelligence" are properties of tracks and sessions, so they are shown where the track or session is shown and have no page of their own.
 
@@ -18,7 +18,7 @@ Each space is a job with a beginning and an end. Analysis, history and "intellig
 | Mix | 4 | The decks, the coach and recording | #52 restyles the spike, then M7, M8 and M12 |
 | Replay | 5 | Recorded mixes, their scores and progress over time | M9 |
 
-Until its milestone, a space is disabled in the sidebar, with a tooltip naming the milestone that brings it.
+Until its milestone, a space is not in the sidebar, its key does nothing and the command bar has no command for it. Development builds also have Mix on `4`, so the spike can still be opened and measured.
 
 | Job | Where it lives |
 | --- | --- |
@@ -101,7 +101,7 @@ Everything is reachable from the keyboard. Shortcuts appear in menus and tooltip
 | Key | Does |
 | --- | --- |
 | Ctrl+K, or / outside a text field | Focus the command bar |
-| 1 to 5, or Ctrl+1 to Ctrl+5 | Switch space |
+| 1 and 2, or Ctrl+1 and Ctrl+2 | Library and Prep. The other spaces' keys work once they are built |
 | `[` | Collapse or expand the sidebar |
 | I | Show or hide the inspector |
 | D | Collapse or expand the dock |

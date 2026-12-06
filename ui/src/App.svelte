@@ -49,7 +49,7 @@
   import { PreviewPlayer } from './lib/shell/preview.svelte';
   import SettingsSheet, { type AnalysisTagsClient } from './lib/shell/SettingsSheet.svelte';
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
-  import Sidebar, { type SpaceName } from './lib/shell/Sidebar.svelte';
+  import Sidebar, { spaces, type SpaceName } from './lib/shell/Sidebar.svelte';
   import TopBar from './lib/shell/TopBar.svelte';
   import TransitionDock from './lib/shell/TransitionDock.svelte';
 
@@ -821,13 +821,13 @@
   );
 
   const commands: Command[] = $derived([
-    ...(space !== 'Library'
-      ? [{ name: 'Go to the library', shortcut: '1', run: () => (space = 'Library') }]
-      : []),
-    ...(space !== 'Prep'
-      ? [{ name: 'Go to Prep', shortcut: '2', run: () => (space = 'Prep') }]
-      : []),
-    ...(space !== 'Mix' ? [{ name: 'Go to Mix', shortcut: '4', run: () => (space = 'Mix') }] : []),
+    ...spaces
+      .filter(({ name }) => name !== space)
+      .map(({ name, key, command }) => ({
+        name: command,
+        shortcut: key,
+        run: () => (space = name),
+      })),
     { name: 'Scan a music folder', run: openScan },
     { name: 'Manage library sources', run: openSettings },
     { name: 'Open activity', run: openActivity },
@@ -899,9 +899,7 @@
     p: toggleAutoPreview,
     '[': toggleSidebar,
     d: toggleDock,
-    '1': () => (space = 'Library'),
-    '2': () => (space = 'Prep'),
-    '4': () => (space = 'Mix'),
+    ...Object.fromEntries(spaces.map(({ name, key }) => [key, () => (space = name)])),
   };
 
   function onkeydown(event: KeyboardEvent) {
