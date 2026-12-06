@@ -407,6 +407,80 @@ struct DecodedIdentity {
     overview: Option<Overview>,
 }
 
+/// Hashes decoded samples as normalised little-endian `i32`, so the same audio hashes the same
+/// whatever tags surround it.
+struct PcmHasher {
+    hasher: blake3::Hasher,
+    bytes: Vec<u8>,
+}
+
+impl PcmHasher {
+    fn new(sample_rate: u32, channels: usize) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(AUDIO_HASH_DOMAIN);
+        hasher.update(&sample_rate.to_le_bytes());
+        hasher.update(&(channels as u16).to_le_bytes());
+        Self {
+            hasher,
+            bytes: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, samples: &[i32]) {
+        self.bytes.clear();
+        self.bytes.reserve(samples.len() * 4);
+        for &sample in samples {
+            self.bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        self.hasher.update(&self.bytes);
+    }
+
+    fn finish(self) -> AudioHash {
+        AudioHash {
+            hash: ContentHash::from_bytes(*self.hasher.finalize().as_bytes()),
+            decoder: AUDIO_DECODER_VERSION.to_owned(),
+        }
+    }
+}
+
+/// The audio hash [`compute_identity`] gives, without the fingerprint, quality checks and
+/// waveform, which take most of its time. `None` when the file cannot be decoded as audio.
+pub fn compute_audio_hash(path: &Path) -> io::Result<Option<AudioHash>> {
+    let reader = open_audio_reader(path)?;
+    let ext = path.extension().and_then(|ext| ext.to_str());
+    let Ok(OpenedAudio {
+        mut format,
+        mut decoder,
+        track_id,
+        sample_rate,
+        channels,
+        ..
+    }) = open_audio_decoder(Box::new(reader), ext, false)
+    else {
+        return Ok(None);
+    };
+    let mut hasher = PcmHasher::new(sample_rate, channels);
+    let mut pcm: Vec<i32> = Vec::new();
+    let mut heard = false;
+    while let Ok(Some(packet)) = format.next_packet() {
+        if packet.track_id != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(audio) => audio,
+            Err(DecodeError::DecodeError(_)) => continue,
+            Err(_) => break,
+        };
+        decoded.copy_to_vec_interleaved(&mut pcm);
+        let whole_samples = pcm.len() - (pcm.len() % channels);
+        if whole_samples > 0 {
+            hasher.push(&pcm[..whole_samples]);
+            heard = true;
+        }
+    }
+    Ok(heard.then(|| hasher.finish()))
+}
+
 /// Decodes every packet once, feeding the audio hash, the fingerprint, the quality meter and the
 /// waveform.
 fn decode_audio_identity(path: &Path, always_measure_spectrum: bool) -> DecodedIdentity {
@@ -432,10 +506,7 @@ fn decode_audio_identity(path: &Path, always_measure_spectrum: bool) -> DecodedI
     let mut meter = QualityMeter::new(sample_rate, channels, spectrum);
     let mut summariser = Summariser::new(sample_rate, channels);
 
-    let mut audio_hasher = blake3::Hasher::new();
-    audio_hasher.update(AUDIO_HASH_DOMAIN);
-    audio_hasher.update(&sample_rate.to_le_bytes());
-    audio_hasher.update(&(channels as u16).to_le_bytes());
+    let mut audio_hasher = PcmHasher::new(sample_rate, channels);
 
     let fp_config = Configuration::preset_test2();
     let mut printer = Fingerprinter::new(&fp_config);
@@ -448,7 +519,6 @@ fn decode_audio_identity(path: &Path, always_measure_spectrum: bool) -> DecodedI
     let mut fp_samples_fed = 0usize;
 
     let mut pcm32: Vec<i32> = Vec::new();
-    let mut pcm32_bytes: Vec<u8> = Vec::new();
     let mut pcm_f32: Vec<f32> = Vec::new();
     let mut pcm16: Vec<i16> = Vec::new();
     let mut total_frames: u64 = 0;
@@ -476,12 +546,7 @@ fn decode_audio_identity(path: &Path, always_measure_spectrum: bool) -> DecodedI
         }
         total_frames = total_frames.saturating_add((whole_samples / channels) as u64);
 
-        pcm32_bytes.clear();
-        pcm32_bytes.reserve(whole_samples * 4);
-        for &sample in &pcm32[..whole_samples] {
-            pcm32_bytes.extend_from_slice(&sample.to_le_bytes());
-        }
-        audio_hasher.update(&pcm32_bytes);
+        audio_hasher.push(&pcm32[..whole_samples]);
 
         pcm_f32.clear();
         pcm_f32.extend(
@@ -518,10 +583,7 @@ fn decode_audio_identity(path: &Path, always_measure_spectrum: bool) -> DecodedI
         lossless,
     });
 
-    let audio = Some(AudioHash {
-        hash: ContentHash::from_bytes(*audio_hasher.finalize().as_bytes()),
-        decoder: AUDIO_DECODER_VERSION.to_owned(),
-    });
+    let audio = Some(audio_hasher.finish());
 
     let chromaprint = if fp_enabled && fp_samples_fed > 0 {
         printer.finish();

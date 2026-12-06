@@ -389,6 +389,53 @@ describe('Prep', () => {
     expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
   });
 
+  it('says it is saving until the file is written', async () => {
+    const items = [makeItem(0)];
+    const client = makeClient(items);
+    let finish = () => {};
+    client.acceptAndWrite.mockImplementationOnce(
+      (ids) =>
+        new Promise((resolve) => {
+          finish = () => {
+            items[0] = makeItem(0, 'done');
+            resolve({
+              written: ids.length,
+              library_fields: 0,
+              reverted_fields: 0,
+              operation_id: 45,
+              failed: [],
+            });
+          };
+        }),
+    );
+    render(Prep, { client });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Accept all' }));
+    expect(await screen.findByText('Saving ' + items[0]!.track.title)).toBeTruthy();
+    finish();
+    expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Accept all' })).toBeNull());
+  });
+
+  it('saves while another library change is still being read', async () => {
+    const items = [makeItem(0)];
+    const client = makeClient(items);
+    const view = render(Prep, { client, revision: 0 });
+    await screen.findByRole('button', { name: 'Accept all' });
+    client.prepOrder.mockImplementationOnce(() => new Promise(() => {}));
+    await view.rerender({ client, revision: 1 });
+    await fireEvent.click(screen.getByRole('button', { name: 'Accept all' }));
+    expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
+    expect(client.acceptAndWrite).toHaveBeenCalledOnce();
+  });
+
+  it('says why a save was refused', async () => {
+    const client = makeClient([makeItem(0)]);
+    client.acceptAndWrite.mockRejectedValueOnce(new Error('The suggestions changed'));
+    render(Prep, { client });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Accept all' }));
+    expect(await screen.findByText('The suggestions changed')).toBeTruthy();
+  });
+
   it('keeps the save notice when a search finishes afterwards', async () => {
     const items = [makeItem(0), makeItem(1, 'not_searched')];
     const client = makeClient(items);

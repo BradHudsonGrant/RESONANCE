@@ -39,7 +39,7 @@ use resonance_db::{
 use serde::{Deserialize, Serialize};
 
 use crate::file_tags::{self, has_leading_id3v2};
-use crate::identity::{compute_identity, full_asset_path};
+use crate::identity::{compute_audio_hash, compute_byte_hash, full_asset_path};
 use crate::journal::JournalError;
 use crate::scan::stamp;
 
@@ -623,9 +623,8 @@ fn rewrite(
     expected: FileStamp,
 ) -> Result<Rewritten, FileProblem> {
     check_writable(path, format, expected)?;
-    let before = compute_identity(path)
+    let before = compute_audio_hash(path)
         .map_err(FileProblem::Io)?
-        .audio
         .ok_or(FileProblem::AudioUnreadable)?;
 
     let copy = WorkingCopy::of(path)?;
@@ -637,8 +636,8 @@ fn rewrite(
             .map_err(FileProblem::Io)?;
         edit_file(&mut file, format, edit, cover, use_id3v23)?
     };
-    let written = compute_identity(&copy.path).map_err(FileProblem::Io)?;
-    if written.audio.as_ref() != Some(&before) {
+    let written = compute_audio_hash(&copy.path).map_err(FileProblem::Io)?;
+    if written.as_ref() != Some(&before) {
         return Err(FileProblem::AudioChanged);
     }
     let contents = file_tags::read(&copy.path)
@@ -647,8 +646,8 @@ fn rewrite(
         prior,
         was_v23,
         stamp: current_stamp(&copy.path)?,
+        byte_hash: compute_byte_hash(&copy.path).map_err(FileProblem::Io)?,
         copy,
-        byte_hash: written.byte_hash,
         tags: contents.tags,
         front_cover: contents.front_cover,
     })
@@ -676,9 +675,8 @@ pub(crate) fn write_into_copy(
     if writes.is_empty() {
         return Ok(());
     }
-    let before = compute_identity(path)
+    let before = compute_audio_hash(path)
         .map_err(FileProblem::Io)?
-        .audio
         .ok_or(FileProblem::AudioUnreadable)?;
     {
         let mut file = OpenOptions::new()
@@ -695,7 +693,7 @@ pub(crate) fn write_into_copy(
         )?;
         file.sync_all().map_err(FileProblem::Io)?;
     }
-    let after = compute_identity(path).map_err(FileProblem::Io)?.audio;
+    let after = compute_audio_hash(path).map_err(FileProblem::Io)?;
     if after.as_ref() != Some(&before) {
         return Err(FileProblem::AudioChanged);
     }
