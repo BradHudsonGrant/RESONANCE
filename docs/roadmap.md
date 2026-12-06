@@ -163,6 +163,8 @@ First, the bugs and the measure:
 - [x] Design for the overhaul ([#232](https://github.com/BradHudsonGrant/RESONANCE/issues/232)). Evidence: merged in [#264](https://github.com/BradHudsonGrant/RESONANCE/pull/264); ADR 0036 and `docs/design/journey.md`.
 - [x] The grid editor draws the analysed waveform ([#233](https://github.com/BradHudsonGrant/RESONANCE/issues/233)). Evidence: merged in [#265](https://github.com/BradHudsonGrant/RESONANCE/pull/265); the editor reads the grid again when analysis finishes, a failed waveform says why under the lane, `grid-editor.test.ts` and `local_socket.rs` cover both
 - [ ] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234))
+- [ ] Select all and Shift ranges tick every track ([#266](https://github.com/BradHudsonGrant/RESONANCE/issues/266))
+- [ ] An empty batch edit changes nothing ([#267](https://github.com/BradHudsonGrant/RESONANCE/issues/267))
 - [ ] A timed task script, run once on the current build ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262))
 
 Then the fixes that need no new structure:
@@ -175,6 +177,11 @@ Then the fixes that need no new structure:
 - [ ] The activity line ([#241](https://github.com/BradHudsonGrant/RESONANCE/issues/241))
 - [ ] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261))
 - [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))
+- [ ] The selected track stays when the sort or search changes ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)), and the keyboard goes from search to the table and back between spaces ([#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269))
+- [ ] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271))
+- [ ] High contrast, the focus ring and player errors can be read ([#272](https://github.com/BradHudsonGrant/RESONANCE/issues/272))
+- [ ] Bigger click areas in the table ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273))
+- [ ] The app opens the way it was left ([#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274))
 
 Then the structure, starting with a browser prototype of the modes tried on the task script:
 
@@ -184,9 +191,11 @@ Then the structure, starting with a browser prototype of the modes tried on the 
 - [ ] A home for duplicates and missing files ([#257](https://github.com/BradHudsonGrant/RESONANCE/issues/257))
 - [ ] One rule for writing changes into files ([#258](https://github.com/BradHudsonGrant/RESONANCE/issues/258))
 - [ ] Playlists in place of collections and smart views ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)), with folders ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259))
+- [ ] Undo for playlist edits ([#270](https://github.com/BradHudsonGrant/RESONANCE/issues/270))
 - [ ] Rating and colour in place of the favourite star ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256))
 - [ ] Three spaces, with the library and playlists in the sidebar ([#248](https://github.com/BradHudsonGrant/RESONANCE/issues/248))
 - [ ] Settings as a page with sections and search ([#249](https://github.com/BradHudsonGrant/RESONANCE/issues/249))
+- [ ] Interface size ([#275](https://github.com/BradHudsonGrant/RESONANCE/issues/275))
 - [ ] The search box says what it does ([#250](https://github.com/BradHudsonGrant/RESONANCE/issues/250))
 - [ ] Analysis takes the tracks in view first ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260))
 - [ ] First run from an empty library to tracks ready to play ([#251](https://github.com/BradHudsonGrant/RESONANCE/issues/251))
