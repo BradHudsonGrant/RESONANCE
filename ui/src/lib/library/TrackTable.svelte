@@ -1,6 +1,5 @@
 <script lang="ts">
   import { flushSync, untrack } from 'svelte';
-  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import Icon from '../design/Icon.svelte';
   import MeterBar from '../design/MeterBar.svelte';
@@ -32,6 +31,7 @@
   import { RowHeights } from './row-heights';
   import { TableLayoutState } from './table-layout.svelte';
   import type { TrackPages } from './track-pages.svelte';
+  import { TrackSelection } from './track-selection.svelte';
 
   interface Props {
     pages: TrackPages;
@@ -66,9 +66,8 @@
     onfilter?: (term: FilterTerm) => void;
     /** "Filter by" in a header's menu, for the column's id. */
     onfiltercolumn?: (column: string) => void;
-    /** How many tracks are ticked, for the selection actions that Library shows above. */
-    checkedCount?: number;
-    allChecked?: boolean;
+    /** The ticked tracks, shared with the selection actions that Library shows above. */
+    selection?: TrackSelection;
     /** Slices initial row mounting across short tasks during cold start. */
     progressiveStartup?: boolean;
   }
@@ -97,8 +96,7 @@
     filterFields = [],
     onfilter,
     onfiltercolumn,
-    checkedCount = $bindable(0),
-    allChecked = $bindable(false),
+    selection = new TrackSelection(pages),
     progressiveStartup = false,
   }: Props = $props();
 
@@ -109,8 +107,6 @@
   const STARTUP_OVERSCAN_STEP = 2;
 
   const id = $props.id();
-  const checkedIds = new SvelteSet<number>();
-  const checkedFallback = new SvelteMap<number, LibraryTrack>();
   let gridEl: HTMLDivElement | undefined = $state();
   let viewport: HTMLDivElement | undefined = $state();
   let head: HTMLDivElement | undefined = $state();
@@ -123,22 +119,15 @@
 
   let menuOpen = $state(false);
   let menuAnchor = $state<HTMLElement | null>(null);
-  let menuTracks = $state<LibraryTrack[]>([]);
+  let menuTrackIds = $state.raw<number[]>([]);
   let menuShowFavourite = $state(false);
   let menuShowTrackActions = $state(false);
   let menuLabel = $state('Track actions');
 
-  const allLoadedChecked = $derived(pages.allLoadedChecked(checkedIds));
-  const someChecked = $derived(checkedIds.size > 0);
+  const someChecked = $derived(selection.size > 0);
   const hasAnySelection = $derived(someChecked || selected !== null);
-  const resolvedMenuTracks = $derived(
-    menuTracks.map((track) => pages.trackById(track.id) ?? track),
-  );
-
-  $effect(() => {
-    checkedCount = checkedIds.size;
-    allChecked = allLoadedChecked;
-  });
+  // The menu's tracks that are loaded. It acts on every ID, loaded or not.
+  const menuTracks = $derived(pages.tracksById(menuTrackIds));
 
   let viewportWidth = $state(0);
   let rowsEl: HTMLDivElement | undefined = $state();
@@ -394,7 +383,6 @@
     const nextCollection = pages.query.collection_id ?? null;
     if (nextCollection !== lastCollectionId) {
       lastCollectionId = nextCollection;
-      clearChecked();
       menuOpen = false;
     }
   });
@@ -689,38 +677,24 @@
   }
 
   function addChecked(track: LibraryTrack) {
-    checkedIds.add(track.id);
-    checkedFallback.set(track.id, track);
+    selection.add([track.id]);
   }
 
   function removeChecked(trackId: number) {
-    checkedIds.delete(trackId);
-    checkedFallback.delete(trackId);
+    selection.remove([trackId]);
   }
 
   function toggleChecked(track: LibraryTrack) {
-    if (checkedIds.has(track.id)) {
+    if (selection.has(track.id)) {
       removeChecked(track.id);
     } else {
       addChecked(track);
     }
   }
 
-  function clearChecked() {
-    checkedIds.clear();
-    checkedFallback.clear();
-  }
-
   function deselectAll() {
-    clearChecked();
+    selection.clear();
     selected = null;
-  }
-
-  // Library shows the selection actions in place of its filter pills, so the table never moves.
-  export function selectAllLoaded() {
-    for (const track of pages.loadedTracks()) {
-      addChecked(track);
-    }
   }
 
   export function clearSelection() {
@@ -729,60 +703,33 @@
   }
 
   export function addSelectionToCollection(anchor: HTMLElement) {
-    openMenuForTracks(resolveCheckedTracks(), anchor, {
+    openMenuForTracks(selection.ids(), anchor, {
       showFavourite: false,
       label: 'Add selected tracks to collection',
     });
   }
 
-  export function checkedTrackIds(): number[] {
-    return Array.from(checkedIds);
-  }
-
   export function removeSelectionFromCollection() {
     if (activeCollection && !activeCollection.mirror) {
-      void removeTracksFromCollection(activeCollection.id, Array.from(checkedIds));
+      void removeTracksFromCollection(activeCollection.id, selection.ids());
     }
-  }
-
-  function selectRange(fromIndex: number, toIndex: number) {
-    if (pages.total <= 0) return;
-    const clampedFrom = Math.min(Math.max(fromIndex, 0), pages.total - 1);
-    const clampedTo = Math.min(Math.max(toIndex, 0), pages.total - 1);
-    for (
-      let idx = Math.min(clampedFrom, clampedTo);
-      idx <= Math.max(clampedFrom, clampedTo);
-      idx += 1
-    ) {
-      const item = pages.track(idx);
-      if (item) addChecked(item);
-    }
-  }
-
-  function resolveCheckedTracks(): LibraryTrack[] {
-    const out: LibraryTrack[] = [];
-    for (const trackId of checkedIds) {
-      const live = pages.trackById(trackId) ?? checkedFallback.get(trackId);
-      if (live) out.push(live);
-    }
-    return out;
   }
 
   function toggleHeaderChecked() {
-    if (allLoadedChecked) {
+    if (selection.all) {
       deselectAll();
       return;
     }
-    selectAllLoaded();
+    void selection.selectAll();
   }
 
   function onRowClick(event: MouseEvent, index: number, track: LibraryTrack | undefined) {
-    if (!track) {
+    if (event.shiftKey) {
+      void selection.selectRange(selected ?? index, index);
       select(index);
       return;
     }
-    if (event.shiftKey) {
-      selectRange(selected ?? index, index);
+    if (!track) {
       select(index);
       return;
     }
@@ -798,7 +745,7 @@
           addChecked(track);
           select(index);
         }
-      } else if (checkedIds.has(track.id)) {
+      } else if (selection.has(track.id)) {
         removeChecked(track.id);
         if (selected === index) selected = null;
       } else {
@@ -819,11 +766,11 @@
     event.stopPropagation();
     if (!track) return;
     if (event.shiftKey) {
-      selectRange(selected ?? index, index);
+      void selection.selectRange(selected ?? index, index);
       select(index);
       return;
     }
-    const isChecked = checkedIds.has(track.id);
+    const isChecked = selection.has(track.id);
     const isSelected = selected === index;
     const visuallyTicked = someChecked ? isChecked : isSelected;
     if (visuallyTicked) {
@@ -848,12 +795,12 @@
   }
 
   function openMenuForTracks(
-    tracks: LibraryTrack[],
+    trackIds: number[],
     anchor: HTMLElement | null,
     options: { showFavourite: boolean; showTrackActions?: boolean; label: string },
   ) {
-    if (tracks.length === 0) return;
-    menuTracks = tracks;
+    if (trackIds.length === 0) return;
+    menuTrackIds = trackIds;
     menuAnchor = anchor;
     menuShowFavourite = options.showFavourite;
     menuShowTrackActions = Boolean(options.showTrackActions);
@@ -874,26 +821,20 @@
   async function removeTracksFromCollection(collectionId: number, trackIds: number[]) {
     await onremovefromcollection?.(collectionId, trackIds);
     if (activeCollection?.id === collectionId) {
-      for (const trackId of trackIds) {
-        checkedIds.delete(trackId);
-        checkedFallback.delete(trackId);
-      }
+      selection.remove(trackIds);
     }
   }
 
-  function targetTracksForAction(fallbackTrack?: LibraryTrack): LibraryTrack[] {
+  function targetsForAction(fallbackTrack?: LibraryTrack): number[] {
+    if (selection.pending) return [];
     if (fallbackTrack) {
-      if (checkedIds.size > 1 && checkedIds.has(fallbackTrack.id)) {
-        return resolveCheckedTracks();
-      }
-      return [fallbackTrack];
+      return selection.size > 1 && selection.has(fallbackTrack.id)
+        ? selection.ids()
+        : [fallbackTrack.id];
     }
-    if (checkedIds.size > 0) return resolveCheckedTracks();
-    if (selected !== null) {
-      const track = pages.track(selected);
-      if (track) return [track];
-    }
-    return [];
+    if (selection.size > 0) return selection.ids();
+    const track = selected === null ? undefined : pages.track(selected);
+    return track ? [track.id] : [];
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -913,7 +854,7 @@
     if (to !== undefined) {
       event.preventDefault();
       if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-        selectRange(selected ?? 0, to);
+        void selection.selectRange(selected ?? 0, to);
       }
       moveTo(to);
     } else if (event.key === 'Enter' && selected !== null) {
@@ -932,7 +873,7 @@
         ontogglefavourite(track);
       }
     } else if (event.key.toLowerCase() === 'c') {
-      const targets = targetTracksForAction();
+      const targets = targetsForAction();
       if (targets.length > 0) {
         event.preventDefault();
         const anchor =
@@ -949,15 +890,12 @@
       activeCollection != null &&
       !activeCollection.mirror
     ) {
-      const targets = targetTracksForAction();
+      const targets = targetsForAction();
       if (targets.length > 0) {
         event.preventDefault();
-        void removeTracksFromCollection(
-          activeCollection.id,
-          targets.map((track) => track.id),
-        );
+        void removeTracksFromCollection(activeCollection.id, targets);
       }
-    } else if (event.key === 'Escape' && (checkedIds.size > 0 || selected !== null)) {
+    } else if (event.key === 'Escape' && (selection.size > 0 || selected !== null)) {
       event.preventDefault();
       deselectAll();
     }
@@ -987,13 +925,13 @@
         if (event.shiftKey) {
           deselectAll();
         } else {
-          selectAllLoaded();
+          void selection.selectAll();
           gridEl?.focus();
         }
       }
       return;
     }
-    if (!command && event.key === 'Escape' && (checkedIds.size > 0 || selected !== null)) {
+    if (!command && event.key === 'Escape' && (selection.size > 0 || selected !== null)) {
       event.preventDefault();
       deselectAll();
     }
@@ -1066,12 +1004,12 @@
             type="button"
             class={['tick', 'header-tick', { filled: hasAnySelection }]}
             role="checkbox"
-            aria-label={allLoadedChecked ? 'Deselect all tracks' : 'Select all tracks'}
-            aria-checked={allLoadedChecked ? 'true' : hasAnySelection ? 'mixed' : 'false'}
+            aria-label={selection.all ? 'Deselect all tracks' : 'Select all tracks'}
+            aria-checked={selection.all ? 'true' : hasAnySelection ? 'mixed' : 'false'}
             tabindex={-1}
             onclick={toggleHeaderChecked}
           >
-            {#if allLoadedChecked}
+            {#if selection.all}
               <Icon name="check" size="xs" />
             {:else if hasAnySelection}
               <span class="tick-dash" aria-hidden="true"></span>
@@ -1168,7 +1106,7 @@
         {#each rowIndices as index (index % rowSlots)}
           {@const track = pages.track(index)}
           {@const isSelected = index === selected}
-          {@const isChecked = track ? checkedIds.has(track.id) : false}
+          {@const isChecked = track ? selection.has(track.id) : false}
           {@const isVisuallyTicked = someChecked ? isChecked : isSelected}
           {@const isMissing = Boolean(track && track.missing_since != null)}
           {@const isPreviewTrack = Boolean(track && previewTrackId === track.id)}
@@ -1370,7 +1308,7 @@
                   onclick={(event) => {
                     event.stopPropagation();
                     if (track) {
-                      const targets = targetTracksForAction(track);
+                      const targets = targetsForAction(track);
                       openMenuForTracks(targets, event.currentTarget, {
                         showFavourite: targets.length === 1,
                         showTrackActions: true,
@@ -1424,24 +1362,21 @@
   />
 {/if}
 
-{#if menuOpen && resolvedMenuTracks.length > 0}
+{#if menuOpen && menuTrackIds.length > 0}
   <CollectionMenu
-    open={menuOpen && resolvedMenuTracks.length > 0}
+    open={menuOpen}
     anchorEl={menuAnchor}
     label={menuLabel}
     {collections}
-    selectedTracks={resolvedMenuTracks}
+    trackIds={menuTrackIds}
+    loadedTracks={menuTracks}
     {activeCollection}
     showFavourite={menuShowFavourite}
     onToggleFavourite={ontogglefavourite}
     onRelink={onrelink}
     onReplace={onreplace}
-    onOpenInPrep={menuShowTrackActions && onopeninprep
-      ? (tracks) => onopeninprep(tracks.map((t) => t.id))
-      : undefined}
-    onIdentifyOnline={menuShowTrackActions && onidentifyonline
-      ? (tracks) => onidentifyonline(tracks.map((t) => t.id))
-      : undefined}
+    onOpenInPrep={menuShowTrackActions ? onopeninprep : undefined}
+    onIdentifyOnline={menuShowTrackActions ? onidentifyonline : undefined}
     onAdd={onaddtocollection}
     onRemove={removeTracksFromCollection}
     onCreateAndAdd={oncreatecollectionandadd}
@@ -1501,6 +1436,7 @@
 
   .rows {
     position: relative;
+    user-select: none;
     will-change: transform;
   }
 

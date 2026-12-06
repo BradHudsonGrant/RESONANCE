@@ -6,11 +6,10 @@ import type { FfmpegStatus } from '../ipc/bindings/FfmpegStatus';
 import type { ReplaceComparison } from '../ipc/bindings/ReplaceComparison';
 import type { ReplaceFileFacts } from '../ipc/bindings/ReplaceFileFacts';
 import type { ReplaceResult } from '../ipc/bindings/ReplaceResult';
-import { fakeTrack } from './fake-library';
+import { fakeTrack, pagesFrom } from './fake-library';
 import Inspector from './Inspector.svelte';
 import Library from './Library.svelte';
 import ReplaceSheet, { type ReplaceClient } from './ReplaceSheet.svelte';
-import { TrackPages } from './track-pages.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -200,7 +199,7 @@ describe('Replace file entry points', () => {
   it('opens from the row menu and the Inspector, but not for a missing file', async () => {
     const present = fakeTrack(1);
     const missing = { ...fakeTrack(2), missing_since: 1_760_000_000_000 };
-    const pages = new TrackPages(() =>
+    const pages = pagesFrom(() =>
       Promise.resolve({ total: 2, library_total: 2, offset: 0, tracks: [present, missing] }),
     );
     await pages.load();

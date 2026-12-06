@@ -297,6 +297,11 @@ impl Api {
                 limit,
                 query,
             } => self.tracks(offset, limit, query).map(Response::Tracks),
+            Request::TrackIds {
+                offset,
+                limit,
+                query,
+            } => self.track_ids(offset, limit, query).map(Response::TrackIds),
             Request::SetTrackFavourite {
                 track_id,
                 favourite,
@@ -711,6 +716,18 @@ impl Api {
                 .set_identification_settings(settings)
                 .map(Response::SetIdentificationSettings),
         }
+    }
+
+    fn track_ids(
+        &self,
+        offset: u32,
+        limit: Option<u32>,
+        query: Option<TrackQuery>,
+    ) -> Result<Vec<i64>, ApiError> {
+        let query = core_track_query(query)?;
+        self.locked_library()
+            .query_track_ids(&query, offset, limit)
+            .map_err(ApiError::library_unreadable)
     }
 
     fn tracks(

@@ -726,6 +726,14 @@ test('selecting, selecting all and clearing never move the table or the selectio
   await page.keyboard.press('Escape');
   await expect(selection).toBeHidden();
   expect(await tableBoxes()).toEqual(before);
+
+  const place = { position: { x: 200, y: 10 } };
+  await rows.nth(0).click(place);
+  await rows.nth(3).click({ ...place, modifiers: ['Shift'] });
+  await expect(selection.getByText('4 selected')).toBeVisible();
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+  await page.keyboard.press('Escape');
+  await expect(selection).toBeHidden();
 });
 
 test('preview plays from row, Inspector, double-click and Spacebar with PlayerBar seek, volume and Mix pause', async ({

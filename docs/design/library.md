@@ -136,6 +136,9 @@ The filter results are the hook for "Send these to Prep", which the Prep space w
 Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to collection, Rename, Move to bin, Remove from the open collection, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.
 
 - The pills stay in the layout, hidden, so the slot keeps their height.
+- Select all, `Ctrl+A` and the header box tick every track in the view, and a `Shift` range ticks every row between its ends, loaded or not. The core gives the IDs in the table's order (`track_ids`), and the actions wait until they arrive, so none runs on part of the choice.
+- Ticks are kept by track, so they survive a sort, a search and a filter. When some are hidden the count says so: `3 selected, 2 not in this view`. The actions still take all of them. Opening another collection clears them, and a track that leaves the library loses its tick once the whole library is in view.
+- `Shift` clicks on rows select no text. The inspector's text can still be selected.
 - Select all stays in place and turns disabled once every track is ticked. The count uses tabular figures and a fixed minimum width, so going from 9 to 10 does not move the buttons.
 - Escape clears the selection unless a menu or sheet is open, and focus goes back to the table. The count is a polite live region.
 - In forced colours the actions carry a 2 px Highlight mark at their left, so they read as different from the pills.

@@ -11,14 +11,17 @@
     anchorEl: HTMLElement | null;
     label?: string;
     collections?: LibraryCollection[];
-    selectedTracks?: LibraryTrack[];
+    /** The tracks the menu acts on. */
+    trackIds?: number[];
+    /** Those of them the page holds, for what the menu says about them. */
+    loadedTracks?: LibraryTrack[];
     activeCollection?: LibraryCollection | null;
     showFavourite?: boolean;
     onToggleFavourite?: (track: LibraryTrack) => void;
     onRelink?: (track: LibraryTrack) => void;
     onReplace?: (track: LibraryTrack) => void;
-    onOpenInPrep?: (tracks: LibraryTrack[]) => void;
-    onIdentifyOnline?: (tracks: LibraryTrack[]) => void;
+    onOpenInPrep?: (trackIds: number[]) => void;
+    onIdentifyOnline?: (trackIds: number[]) => void;
     onAdd?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
     onRemove?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
     onCreateAndAdd?: (name: string, trackIds: number[]) => Promise<void> | void;
@@ -30,7 +33,8 @@
     anchorEl,
     label = 'Track actions',
     collections = [],
-    selectedTracks = [],
+    trackIds = [],
+    loadedTracks = [],
     activeCollection = null,
     showFavourite = false,
     onToggleFavourite,
@@ -53,26 +57,32 @@
   let busy = $state(false);
   let pos = $state({ top: 0, left: 0 });
 
-  const targetIds = $derived(selectedTracks.map((track) => track.id));
-  const onlineTargets = $derived(selectedTracks.filter((track) => track.missing_since == null));
-  const singleTrack = $derived(selectedTracks.length === 1 ? selectedTracks[0] : undefined);
+  const allLoaded = $derived(loadedTracks.length === trackIds.length);
+  const onlineTargets = $derived.by(() => {
+    const missing = loadedTracks.filter((track) => track.missing_since != null);
+    if (!missing.length) return trackIds;
+    const gone = new Set(missing.map((track) => track.id));
+    return trackIds.filter((id) => !gone.has(id));
+  });
+  const singleTrack = $derived(trackIds.length === 1 ? loadedTracks[0] : undefined);
   // A collection that mirrors a playlist file changes only when the file does.
   const editable = $derived(collections.filter((col) => !col.mirror));
   const canRemoveActive = $derived(
     activeCollection != null &&
       !activeCollection.mirror &&
-      selectedTracks.some((track) =>
-        track.collections.some((col) => col.id === activeCollection.id),
-      ),
+      (!allLoaded ||
+        loadedTracks.some((track) =>
+          track.collections.some((col) => col.id === activeCollection.id),
+        )),
   );
 
   function membershipState(collectionId: number): 'true' | 'mixed' | 'false' {
-    if (selectedTracks.length === 0) return 'false';
     let hits = 0;
-    for (const track of selectedTracks) {
+    for (const track of loadedTracks) {
       if (track.collections.some((col) => col.id === collectionId)) hits += 1;
     }
-    if (hits === selectedTracks.length) return 'true';
+    // Adding a track twice does nothing, so a track that isn't loaded counts as not in it.
+    if (hits > 0 && hits === trackIds.length) return 'true';
     if (hits > 0) return 'mixed';
     return 'false';
   }
@@ -203,14 +213,14 @@
   });
 
   async function toggleCollection(collectionId: number) {
-    if (busy || targetIds.length === 0) return;
+    if (busy || trackIds.length === 0) return;
     busy = true;
     errorMsg = null;
     try {
       if (membershipState(collectionId) === 'true') {
-        await onRemove?.(collectionId, targetIds);
+        await onRemove?.(collectionId, trackIds);
       } else {
-        await onAdd?.(collectionId, targetIds);
+        await onAdd?.(collectionId, trackIds);
       }
       onClose();
     } catch (error) {
@@ -221,11 +231,11 @@
   }
 
   async function removeFromActive() {
-    if (busy || !activeCollection || targetIds.length === 0) return;
+    if (busy || !activeCollection || trackIds.length === 0) return;
     busy = true;
     errorMsg = null;
     try {
-      await onRemove?.(activeCollection.id, targetIds);
+      await onRemove?.(activeCollection.id, trackIds);
       onClose();
     } catch (error) {
       errorMsg = error instanceof Error ? error.message : String(error);
@@ -236,11 +246,11 @@
 
   async function submitCreate(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || targetIds.length === 0) return;
+    if (busy || trackIds.length === 0) return;
     busy = true;
     errorMsg = null;
     try {
-      await onCreateAndAdd?.(newName, targetIds);
+      await onCreateAndAdd?.(newName, trackIds);
       onClose();
     } catch (error) {
       errorMsg = error instanceof Error ? error.message : String(error);
@@ -290,26 +300,26 @@
       </button>
     {/if}
 
-    {#if onOpenInPrep && selectedTracks.length > 0}
+    {#if onOpenInPrep && trackIds.length > 0}
       <button
         type="button"
         class="item"
         role="menuitem"
         onclick={() => {
-          onOpenInPrep(selectedTracks);
+          onOpenInPrep(trackIds);
           onClose();
         }}
       >
         <Icon name="prep" size="xs" />
         <span class="item-label">
-          {selectedTracks.length > 1
-            ? `Open ${selectedTracks.length.toLocaleString('en-GB')} tracks in Prep`
+          {trackIds.length > 1
+            ? `Open ${trackIds.length.toLocaleString('en-GB')} tracks in Prep`
             : 'Open in Prep'}
         </span>
       </button>
     {/if}
 
-    {#if onIdentifyOnline && selectedTracks.length > 0}
+    {#if onIdentifyOnline && trackIds.length > 0}
       <button
         type="button"
         class="item"
@@ -323,7 +333,7 @@
       >
         <Icon name="search" size="xs" />
         <span class="item-label">
-          {#if selectedTracks.length > 1 && onlineTargets.length > 0}
+          {#if trackIds.length > 1 && onlineTargets.length > 0}
             {onlineTargets.length === 1
               ? 'Look up 1 track online'
               : `Look up ${onlineTargets.length.toLocaleString('en-GB')} tracks online`}
@@ -358,7 +368,7 @@
       </button>
     {/if}
 
-    {#if (singleTrack && singleTrack.missing_since != null && onRelink) || (singleTrack && singleTrack.missing_since == null && onReplace) || (onOpenInPrep && selectedTracks.length > 0) || (onIdentifyOnline && selectedTracks.length > 0) || (showFavourite && singleTrack && onToggleFavourite) || (canRemoveActive && activeCollection)}
+    {#if (singleTrack && singleTrack.missing_since != null && onRelink) || (singleTrack && singleTrack.missing_since == null && onReplace) || (onOpenInPrep && trackIds.length > 0) || (onIdentifyOnline && trackIds.length > 0) || (showFavourite && singleTrack && onToggleFavourite) || (canRemoveActive && activeCollection)}
       <div class="sep" role="separator"></div>
     {/if}
 

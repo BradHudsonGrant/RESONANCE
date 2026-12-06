@@ -6,11 +6,10 @@ import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
 import type { RelinkCandidate } from '../ipc/bindings/RelinkCandidate';
 import type { RelinkPreview } from '../ipc/bindings/RelinkPreview';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
-import { fakeTrack } from './fake-library';
+import { fakeTrack, pagesFrom } from './fake-library';
 import Inspector from './Inspector.svelte';
 import Library from './Library.svelte';
 import RelinkSheet, { type RelinkClient } from './RelinkSheet.svelte';
-import { TrackPages } from './track-pages.svelte';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
@@ -29,7 +28,7 @@ describe('Missing track indicators and RelinkSheet', () => {
     const queries: TrackQuery[] = [];
     const missing = missingTrack(0);
     const present = fakeTrack(1);
-    const pages = new TrackPages((_offset, _limit, query) => {
+    const pages = pagesFrom((_offset, _limit, query) => {
       if (query) queries.push(query);
       const tracks = query?.missing_only ? [missing] : [missing, present];
       return Promise.resolve({

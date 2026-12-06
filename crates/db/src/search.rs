@@ -449,6 +449,29 @@ impl Database {
         Ok(ids)
     }
 
+    /// The track of each row in the table `query` draws, in its order, from row `offset`. A track
+    /// with two files in the library has two rows, so its ID comes twice, as it does in a page.
+    pub fn query_track_ids(
+        &self,
+        query: &TrackQuery,
+        offset: u32,
+        limit: Option<u32>,
+    ) -> Result<Vec<i64>, DbError> {
+        if let Some(sort) = TagSort::of(query) {
+            return sort.ids(&self.connection, true, offset, limit);
+        }
+        let (sql, mut params) = build_query_sql(query, QueryRows::PrepTracks, false);
+        let limit_bind = bind_param(&mut params, Value::Integer(limit.map_or(-1, i64::from)));
+        let offset_bind = bind_param(&mut params, Value::Integer(i64::from(offset)));
+        let mut stmt = self
+            .connection
+            .prepare(&format!("{sql} LIMIT {limit_bind} OFFSET {offset_bind}"))?;
+        let ids = stmt
+            .query_map(params_from_iter(params), |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
     /// The file Prep shows for each included track, in the view's display order.
     pub fn prep_track_ids(&self, query: &TrackQuery) -> Result<Vec<i64>, DbError> {
         let dedup = has_included_non_primary(&self.connection)?;

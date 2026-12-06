@@ -425,3 +425,32 @@ Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Edge, 1920 by 1080
 Tried once: keeping each track's drawn bars in a small canvas and copying it into the row, so a row that takes its neighbour's track copies rather than draws. The fling median stayed at 12.1 ms and the longest frame rose to 24.3 ms, so it was taken out.
 
 Conclusion: the default table, without the column, holds the budget. With the column shown a fling misses it. The Waveform column is off by default, and [#187](https://github.com/BradHudsonGrant/RESONANCE/issues/187) carries the budget into v0.7.0.
+
+## 6 December 2026, every track ticked ([#266](https://github.com/BradHudsonGrant/RESONANCE/issues/266))
+
+Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Headless Edge at 2560 by 1440, display refresh 6.1 ms, dev build of the page and release build of the core over the synthetic library of 100,000 tracks. `measureTableScroll()` as above, 3 runs each. Before, Select all ticked the 12,000 tracks the page held after the first runs. After, it ticks all 100,000.
+
+| Table | Ticked | Pass | Median frame | 99th percentile | Longest frame | Missed frames |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | None | Fling | 6.1 ms | 6.2 to 12.0 ms | 12.1 ms | 1 to 8 |
+| After | None | Fling | 6.1 ms | 12.0 to 12.1 ms | 12.2 to 18.1 ms | 10 to 13 |
+| Before | 12,000 | Fling | 6.1 ms | 6.2 to 12.0 ms | 6.2 to 12.1 ms | 0 to 8 |
+| After | 100,000 | Fling | 6.1 ms | 6.2 ms | 6.2 ms | 0 |
+| Before | None | Jumps | 6.1 to 6.2 ms | 18.2 to 18.3 ms | 18.3 to 24.2 ms | 234 to 279 |
+| After | None | Jumps | 6.1 ms | 18.2 ms | 18.3 to 24.3 ms | 235 to 272 |
+| Before | 12,000 | Jumps | 12.0 to 12.1 ms | 18.3 ms | 24.2 to 24.3 ms | 312 to 364 |
+| After | 100,000 | Jumps | 12.0 to 12.1 ms | 18.3 ms | 18.4 to 24.2 ms | 315 to 337 |
+
+`track_ids` on the release core, median of 7 calls:
+
+| Rows asked for | IDs | Time |
+| --- | --- | --- |
+| Whole library, library order | 100,000 | 301 ms |
+| Whole library, by title | 100,000 | 282 ms |
+| Whole library, by genre | 100,000 | 142 ms |
+| Search for night | 6,157 | 15 ms |
+| 5,000 rows from row 50,000 | 5,000 | 156 ms |
+
+`Ctrl+A` to 100,000 selected on screen took 335 ms.
+
+Conclusion: ticking every track costs the table nothing over ticking the loaded ones. With nothing ticked, 1 of the 3 flings after the change had a longest frame of 18.1 ms, and the other 2 stayed at 12.2 ms. Jumps miss the budget before and after, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries. The IDs of the whole library are read only for Select all and when tracks leave the library, so a sort or a cleared search does not pay for them.
