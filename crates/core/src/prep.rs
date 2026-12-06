@@ -516,6 +516,35 @@ pub fn local_proposals(file_tags: &[(TagField, String)], path: &str) -> Vec<Prop
     changing_proposals(proposals, file_tags)
 }
 
+/// The edits that change a track's effective tags. A blank value changes nothing, so a box left
+/// empty never clears a field: [`clear_edits`] does that.
+pub fn set_edits(
+    effective: &[(TagField, String)],
+    edits: &[(TagField, String)],
+) -> Vec<(TagField, String)> {
+    edits
+        .iter()
+        .filter(|edit| !edit.1.is_empty() && !effective.contains(edit))
+        .cloned()
+        .collect()
+}
+
+/// Blanks each of `fields` that holds a value.
+pub fn clear_edits(
+    effective: &[(TagField, String)],
+    fields: &[TagField],
+) -> Vec<(TagField, String)> {
+    fields
+        .iter()
+        .filter(|&field| {
+            effective
+                .iter()
+                .any(|(held, value)| held == field && !value.is_empty())
+        })
+        .map(|&field| (field, String::new()))
+        .collect()
+}
+
 /// Computes the `(field, new_value)` edits that Find and Replace makes on a track's effective
 /// tags. When `fields` is empty, searches `BATCH_TEXT_FIELDS`.
 pub fn find_and_replace_edits(
@@ -666,6 +695,25 @@ mod tests {
         assert_eq!(
             fix_case("Echo Chamber (Original Mix)", TextCase::Upper),
             "ECHO CHAMBER (ORIGINAL MIX)"
+        );
+    }
+
+    #[test]
+    fn an_empty_value_changes_nothing_and_clearing_skips_fields_already_empty() {
+        let tags = [
+            (TagField::Genre, "House".to_owned()),
+            (TagField::Label, "Vector".to_owned()),
+        ];
+        let set = |field, value: &str| set_edits(&tags, &[(field, value.to_owned())]);
+        assert!(set(TagField::Genre, "").is_empty());
+        assert!(set(TagField::Genre, "House").is_empty());
+        assert_eq!(
+            set(TagField::Genre, "Techno"),
+            [(TagField::Genre, "Techno".to_owned())]
+        );
+        assert_eq!(
+            clear_edits(&tags, &[TagField::Genre, TagField::Year]),
+            [(TagField::Genre, String::new())]
         );
     }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
@@ -85,6 +85,8 @@
   let activeTab = $state<BatchToolTab>('edit');
   let editField = $state<TagName>('genre');
   let editValue = $state('');
+  let clearField = $state(false);
+  let valueInput = $state<HTMLInputElement>();
   let replaceField = $state<'all' | TagName>('all');
   let findText = $state('');
   let replaceText = $state('');
@@ -102,7 +104,11 @@
     const startTab = initialTab;
     untrack(() => {
       activeTab = startTab;
+      // The sheet can stay mounted, and a clear left ticked must not greet the next selection.
+      editValue = '';
+      clearField = false;
       error = null;
+      void tick().then(() => valueInput?.focus());
     });
   });
 
@@ -110,6 +116,8 @@
 
   const currentTool = $derived.by<BatchTagTool | null>(() => {
     if (activeTab === 'edit') {
+      if (clearField) return { kind: 'clear_fields', fields: [editField] };
+      if (!editValue.trim()) return null;
       return {
         kind: 'set_fields',
         edits: [{ field: editField, value: editValue }],
@@ -139,6 +147,21 @@
       source_track_id: referenceTrackId,
       fields: releaseFields,
     };
+  });
+
+  const editLabel = $derived.by(() => {
+    const label = ALL_FIELDS.find((item) => item.value === editField)?.label ?? editField;
+    return label === 'BPM' ? label : label.toLowerCase();
+  });
+  const clearing = $derived(activeTab === 'edit' && clearField);
+  const trackCount = $derived(
+    previewReport.tracks.toLocaleString('en-GB') +
+      (previewReport.tracks === 1 ? ' track' : ' tracks'),
+  );
+  const applyLabel = $derived.by(() => {
+    const action = clearing ? 'Clear ' + editLabel : 'Apply';
+    if (currentTool === null || previewReport.fields === 0) return action;
+    return action + (clearing ? ' on ' : ' to ') + trackCount;
   });
 
   let previewInFlight = false;
@@ -188,7 +211,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const tool = currentTool;
-    if (applying || !tool) return;
+    if (applying || !tool || previewReport.fields === 0) return;
     applying = true;
     error = null;
     try {
@@ -240,10 +263,16 @@
             id="batch-edit-value"
             class="control-input"
             type="text"
-            placeholder="Leave empty to clear this field"
+            placeholder="New value"
+            disabled={clearField}
+            bind:this={valueInput}
             bind:value={editValue}
           />
         </div>
+        <label class="check-line">
+          <input type="checkbox" bind:checked={clearField} />
+          <span>Clear this field</span>
+        </label>
       </div>
     {:else if activeTab === 'replace'}
       <div class="tool-group">
@@ -344,11 +373,18 @@
       </div>
     {/if}
 
-    <p class="preview-count numeric" aria-live="polite">
-      Will update {previewReport.tracks.toLocaleString('en-GB')}
-      {previewReport.tracks === 1 ? 'track' : 'tracks'}
-      ({previewReport.fields.toLocaleString('en-GB')}
-      {previewReport.fields === 1 ? 'field' : 'fields'})
+    <p class="preview-count" aria-live="polite">
+      {#if activeTab === 'edit' && currentTool === null}
+        Type a value, or tick Clear this field
+      {:else if clearing && previewReport.fields === 0}
+        No {editLabel} to clear on these tracks
+      {:else}
+        Will update <span class="numeric">{trackCount}</span>
+        <span class="numeric"
+          >({previewReport.fields.toLocaleString('en-GB')}
+          {previewReport.fields === 1 ? 'field' : 'fields'})</span
+        >
+      {/if}
     </p>
 
     {#if error}
@@ -364,8 +400,7 @@
       form="batch-tag-form"
       disabled={applying || currentTool === null || previewReport.fields === 0}
     >
-      Apply to {previewReport.tracks.toLocaleString('en-GB')}
-      {previewReport.tracks === 1 ? 'track' : 'tracks'}
+      {applyLabel}
     </Button>
   {/snippet}
 </Sheet>
@@ -417,6 +452,11 @@
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: var(--text-md);
+  }
+
+  .control-input:disabled {
+    color: var(--color-muted);
+    background: var(--color-surface-2);
   }
 
   .choice-row {
