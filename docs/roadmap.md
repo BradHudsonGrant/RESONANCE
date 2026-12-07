@@ -171,7 +171,7 @@ Then the fixes that need no new structure:
 
 - [x] One plain name for each action ([#235](https://github.com/BradHudsonGrant/RESONANCE/issues/235)). Evidence: merged in [#284](https://github.com/BradHudsonGrant/RESONANCE/pull/284); a search of `ui/src` finds none of the old names, and the UI and browser tests use the new ones
 - [x] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236)). Evidence: merged in [#283](https://github.com/BradHudsonGrant/RESONANCE/pull/283); `sheet.test.ts` and the browser tests check clicks outside, Escape and typed text
-- [ ] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237))
+- [x] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237)). Evidence: merged in [#288](https://github.com/BradHudsonGrant/RESONANCE/pull/288); one `ContextMenu` draws every menu, checked by pointer and keyboard in a browser test and in the desktop app
 - [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
 - [x] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240)). Evidence: merged in [#282](https://github.com/BradHudsonGrant/RESONANCE/pull/282); `shell.e2e.ts` checks the layout, and it was looked at in the browser at 1280 by 720, 1586 by 992 and 760 by 480
 - [ ] The activity line ([#241](https://github.com/BradHudsonGrant/RESONANCE/issues/241))
