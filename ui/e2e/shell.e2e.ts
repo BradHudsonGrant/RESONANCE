@@ -135,6 +135,31 @@ test('below 1280 wide the inspector is a sheet that opens only when asked', asyn
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
 });
 
+test('closing Settings with Escape leaves no tooltip open', async ({ page }) => {
+  await open(page, 1586, 992);
+  const opener = page.getByRole('button', { name: 'Settings' });
+  const openTooltips = page.locator('[role="tooltip"]:popover-open');
+
+  await opener.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(opener).toBeFocused();
+  await expect(openTooltips).toHaveCount(1);
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await expect(openTooltips).toHaveCount(0);
+
+  // The pointer still rests on the button when the sheet goes.
+  await opener.click();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await page.waitForTimeout(600);
+  await expect(openTooltips).toHaveCount(0);
+});
+
 test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
   await open(page, 1586, 992);
   await page.getByRole('button', { name: 'Settings' }).click();

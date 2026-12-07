@@ -70,6 +70,13 @@ In `ui/src/lib/design/`, built in #50 and shown on `/design.html` in both themes
 | `Sheet`                 |                                                                                                              | A sheet with 12 px corners, up to 560 px wide, or a 380 px drawer at the side. It holds Activity, Settings and, below 1280 px wide, the inspector.                                                                                                                                                                                                                                                               |
 | `Panel`, `Tooltip`      |                                                                                                              | A bordered panel, and a tooltip on hover or focus                                                                                                                                                                                                                                                                                                                                                                |
 
+### Tooltips
+
+- A tooltip opens when the pointer has rested on the control for `--tooltip-delay` (400 ms). Moving on to the next control while one is open shows the next at once.
+- It opens at once when Tab or an arrow key moves focus to the control. It stays shut when a closing sheet or menu gives focus back.
+- A press, Escape or a scroll closes it.
+- `Tooltip` puts `aria-describedby` on the control inside it, so callers add nothing. Where the control's `aria-label` already says the text, only the shortcut is added.
+
 ## Composed components
 
 | Component     | Props                                                                                   | What it draws                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Built in          |

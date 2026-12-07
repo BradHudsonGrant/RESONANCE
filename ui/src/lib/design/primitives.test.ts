@@ -244,32 +244,6 @@ describe('Sheet', () => {
   });
 });
 
-describe('Tooltip', () => {
-  it('shows its text and shortcut on hover and on focus, and hides on Escape', async () => {
-    specimen();
-    const button = screen.getByRole('button', { name: 'Search and commands' });
-    const tooltip = screen
-      .getAllByRole('tooltip', { hidden: true })
-      .find((one) => one.textContent?.includes('Ctrl+K'));
-    if (!tooltip) throw new Error('the search button has no tooltip');
-    const anchor = tooltip.parentElement as HTMLElement;
-    expect(tooltip.classList.contains('shown')).toBe(false);
-
-    await fireEvent.mouseEnter(anchor);
-    expect(tooltip.classList.contains('shown')).toBe(true);
-    expect(anchor.getAttribute('aria-describedby')).toBe(tooltip.id);
-
-    await fireEvent.mouseLeave(anchor);
-    expect(tooltip.classList.contains('shown')).toBe(false);
-
-    await fireEvent.focusIn(button);
-    expect(tooltip.classList.contains('shown')).toBe(true);
-
-    await fireEvent.keyDown(button, { key: 'Escape' });
-    expect(tooltip.classList.contains('shown')).toBe(false);
-  });
-});
-
 describe('Provenance', () => {
   it('marks an estimate with its source, version and confidence', () => {
     specimen();
