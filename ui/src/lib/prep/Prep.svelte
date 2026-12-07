@@ -23,6 +23,7 @@
   import type { TrackIdentification } from '../ipc/bindings/TrackIdentification';
   import type { UndoReport } from '../ipc/bindings/UndoReport';
   import { linkIn, onStorePage, openStoreSearch } from '../ipc/store-window';
+  import { pressed } from '../shell/shortcuts';
   import { isTauri } from '@tauri-apps/api/core';
   import BatchTagSheet from './BatchTagSheet.svelte';
   import PrepReview from './PrepReview.svelte';
@@ -829,32 +830,34 @@
 
   function onKey(event: KeyboardEvent) {
     const target = event.target;
-    if (event.defaultPrevented || event.altKey || overlayOpen() || typingIn(target)) return;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && lastAction) {
+    if (event.defaultPrevented || overlayOpen() || typingIn(target)) return;
+    if (pressed(event, 'undoPrep') && lastAction) {
       event.preventDefault();
       undo();
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && totalCount) {
+    if (pressed(event, 'tickAllInPrep') && totalCount) {
       event.preventDefault();
       selectAll();
       return;
     }
-    if (event.ctrlKey || event.metaKey || busy) return;
-    if (detailOpen && event.key === 'Escape') {
+    if (busy) return;
+    if (detailOpen && pressed(event, 'backToTracks')) {
       event.preventDefault();
       backToTracks();
       return;
     }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const extending = pressed(event, 'extendInPrep');
+    const move = extending ?? pressed(event, 'moveInPrep');
+    if (move) {
       if (!order.length || detailOpen) return;
-      const offset = event.key === 'ArrowDown' ? 1 : -1;
+      const offset = move === 'Down' || move === 'Shift+Down' ? 1 : -1;
       const currentIdx = activeId == null ? -1 : order.indexOf(activeId);
       const nextIdx = (currentIdx === -1 ? (offset > 0 ? -1 : order.length) : currentIdx) + offset;
       if (nextIdx >= 0 && nextIdx < order.length) {
         const id = order[nextIdx]!;
         event.preventDefault();
-        if (event.shiftKey && !selected.has(id)) {
+        if (extending && !selected.has(id)) {
           selected.add(id);
           selectionVersion++;
         }
@@ -865,51 +868,50 @@
       }
       return;
     }
-    const key = event.key.toLowerCase();
+    const match = pressed(event, 'chooseMatch');
     const plainTarget =
       !(target instanceof HTMLElement) ||
       target === document.body ||
       target === workspace ||
       target.classList.contains('track-name') ||
       !target.closest('button,a[href],[role="button"],[role="tab"],summary,input,select,textarea');
-    if (key === 'x' && current) {
+    if (pressed(event, 'tickInPrep') && current) {
       event.preventDefault();
       selectOne(current.track.id);
-    } else if (event.shiftKey && key === 'a' && selectedCount) {
+    } else if (pressed(event, 'saveTicked') && selectedCount) {
       event.preventDefault();
       saveTicked();
-    } else if (event.key === 'Enter' && current && plainTarget) {
+    } else if (pressed(event, 'saveTrack') && current && plainTarget) {
       event.preventDefault();
       if (compact && !detailOpen) focusItem(current);
       else if (reviewableFields(current).length > 0 || current.artwork.proposed)
         review?.acceptAll();
       else if (current.stage !== 'done') findMatch(current);
     } else if (
-      key === 's' &&
-      !event.shiftKey &&
+      pressed(event, 'skipTrack') &&
       current &&
       (reviewableFields(current).length > 0 || !!current.artwork.proposed)
     ) {
       event.preventDefault();
       skipTrack(current);
-    } else if (key === 'f' && !event.shiftKey) {
+    } else if (pressed(event, 'lookUpTags')) {
       event.preventDefault();
       if (selectedCount) findMatches();
       else if (current) findMatch(current);
-    } else if (/^[1-9]$/.test(event.key) && current && current.candidates.length > 1) {
-      const candidate = current.candidates[Number(event.key) - 1];
+    } else if (match && current && current.candidates.length > 1) {
+      const candidate = current.candidates[Number(match) - 1];
       if (candidate) {
         event.preventDefault();
         chooseMatch(current, candidate.index);
       }
-    } else if (key === 'b' || key === 'e') {
+    } else if (pressed(event, 'editTags')) {
       event.preventDefault();
       void showBatch();
-    } else if (key === 'w') {
+    } else if (pressed(event, 'writeTags')) {
       event.preventDefault();
       void showWrites();
     } else if (
-      event.key === ' ' &&
+      pressed(event, 'previewInPrep') &&
       current &&
       target instanceof HTMLElement &&
       target.classList.contains('track-name')
@@ -940,7 +942,7 @@
         value={findText}
         oninput={(event) => typeFind(event.currentTarget.value)}
         onkeydown={(event) => {
-          if (event.key === 'Escape' && findText) {
+          if (pressed(event, 'clearFind') && findText) {
             event.stopPropagation();
             typeFind('');
           }

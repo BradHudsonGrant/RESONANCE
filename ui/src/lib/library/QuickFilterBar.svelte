@@ -8,6 +8,7 @@
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
   import type { QuickFilterChange } from '../ipc/bindings/QuickFilterChange';
   import type { QuickFilters } from '../ipc/bindings/QuickFilters';
+  import { pressed } from '../shell/shortcuts';
   import { sameTerm } from './filters.svelte';
 
   interface Props {
@@ -129,10 +130,10 @@
   }
 
   function onChipKey(event: KeyboardEvent, filter: DescribedFilter) {
-    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      event.preventDefault();
-      move(filter, event.key === 'ArrowLeft' ? -1 : 1);
-    }
+    const key = pressed(event, 'moveItem');
+    if (!key) return;
+    event.preventDefault();
+    move(filter, key === 'Alt+Left' ? -1 : 1);
   }
 </script>
 

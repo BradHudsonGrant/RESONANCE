@@ -14,6 +14,7 @@
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
   import type { TrackFilterPill } from '../ipc/bindings/TrackFilterPill';
   import type { TrackQuery } from '../ipc/bindings/TrackQuery';
+  import { pressed } from '../shell/shortcuts';
   import FilterDrawer from './FilterDrawer.svelte';
   import { FilterState, termsOf, withTerms } from './filters.svelte';
   import QuickFilterBar from './QuickFilterBar.svelte';
@@ -411,7 +412,7 @@
           aria-label="Selected tracks"
           hidden={!selecting}
           onkeydown={(event) => {
-            if (event.key === 'Escape') {
+            if (pressed(event, 'clearTicks')) {
               event.preventDefault();
               clearSelection();
             }

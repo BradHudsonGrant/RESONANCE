@@ -26,6 +26,7 @@
   import Tooltip from '../design/Tooltip.svelte';
   import { fetchTrackWaveform } from '../ipc/waveforms';
   import type { WaveformFrame } from '../mix/frames';
+  import { pressed, type ShortcutId } from '../shell/shortcuts';
   import { GridRenderer, type GridView, lowerBound, MARKER_HANDLE } from './grid-renderer';
 
   interface Props {
@@ -187,21 +188,21 @@
   const addWarpMarker = () => edit({ kind: 'add_warp_marker', at_s: centre });
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-    const actions: Record<string, () => unknown> = {
-      ArrowLeft: () => shift(-(event.shiftKey ? FINE_NUDGE_MS : NUDGE_MS)),
-      ArrowRight: () => shift(event.shiftKey ? FINE_NUDGE_MS : NUDGE_MS),
-      b: setDownbeat,
-      '-': () => edit({ kind: 'halve' }),
-      '=': () => edit({ kind: 'double' }),
-      '+': () => edit({ kind: 'double' }),
-      t: tap,
-      m: toggleMetronome,
-      w: addWarpMarker,
-    };
-    const action = actions[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    const nudge = pressed(event, 'nudgeGrid');
+    const fine = pressed(event, 'nudgeGridFine');
+    const actions: [ShortcutId, () => unknown][] = [
+      ['nudgeGrid', () => shift(nudge === 'Left' ? -NUDGE_MS : NUDGE_MS)],
+      ['nudgeGridFine', () => shift(fine === 'Shift+Left' ? -FINE_NUDGE_MS : FINE_NUDGE_MS)],
+      ['setDownbeat', setDownbeat],
+      ['halveTempo', () => edit({ kind: 'halve' })],
+      ['doubleTempo', () => edit({ kind: 'double' })],
+      ['tapTempo', tap],
+      ['metronome', toggleMetronome],
+      ['warpMarker', addWarpMarker],
+    ];
+    const action = actions.find(([id]) => pressed(event, id))?.[1];
     if (!action) return;
     // The editor owns these keys while it has focus, so the shell's shortcuts stay out of it.
     event.preventDefault();

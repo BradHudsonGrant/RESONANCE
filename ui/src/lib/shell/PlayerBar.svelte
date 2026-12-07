@@ -7,6 +7,7 @@
   import Tooltip from '../design/Tooltip.svelte';
   import { artworkUrl } from '../ipc/artwork';
   import { duration } from '../library/format';
+  import { keyFor } from './shortcuts';
 
   interface Props {
     trackId?: number | null;
@@ -80,7 +81,7 @@
             : playing
               ? 'Pause preview'
               : 'Play preview'}
-          shortcut={playEnabled ? 'Space' : undefined}
+          shortcut={playEnabled ? keyFor('playPreview') : undefined}
         >
           <Button
             variant="circle"
@@ -135,7 +136,7 @@
           text={autoPreview
             ? 'Auto-preview is on: moving through the table plays each track'
             : 'Auto-preview: play each track as you move through the table'}
-          shortcut="P"
+          shortcut={keyFor('autoPreview')}
         >
           <Button
             variant="icon"

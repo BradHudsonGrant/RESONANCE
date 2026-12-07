@@ -22,6 +22,7 @@
   import type { TableLayoutChange } from '../ipc/bindings/TableLayoutChange';
   import { fetchOverviews } from '../ipc/waveforms';
   import Waveform from '../mix/Waveform.svelte';
+  import { pressed } from '../shell/shortcuts';
   import CollectionMenu from './CollectionMenu.svelte';
   import ColumnMenu from './ColumnMenu.svelte';
   import {
@@ -499,11 +500,11 @@
   }
 
   function onHeaderKey(event: KeyboardEvent, column: TableColumn) {
-    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      event.preventDefault();
-      event.stopPropagation();
-      moveBy(column.id, event.key === 'ArrowLeft' ? -1 : 1);
-    }
+    const key = pressed(event, 'moveItem');
+    if (!key) return;
+    event.preventDefault();
+    event.stopPropagation();
+    moveBy(column.id, key === 'Alt+Left' ? -1 : 1);
   }
 
   let drag = $state<{ id: string; line: number } | null>(null);
@@ -648,12 +649,14 @@
   });
 
   function onResizeKey(event: KeyboardEvent, column: TableColumn) {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const coarse = pressed(event, 'resizeColumn');
+    const fine = pressed(event, 'resizeColumnFine');
+    if (coarse || fine) {
       event.preventDefault();
       event.stopPropagation();
-      const step = (event.shiftKey ? 1 : 8) * (event.key === 'ArrowLeft' ? -1 : 1);
+      const step = coarse ? (coarse === 'Left' ? -8 : 8) : fine === 'Shift+Left' ? -1 : 1;
       void saveWidth(column, renderedWidth(column) + step);
-    } else if (event.key === 'Enter') {
+    } else if (pressed(event, 'fitColumn')) {
       event.preventDefault();
       event.stopPropagation();
       fitWidth(column);
@@ -993,41 +996,42 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (menu || collectionsOpen || columnMenuOpen) return;
     if (event.target instanceof HTMLElement && event.target.closest('.head')) return;
     const at = selected ?? -1;
-    const moves: Record<string, number> = {
-      ArrowDown: at + 1,
-      ArrowUp: at - 1,
-      PageDown: at + rowsInView,
-      PageUp: at - rowsInView,
+    const moves = {
+      Down: at + 1,
+      Up: at - 1,
+      'Shift+Down': at + 1,
+      'Shift+Up': at - 1,
+      'Page Down': at + rowsInView,
+      'Page Up': at - rowsInView,
       Home: 0,
       End: pages.total - 1,
     };
-    const to = moves[event.key];
-    if (to !== undefined) {
+    const extending = pressed(event, 'extendSelection');
+    const move = extending ?? pressed(event, 'moveInTable') ?? pressed(event, 'jumpInTable');
+    if (move) {
       event.preventDefault();
-      if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-        void selection.selectRange(selected ?? 0, to);
-      }
+      const to = moves[move];
+      if (extending) void selection.selectRange(selected ?? 0, to);
       moveTo(to);
-    } else if (event.key === 'Enter' && selected !== null) {
+    } else if (pressed(event, 'openTrack') && selected !== null) {
       event.preventDefault();
       onopen?.();
-    } else if (event.key.toLowerCase() === 'x' && selected !== null) {
+    } else if (pressed(event, 'tickTrack') && selected !== null) {
       const track = pages.track(selected);
       if (track) {
         event.preventDefault();
         toggleChecked(track);
       }
-    } else if (event.key.toLowerCase() === 'f' && selected !== null) {
+    } else if (pressed(event, 'favourite') && selected !== null) {
       const track = pages.track(selected);
       if (track && ontogglefavourite) {
         event.preventDefault();
         ontogglefavourite(track);
       }
-    } else if (event.key.toLowerCase() === 'c') {
+    } else if (pressed(event, 'addToCollection')) {
       const targets = targetsForAction();
       if (targets.length > 0) {
         event.preventDefault();
@@ -1038,7 +1042,7 @@
         if (anchor) openCollections(targets, anchor.getBoundingClientRect());
       }
     } else if (
-      (event.key === 'Delete' || event.key === 'Backspace') &&
+      pressed(event, 'removeFromCollection') &&
       activeCollection != null &&
       !activeCollection.mirror
     ) {
@@ -1047,7 +1051,7 @@
         event.preventDefault();
         void removeTracksFromCollection(activeCollection.id, targets);
       }
-    } else if (event.key === 'Escape' && (selection.size > 0 || selected !== null)) {
+    } else if (pressed(event, 'clearTicks') && (selection.size > 0 || selected !== null)) {
       event.preventDefault();
       deselectAll();
     }
@@ -1064,26 +1068,16 @@
     if (
       event.defaultPrevented ||
       collectionsOpen ||
-      event.altKey ||
       document.querySelector('dialog[open], [role="menu"]')
     ) {
       return;
     }
     if (typing(event.target)) return;
-    const command = event.ctrlKey || event.metaKey;
-    if (command && event.key.toLowerCase() === 'a') {
-      if (pages.total > 0) {
-        event.preventDefault();
-        if (event.shiftKey) {
-          deselectAll();
-        } else {
-          void selection.selectAll();
-          gridEl?.focus();
-        }
-      }
-      return;
-    }
-    if (!command && event.key === 'Escape' && (selection.size > 0 || selected !== null)) {
+    if (pressed(event, 'tickAll') && pages.total > 0) {
+      event.preventDefault();
+      void selection.selectAll();
+      gridEl?.focus();
+    } else if (pressed(event, 'clearTicks') && (selection.size > 0 || selected !== null)) {
       event.preventDefault();
       deselectAll();
     }
@@ -1100,9 +1094,10 @@
     onclick={(event) => sortBy(event, id)}
     onkeydown={(event) => {
       // Enter sorts here, because the click it would make does not carry Shift.
-      if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const key = pressed(event, 'sortColumn');
+      if (key) {
         event.preventDefault();
-        void changeLayout({ kind: 'sort', column: id, add: event.shiftKey });
+        void changeLayout({ kind: 'sort', column: id, add: key === 'Shift+Enter' });
       } else if (column) {
         onHeaderKey(event, column);
       }

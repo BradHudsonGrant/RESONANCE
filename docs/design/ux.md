@@ -94,12 +94,15 @@ What that gives at common sizes:
 
 ## Keyboard
 
-Everything is reachable from the keyboard. Shortcuts appear in menus and tooltips.
+Everything is reachable from the keyboard. `?` outside a text field opens Keyboard shortcuts, a sheet that lists every one under Everywhere, Library, Beat grid, Prep and Mix, with a search over what they do and their keys. Mix shows only where the Mix space does. Tooltips show the shortcut of the control they describe.
+
+The list is `ui/src/lib/shell/shortcuts.ts`. The key handlers, the tooltips and the sheet all read it, and a test fails when a handler reads a key that isn't in it. A shortcut answers to its exact modifiers, and `Ctrl` is also Command on a Mac. The main ones:
 
 | Key | Does |
 | --- | --- |
 | Ctrl+K, or / outside a text field | Focus the command bar |
 | 1 and 2, or Ctrl+1 and Ctrl+2 | Library and Prep. The other spaces' keys work once they are built |
+| ? | Show every shortcut |
 | `[` | Collapse or expand the sidebar |
 | I | Show or hide the inspector |
 | Space | Play or pause the preview in Library, or the focused deck in Mix |
@@ -109,7 +112,7 @@ Everything is reachable from the keyboard. Shortcuts appear in menus and tooltip
 | Up, Down, Page Up, Page Down, Home, End | Move through the table |
 | Shift with Up or Down | Extend the selection |
 | X | Tick or untick the row |
-| Enter | Load the row into the preview or the active deck |
+| Enter | Show the row in the inspector |
 
 Opening a space puts focus on its main list, at the track that was open last. Coming back to Library from a search that still has text puts focus back in the search box.
 

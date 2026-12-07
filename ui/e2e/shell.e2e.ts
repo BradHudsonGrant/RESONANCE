@@ -176,6 +176,33 @@ test('a sheet closes on a click outside or Escape and gives focus back', async (
   await expect(opener).toBeFocused();
 });
 
+test('? lists the shortcuts, outside a text field only', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const search = page.getByRole('combobox').first();
+  await search.focus();
+  await page.keyboard.type('?');
+  await expect(search).toHaveValue('?');
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(sheet).toBeHidden();
+  await search.fill('');
+  await search.blur();
+
+  await page.keyboard.press('?');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('searchbox', { name: 'Find a shortcut' })).toBeFocused();
+  await page.keyboard.type('favourites');
+  await expect(sheet.getByText('Add to or remove from favourites')).toBeVisible();
+  await expect(sheet.getByText('Go to Prep')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await page.keyboard.press('?');
+  await expect(sheet.getByText('Go to Prep')).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(sheet).toBeHidden();
+});
+
 test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
   await open(page, 1586, 992);
   await page.getByRole('button', { name: 'Settings' }).click();
