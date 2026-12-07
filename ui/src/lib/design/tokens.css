@@ -160,6 +160,7 @@
   --duration-normal: 140ms;
   --motion-fast: var(--duration-fast);
   --motion-slow: var(--duration-normal);
+  --tooltip-delay: 400ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
