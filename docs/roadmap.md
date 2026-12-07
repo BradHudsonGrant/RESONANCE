@@ -178,7 +178,7 @@ Then the fixes that need no new structure:
 - [x] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261)). Evidence: merged in [#281](https://github.com/BradHudsonGrant/RESONANCE/pull/281); `release-spaces.test.ts` checks the sidebar, the keys and the command bar with the development flag off
 - [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))
 - [ ] The selected track stays when the sort or search changes ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)), and the keyboard goes from search to the table and back between spaces ([#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269))
-- [ ] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271))
+- [x] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271)). Evidence: merged in [#286](https://github.com/BradHudsonGrant/RESONANCE/pull/286); `tooltip.test.ts` covers each rule
 - [ ] High contrast, the focus ring and player errors can be read ([#272](https://github.com/BradHudsonGrant/RESONANCE/issues/272))
 - [ ] Bigger click areas in the table ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273))
 - [ ] The app opens the way it was left ([#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274))
