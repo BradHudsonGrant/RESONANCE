@@ -58,6 +58,9 @@
 
   .active,
   .active:hover:not(:disabled) {
+    --color-focus: var(--color-background);
+    --focus-ring-offset: var(--focus-ring-offset-inverted);
+
     background: var(--color-text);
     color: var(--color-background);
   }
@@ -69,5 +72,17 @@
   .filter-pill:disabled {
     color: var(--color-muted);
     cursor: default;
+  }
+
+  @media (forced-colors: active) {
+    .active,
+    .active:hover:not(:disabled) {
+      --color-focus: HighlightText;
+
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
 </style>

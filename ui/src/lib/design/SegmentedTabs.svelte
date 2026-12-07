@@ -131,4 +131,19 @@
     color: var(--color-muted);
     cursor: default;
   }
+
+  @media (forced-colors: active) {
+    .active {
+      --color-focus: HighlightText;
+
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .active .count {
+      color: HighlightText;
+    }
+  }
 </style>

@@ -14,6 +14,7 @@ Every value lives once in `ui/src/lib/design/tokens.css`. Components use the tok
 | `--color-raised`         | `#252527` | `#FFFFFF` | The selected row, the active space, popovers, hover                   |
 | `--color-border`         | `#343437` | `#D8D4CF` | Dividers between areas, card edges, row lines                         |
 | `--color-border-control` | `#6E6E71` | `#8A8681` | The edge of a button, field or checkbox, and the selected row's frame |
+| `--color-focus`          | `#F2F1EF` | `#171717` | The keyboard focus ring                                               |
 | `--color-text`           | `#F2F1EF` | `#171717` | Text, active icons, inverted pills, waveform peaks                    |
 | `--color-text-2`         | `#A9A8A6` | `#595754` | Artists, column headers, inactive items, units                        |
 | `--color-muted`          | `#8C8C8C` | `#6C6965` | Metadata keys, index marks, disabled text, empty states               |
@@ -121,7 +122,7 @@ Panels, bars, buttons and rows stay flat and are separated by 1 px borders (`--b
 
 ## Focus and motion
 
-Focus is a 2 px ring (`--focus-ring-width`) drawn inside the element (`--focus-ring-offset: -2px`).
+Focus is a 2 px ring (`--focus-ring-width`) drawn inside the element (`--focus-ring-offset: -2px`) in `--color-focus`, a neutral tone at least 3 to 1 against every surface and against the control border. On an inverted control, whose fill is that same tone, the ring takes the background's tone and moves in to -4 px (`--focus-ring-offset-inverted`), so a line of the fill shows outside it. The selected row keeps its 1 px control-border outline and gets the 2 px ring only while the table has focus.
 
 Motion eases out (`--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`), lasts 80 or 140 ms (`--duration-fast`, `--duration-normal`, aliased as `--motion-fast` and `--motion-slow`), and exists only to explain a change of state. With reduced motion set in the OS, every duration is 0.
 

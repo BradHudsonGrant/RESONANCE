@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -25,6 +27,7 @@ describe('the colour tokens', () => {
       'background',
       'border',
       'border-control',
+      'focus',
       'muted',
       'on-accent',
       'raised',
@@ -48,6 +51,18 @@ describe('the colour tokens', () => {
         contrastRatio(palette[name]![theme], palette['background']![theme]);
       expect(onBackground('text-2') - onBackground('muted')).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('the accent', () => {
+  it('is never a text colour', () => {
+    const source = fileURLToPath(new URL('../src/', import.meta.url));
+    const uses = readdirSync(source, { recursive: true, encoding: 'utf8' })
+      .filter((path) => /\.(svelte|css)$/.test(path))
+      .filter((path) =>
+        /(?<![\w-])color:\s*var\(--color-accent\)/.test(readFileSync(join(source, path), 'utf8')),
+      );
+    expect(uses).toEqual([]);
   });
 });
 

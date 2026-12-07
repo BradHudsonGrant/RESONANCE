@@ -63,6 +63,13 @@
   const volumePercent = $derived(Math.round((isMuted ? 0 : volume) * 100));
 </script>
 
+{#snippet failure(message: string, standalone = false)}
+  <span class={['player-error', { standalone }]} role="alert" title={message}>
+    <Icon name="missing" size="xs" />
+    <span class="player-error-text">{message}</span>
+  </span>
+{/snippet}
+
 <footer class="player" aria-label="Player">
   <Card variant="surface" radius="xl">
     <div class="row">
@@ -94,13 +101,13 @@
           <div class="track">
             <span class="track-title" title={title ?? undefined}>{title ?? ''}</span>
             {#if error}
-              <span class="player-error" role="alert" title={error}>{error}</span>
+              {@render failure(error)}
             {:else if artist}
               <span class="track-artist" title={artist}>{artist}</span>
             {/if}
           </div>
         {:else if error}
-          <span class="player-error standalone" role="alert" title={error}>{error}</span>
+          {@render failure(error, true)}
         {:else}
           <span class="state">Nothing playing</span>
         {/if}
@@ -215,7 +222,7 @@
 
   .track-title,
   .track-artist,
-  .player-error {
+  .player-error-text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -234,7 +241,11 @@
   }
 
   .player-error {
-    color: var(--color-accent);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    color: var(--color-text);
     font-size: var(--text-xs);
   }
 

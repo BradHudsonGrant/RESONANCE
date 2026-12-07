@@ -276,7 +276,7 @@
     color: var(--color-text);
   }
   .column:focus-visible {
-    outline: var(--focus-ring-width) solid var(--color-text);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: -2px;
   }
   .column[data-column='title'] {
@@ -386,7 +386,7 @@
     cursor: pointer;
   }
   .track-name:focus-visible {
-    outline: var(--focus-ring-width) solid var(--color-text);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: -2px;
   }
   .names,

@@ -39,8 +39,9 @@ export const FOREGROUNDS: { name: string; atLeast: number; use: string }[] = [
   { name: 'text', atLeast: 4.5, use: 'Text' },
   { name: 'text-2', atLeast: 4.5, use: 'Text' },
   { name: 'muted', atLeast: 4.5, use: 'Text' },
-  { name: 'accent', atLeast: 3, use: 'Playhead, selection, focus ring' },
+  { name: 'accent', atLeast: 3, use: 'Playhead, selection' },
   { name: 'border-control', atLeast: 3, use: 'Edge of a button or a field' },
+  { name: 'focus', atLeast: 3, use: 'Focus ring' },
 ];
 
 export interface Pair {
@@ -51,7 +52,7 @@ export interface Pair {
   atLeast: number;
 }
 
-/** Every pair the interface draws: each foreground on each background, inverted pills, and text on the accent. */
+/** Every pair the interface draws: each foreground on each background, inverted pills, text on the accent, and the focus ring beside a control's edge. */
 export function pairs(palette: Palette): Pair[] {
   const tone = (name: string, theme: keyof Tone) => {
     const found = palette[name];
@@ -87,6 +88,13 @@ export function pairs(palette: Palette): Pair[] {
       ratio: contrastRatio(tone('surface', theme), tone('text', theme)),
       atLeast: 4.5,
     });
+    all.push({
+      theme,
+      foreground: 'focus',
+      background: 'border-control',
+      ratio: contrastRatio(tone('focus', theme), tone('border-control', theme)),
+      atLeast: 3,
+    });
   }
   return all;
 }
@@ -113,11 +121,13 @@ export function contrastTable(palette: Palette): string {
     const surfaceOnText = inTheme.find(
       (pair) => pair.foreground === 'surface' && pair.background === 'text',
     );
+    const focusOnEdge = inTheme.find((pair) => pair.background === 'border-control');
     lines.push(
       '',
       `on-accent on accent: ${onAccent?.ratio.toFixed(2)}, needs 4.5.`,
       `background on text: ${bgOnText?.ratio.toFixed(2)}, needs 4.5.`,
       `surface on text: ${surfaceOnText?.ratio.toFixed(2)}, needs 4.5.`,
+      `focus on border-control: ${focusOnEdge?.ratio.toFixed(2)}, needs 3.`,
       '',
     );
   }

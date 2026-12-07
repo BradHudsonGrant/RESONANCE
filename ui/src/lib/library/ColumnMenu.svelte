@@ -351,7 +351,7 @@
   }
 
   .item:focus-visible {
-    outline: var(--focus-ring-width) solid var(--color-border-control);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
