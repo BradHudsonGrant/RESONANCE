@@ -16,6 +16,8 @@
   import { onMount, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
+  import { menuAnchor, type MenuAnchor } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import Icon from '../design/Icon.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
   import Provenance from '../design/Provenance.svelte';
@@ -226,6 +228,8 @@
   }
 
   function onpointerdown(event: PointerEvent) {
+    // A Ctrl click is a right click on a Mac.
+    if (event.button !== 0 || event.ctrlKey) return;
     const lane = event.currentTarget as HTMLElement;
     const box = lane.getBoundingClientRect();
     const x = event.clientX - box.left;
@@ -270,6 +274,17 @@
     if (previewing) onseek?.(Math.max(0, Math.round(target * 1000)));
     else viewSeconds = Math.max(0, target);
     changed = true;
+  }
+
+  let menu = $state.raw<{ anchor: MenuAnchor; seconds: number } | null>(null);
+
+  function oncontextmenu(event: MouseEvent & { currentTarget: HTMLElement }) {
+    event.preventDefault();
+    if (!grid) return;
+    const lane = event.currentTarget;
+    const x = event.clientX - lane.getBoundingClientRect().left;
+    // The time is read now, because a playing track moves on under the open menu.
+    menu = { anchor: menuAnchor(event, lane), seconds: Math.max(0, secondsAt(x)) };
   }
 
   function onwheel(event: WheelEvent) {
@@ -434,6 +449,24 @@
   });
 </script>
 
+<ContextMenu
+  open={menu !== null}
+  anchor={menu?.anchor ?? null}
+  label="Beat grid actions"
+  groups={[
+    [
+      {
+        label: 'Set downbeat here',
+        run: (
+          (at_s) => () =>
+            edit({ kind: 'set_downbeat', at_s })
+        )(menu?.seconds ?? 0),
+      },
+    ],
+  ]}
+  onclose={() => (menu = null)}
+/>
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="grid-editor" aria-label="Beat grid" {onkeydown}>
   <div class="head">
@@ -454,6 +487,7 @@
     {onpointermove}
     {onpointerup}
     {onwheel}
+    {oncontextmenu}
   >
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
     {#each labels as label (label.text)}

@@ -219,11 +219,11 @@ describe('Replace file entry points', () => {
     });
 
     await fireEvent.click(screen.getByRole('button', { name: `Actions for ${present.title}` }));
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Replace file…' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Replace file' }));
     expect(onreplace).toHaveBeenCalledWith(expect.objectContaining({ id: present.id }));
 
     await fireEvent.click(screen.getByRole('button', { name: `Actions for ${missing.title}` }));
-    expect(screen.queryByRole('menuitem', { name: 'Replace file…' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Replace file' })).toBeNull();
     library.unmount();
 
     render(Inspector, { track: present, onclose: vi.fn(), onreplace });

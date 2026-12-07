@@ -99,7 +99,7 @@ describe('PlaylistExportSheet', () => {
       client: { exportCollection },
     });
 
-    const sheet = screen.getByRole('dialog', { name: 'Export to M3U8' });
+    const sheet = screen.getByRole('dialog', { name: 'Export as M3U' });
     expect(within(sheet).queryByRole('button', { name: 'Browse…' })).toBeNull();
     expect(within(sheet).getByLabelText<HTMLInputElement>('Save as').value).toBe(
       '/music/Warm Up.m3u8',
@@ -123,7 +123,7 @@ describe('PlaylistExportSheet', () => {
       client: { exportCollection, pickPlaylistSavePath },
     });
 
-    const sheet = screen.getByRole('dialog', { name: 'Export to M3U8' });
+    const sheet = screen.getByRole('dialog', { name: 'Export as M3U' });
     const field = within(sheet).getByLabelText<HTMLInputElement>('Save as');
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Browse…' }));
     expect(pickPlaylistSavePath).toHaveBeenCalledWith('D:\\Music', 'Warm Up.m3u8');
@@ -146,7 +146,7 @@ describe('PlaylistExportSheet', () => {
       },
     });
 
-    const sheet = screen.getByRole('dialog', { name: 'Export to M3U8' });
+    const sheet = screen.getByRole('dialog', { name: 'Export as M3U' });
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Browse…' }));
     await waitFor(() => expect(pickPlaylistSavePath).toHaveBeenCalledWith(null, 'Warm Up.m3u8'));
     expect(within(sheet).getByLabelText<HTMLInputElement>('Save as').value).toBe('Warm Up.m3u8');

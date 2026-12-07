@@ -1,16 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
-  import { dismissable } from '../design/dismiss';
+  import type { MenuAnchor } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import Icon from '../design/Icon.svelte';
   import type { FilterField } from '../ipc/bindings/FilterField';
   import type { LibraryTableLayout } from '../ipc/bindings/LibraryTableLayout';
   import type { TableColumn } from '../ipc/bindings/TableColumn';
   import type { TableColumnGroup } from '../ipc/bindings/TableColumnGroup';
   import type { TableLayoutChange } from '../ipc/bindings/TableLayoutChange';
-
-  /** Where the menu opens: under a button, or at the pointer for a right click. */
-  export type MenuAnchor = { left: number; right: number; top: number; bottom: number };
 
   interface Props {
     open: boolean;
@@ -22,6 +20,9 @@
     filterColumn?: FilterField | null;
     onfilter?: (column: string) => void;
     onchange: (change: TableLayoutChange) => void;
+    /** Gets focus back when the menu closes. */
+    returnFocus?: HTMLElement | null;
+    opener?: HTMLElement | null;
     onclose: () => void;
   }
 
@@ -33,6 +34,8 @@
     filterColumn = null,
     onfilter,
     onchange,
+    returnFocus = null,
+    opener = null,
     onclose,
   }: Props = $props();
 
@@ -44,13 +47,8 @@
     { id: 'tags', label: 'Tags' },
   ];
 
-  const ITEMS =
-    '[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([aria-disabled="true"])';
-
-  let menuEl = $state<HTMLDivElement | undefined>();
   let searchEl = $state<HTMLInputElement | undefined>();
   let search = $state('');
-  let pos = $state({ top: 0, left: 0 });
 
   const needle = $derived(search.trim().toLowerCase());
   const listed = $derived(
@@ -66,77 +64,8 @@
       .filter((group) => group.columns.length > 0),
   );
 
-  function place() {
-    if (!menuEl) return;
-    const margin = 8;
-    const width = menuEl.offsetWidth || 260;
-    const height = menuEl.offsetHeight || 400;
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 800;
-    if (!anchor) {
-      pos = { top: margin, left: margin };
-      return;
-    }
-    const left = Math.max(margin, Math.min(vw - width - margin, anchor.right - width));
-    const below = anchor.bottom + 4;
-    const top =
-      below + height <= vh - margin
-        ? below
-        : Math.max(margin, Math.min(vh - height - margin, anchor.top - height - 4));
-    pos = { top, left };
-  }
-
-  function items(): HTMLElement[] {
-    return Array.from(menuEl?.querySelectorAll<HTMLElement>(ITEMS) ?? []);
-  }
-
   $effect(() => {
-    if (!open || !menuEl) {
-      untrack(() => (search = ''));
-      return;
-    }
-    try {
-      menuEl.showPopover?.();
-    } catch {
-      // Without the Popover API the menu still shows in place.
-    }
-    place();
-    untrack(() => items()[0]?.focus());
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const inSearch = document.activeElement === searchEl;
-      if (!inSearch && event.key.length === 1 && event.key !== ' ') {
-        // Typing over the list searches it.
-        searchEl?.focus();
-        return;
-      }
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-      if (inSearch && (event.key === 'Home' || event.key === 'End')) return;
-      const list = items();
-      if (list.length === 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const current = list.indexOf(document.activeElement as HTMLElement);
-      let next: number;
-      if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = list.length - 1;
-      else if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % list.length;
-      else next = current <= 0 ? list.length - 1 : current - 1;
-      list[next]?.focus();
-      list[next]?.scrollIntoView?.({ block: 'nearest' });
-    };
-    const stopWatching = dismissable(menuEl, { close: () => onclose() });
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      stopWatching();
-      window.removeEventListener('keydown', onKeyDown, true);
-      try {
-        if (menuEl?.matches?.(':popover-open')) menuEl.hidePopover?.();
-      } catch {
-        // A detached menu has nothing to hide.
-      }
-    };
+    if (!open) untrack(() => (search = ''));
   });
 
   function toggle(column: TableColumn) {
@@ -145,16 +74,17 @@
   }
 </script>
 
-{#if open}
-  <div
-    bind:this={menuEl}
-    class="menu"
-    role="menu"
-    aria-label="Columns"
-    popover="manual"
-    style:top="{pos.top}px"
-    style:left="{pos.left}px"
-  >
+<ContextMenu
+  {open}
+  {anchor}
+  align="end"
+  label="Columns"
+  {returnFocus}
+  {opener}
+  ontype={() => searchEl?.focus()}
+  {onclose}
+>
+  <div class="columns">
     <div>
       {#if filterColumn && onfilter}
         <div class="filter">
@@ -178,13 +108,6 @@
           type="search"
           placeholder="Find a column"
           aria-label="Find a column"
-          onkeydown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              event.stopPropagation();
-              items()[0]?.focus();
-            }
-          }}
         />
       </div>
     </div>
@@ -241,23 +164,15 @@
       </button>
     </div>
   </div>
-{/if}
+</ContextMenu>
 
 <style>
-  .menu {
-    position: fixed;
-    inset: auto;
+  .columns {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    width: 260px;
-    max-height: min(520px, calc(100vh - var(--space-4)));
-    margin: 0;
-    padding: var(--space-1);
+    width: 250px;
+    max-height: min(510px, calc(100vh - var(--space-8)));
     overflow: hidden;
-    border: var(--border-width) solid var(--color-border-control);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
   }
 
   .filter {

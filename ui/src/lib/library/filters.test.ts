@@ -156,7 +156,7 @@ describe('Quick filters bar', () => {
     await fireEvent.click(within(bar).getByRole('button', { name: 'Remove filter No genre' }));
     await settled();
     const pinned = within(bar).getByRole('button', { name: 'No genre' });
-    await fireEvent.keyDown(pinned, { key: 'F10', shiftKey: true });
+    await fireEvent.contextMenu(pinned);
     const menu = screen.getByRole('menu', { name: 'Quick filter No genre' });
     // The only chip cannot move, so focus starts on the first item that can be chosen.
     expect(

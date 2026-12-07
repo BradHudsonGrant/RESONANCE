@@ -2,6 +2,7 @@
   import { flushSync, tick, untrack } from 'svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
 
+  import { keepsSystemMenu } from './lib/design/context-menu';
   import Sheet from './lib/design/Sheet.svelte';
   import type { ActivitySnapshot } from './lib/ipc/bindings/ActivitySnapshot';
   import type { LibraryCollection } from './lib/ipc/bindings/LibraryCollection';
@@ -41,6 +42,7 @@
   import type { SourcesClient } from './lib/library/SourcesSettings.svelte';
   import { TableLayoutState } from './lib/library/table-layout.svelte';
   import { TrackOverviews } from './lib/library/overviews.svelte';
+  import type { TrackMenuActions } from './lib/library/track-menu';
   import { TrackPages } from './lib/library/track-pages.svelte';
   import ActivitySheet, { type ActivityClient } from './lib/shell/ActivitySheet.svelte';
   import type { HistoryClient } from './lib/shell/OperationHistory.svelte';
@@ -646,6 +648,56 @@
     }
   }
 
+  async function analyseTracks(trackIds: number[]) {
+    try {
+      activitySnapshot = await core.call('analyse', { track_ids: trackIds });
+    } catch {
+      openActivity();
+    }
+  }
+
+  const showInFolder = desktop
+    ? (item: LibraryTrack) => void invoke('show_in_folder', { trackId: item.id })
+    : undefined;
+
+  const menuActions: TrackMenuActions = {
+    preview: previewTrack,
+    removeFromCollection: (collectionId, trackIds) =>
+      void removeTracksFromCollection(collectionId, trackIds),
+    toggleFavourite: (item) => void toggleFavourite(item),
+    lookUpTags: (trackIds) => void identifyTracksOnline(trackIds),
+    openInPrep: openTracksInPrep,
+    analyse: (trackIds) => void analyseTracks(trackIds),
+    editTags: openBatchTag,
+    showInFolder,
+    relink: openRelink,
+    replace: (item) => openReplace(item),
+    rename: (trackIds) => openRename({ kind: 'tracks', track_ids: trackIds }, 'Selected tracks'),
+    moveToBin: openDelete,
+  };
+
+  /** What opens over the inspector's own sheet closes that sheet first. */
+  function leavingSheet<T extends unknown[]>(action?: (...args: T) => void) {
+    return (
+      action &&
+      ((...args: T) => {
+        sheetOpen = false;
+        action(...args);
+      })
+    );
+  }
+
+  const sheetMenuActions: TrackMenuActions = {
+    ...menuActions,
+    lookUpTags: leavingSheet(menuActions.lookUpTags),
+    openInPrep: leavingSheet(menuActions.openInPrep),
+    editTags: leavingSheet(menuActions.editTags),
+    relink: leavingSheet(menuActions.relink),
+    replace: leavingSheet(menuActions.replace),
+    rename: leavingSheet(menuActions.rename),
+    moveToBin: leavingSheet(menuActions.moveToBin),
+  };
+
   function previewTrack(item: LibraryTrack) {
     if (item.missing_since != null) return;
     void preview.toggleOrPlayTrack(item.id);
@@ -966,7 +1018,12 @@
   pages.load();
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window
+  {onkeydown}
+  oncontextmenu={(event) => {
+    if (!keepsSystemMenu(event.target)) event.preventDefault();
+  }}
+/>
 
 <div
   bind:this={shell}
@@ -1108,6 +1165,8 @@
             onopeninprep={openTracksInPrep}
             onidentifyonline={(ids) => void identifyTracksOnline(ids)}
             onbatchtag={openBatchTag}
+            onanalyse={(ids) => void analyseTracks(ids)}
+            onshowinfolder={showInFolder}
             onopen={showInspector}
             onpreview={previewTrack}
             onplay={playTrack}
@@ -1157,6 +1216,7 @@
         artwork={trackArtwork}
         quality={trackQuality}
         copies={trackCopies}
+        {menuActions}
         {artworkError}
         onpickartwork={pickArtwork}
         onacceptartwork={acceptArtwork}
@@ -1232,6 +1292,7 @@
       artwork={trackArtwork}
       quality={trackQuality}
       copies={trackCopies}
+      menuActions={sheetMenuActions}
       {artworkError}
       onpickartwork={pickArtwork}
       onacceptartwork={acceptArtwork}

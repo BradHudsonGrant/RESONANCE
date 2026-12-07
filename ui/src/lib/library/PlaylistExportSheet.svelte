@@ -75,7 +75,7 @@
   }
 </script>
 
-<Sheet bind:open {busy} unsaved={!outcome && path !== suggestedPath} title="Export to M3U8">
+<Sheet bind:open {busy} unsaved={!outcome && path !== suggestedPath} title="Export as M3U">
   <form
     class="export-body"
     id="playlist-export"

@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -191,6 +191,83 @@ async fn open_external_url(url: String) -> Result<(), ApiError> {
     .map_err(ApiError::internal)?
 }
 
+/// A path as Explorer takes it, without the `\\?\` that canonical paths start with.
+#[cfg(target_os = "windows")]
+fn explorer_path(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{share}")
+    } else {
+        path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned()
+    }
+}
+
+/// Opens the system's file manager with the file selected, or its folder where the desktop has no
+/// way to select one.
+fn reveal(path: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", explorer_path(path)))
+            .spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .status()?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let selected = Url::from_file_path(path).is_ok_and(|url| {
+            std::process::Command::new("gdbus")
+                .args(["call", "--session"])
+                .args(["--dest", "org.freedesktop.FileManager1"])
+                .args(["--object-path", "/org/freedesktop/FileManager1"])
+                .args(["--method", "org.freedesktop.FileManager1.ShowItems"])
+                .arg(format!("['{}']", url.as_str().replace('\'', "%27")))
+                .arg("")
+                .status()
+                .is_ok_and(|status| status.success())
+        });
+        if !selected && let Some(folder) = path.parent() {
+            std::process::Command::new("xdg-open")
+                .arg(folder)
+                .status()?;
+        }
+    }
+    Ok(())
+}
+
+/// Takes a track and not a path, so the page can only open folders that hold the library.
+#[tauri::command]
+async fn show_in_folder(
+    track_id: i64,
+    api: State<'_, Result<Arc<Api>, ApiError>>,
+) -> Result<(), ApiError> {
+    let api = match api.inner() {
+        Ok(api) => Arc::clone(api),
+        Err(error) => return Err(error.clone()),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = api.track_file(track_id)?;
+        if path.exists() {
+            return reveal(&path).map_err(ApiError::internal);
+        }
+        rfd::MessageDialog::new()
+            .set_title("The file is not there")
+            .set_description(
+                "It has been moved, renamed or deleted. Check for changes in Settings, then \
+                 relink the track.",
+            )
+            .set_level(rfd::MessageLevel::Warning)
+            .show();
+        Ok(())
+    })
+    .await
+    .map_err(ApiError::internal)?
+}
+
 /// Only the search pages the core builds, on the stores' own sites, open in the store window.
 fn store_search_page(raw: &str) -> Option<Url> {
     let url = Url::parse(raw).ok()?;
@@ -364,6 +441,7 @@ fn run(options: Options) -> Result<(), AppError> {
             pick_playlist_file,
             pick_playlist_save_path,
             open_external_url,
+            show_in_folder,
             open_store_search
         ])
         .setup(move |app| {
@@ -449,6 +527,18 @@ mod tests {
             "data:text/html,hello",
         ] {
             assert!(!local_page(&address.parse().unwrap()), "{address}");
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn explorer_gets_a_path_without_the_canonical_prefix() {
+        for (canonical, shown) in [
+            (r"\\?\D:\Sets\One.wav", r"D:\Sets\One.wav"),
+            (r"\\?\UNC\nas\sets\One.wav", r"\\nas\sets\One.wav"),
+            (r"D:\Sets\One.wav", r"D:\Sets\One.wav"),
+        ] {
+            assert_eq!(explorer_path(Path::new(canonical)), shown);
         }
     }
 

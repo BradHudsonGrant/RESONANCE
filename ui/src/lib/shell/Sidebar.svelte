@@ -29,7 +29,8 @@
   import { tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
-  import { dismissable } from '../design/dismiss';
+  import { menuAnchor, type MenuAnchor, type MenuItem } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import Icon from '../design/Icon.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
@@ -113,9 +114,9 @@
   let renameInput = $state<HTMLInputElement | undefined>();
 
   let menuTarget = $state<RowTarget | null>(null);
-  let menuAnchor = $state<HTMLElement | null>(null);
-  let rowMenuEl = $state<HTMLDivElement | undefined>();
-  let rowMenuPos = $state({ top: 0, left: 0 });
+  let menuButton = $state<HTMLElement | null>(null);
+  let menuAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
+  const menuGroups = $derived(menuTarget ? rowMenu(menuTarget) : []);
 
   let deleteOpen = $state(false);
   let deleteTarget = $state<RowTarget | null>(null);
@@ -138,77 +139,52 @@
     }
   });
 
-  $effect(() => {
-    if (!menuTarget || !rowMenuEl) return;
-    try {
-      rowMenuEl.showPopover?.();
-    } catch {
-      // Safe fallback when Popover API is unavailable in test DOMs.
-    }
-    const rect = menuAnchor?.getBoundingClientRect();
-    const width = rowMenuEl.offsetWidth || 130;
-    const height = rowMenuEl.offsetHeight || 72;
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 800;
-    if (rect && (rect.width > 0 || rect.height > 0)) {
-      rowMenuPos = {
-        left: Math.max(8, Math.min(vw - width - 8, rect.right - width)),
-        top: Math.max(8, Math.min(vh - height - 8, rect.bottom + 4)),
-      };
-    } else {
-      rowMenuPos = { top: 8, left: 8 };
-    }
-    untrack(() => {
-      if (rowMenuEl && !rowMenuEl.contains(document.activeElement)) {
-        rowMenuEl.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
-      }
-    });
+  function openRow(target: RowTarget) {
+    onSelectSpace('Library');
+    const view = target.kind === 'view' && smartViews.find((item) => item.id === target.id);
+    if (view) onSelectView?.(view);
+    else onSelectCollection?.(target.id);
+  }
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (
-        event.key !== 'ArrowDown' &&
-        event.key !== 'ArrowUp' &&
-        event.key !== 'Home' &&
-        event.key !== 'End'
-      ) {
-        return;
-      }
-      const items = Array.from(
-        rowMenuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [],
-      );
-      if (items.length === 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const current =
-        document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
-      let next: number;
-      if (event.key === 'Home') {
-        next = 0;
-      } else if (event.key === 'End') {
-        next = items.length - 1;
-      } else if (event.key === 'ArrowDown') {
-        next = current < 0 ? 0 : (current + 1) % items.length;
-      } else {
-        next = current <= 0 ? items.length - 1 : current - 1;
-      }
-      items[next]?.focus();
-    };
-    const stopWatching = dismissable(rowMenuEl, {
-      close: () => fromMenu(() => {}),
-      opener: () => menuAnchor,
-    });
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      stopWatching();
-      window.removeEventListener('keydown', onKeyDown, true);
-      try {
-        if (rowMenuEl?.matches?.(':popover-open')) rowMenuEl.hidePopover?.();
-      } catch {
-        // Ignore teardown issues on detached popovers.
-      }
-    };
-  });
+  function rowMenu(target: RowTarget): MenuItem[][] {
+    const collection =
+      target.kind === 'view' ? undefined : collections.find((col) => col.id === target.id);
+    return [
+      [{ label: 'Open', run: () => openRow(target) }],
+      [
+        target.kind === 'playlist'
+          ? { label: 'Read again', run: () => onReadPlaylistAgain?.(target.id) }
+          : { label: 'Rename', run: () => startRename(target) },
+        ...(collection
+          ? [{ label: 'Export as M3U', run: () => onExportCollection?.(collection) }]
+          : []),
+      ],
+      [
+        {
+          label: target.kind === 'playlist' ? 'Stop following' : 'Delete',
+          run: () => askDelete(target),
+        },
+      ],
+    ];
+  }
+
+  function toggleRowMenu(button: HTMLElement, target: RowTarget) {
+    if (menuTarget?.kind === target.kind && menuTarget.id === target.id) {
+      menuTarget = null;
+      return;
+    }
+    menuButton = button;
+    menuAt = { anchor: button.getBoundingClientRect(), align: 'end' };
+    menuTarget = target;
+  }
+
+  function openRowMenu(event: MouseEvent & { currentTarget: HTMLElement }, target: RowTarget) {
+    event.preventDefault();
+    const row = event.currentTarget;
+    menuButton = row.querySelector<HTMLElement>('.collection-btn');
+    menuAt = { anchor: menuAnchor(event, row), align: 'start' };
+    menuTarget = target;
+  }
 
   function startCreate() {
     menuTarget = null;
@@ -266,18 +242,7 @@
     }
   }
 
-  /** Closes the row menu, puts focus back on its button, then runs `action`. */
-  function fromMenu(action: () => unknown) {
-    const anchor = menuAnchor;
-    menuTarget = null;
-    if (anchor?.isConnected) anchor.focus();
-    void action();
-  }
-
   function askDelete(target: RowTarget) {
-    const anchor = menuAnchor;
-    menuTarget = null;
-    if (anchor?.isConnected) anchor.focus();
     deleteTarget = target;
     deleteOpen = true;
   }
@@ -310,6 +275,8 @@
       'collection-row',
       { active: activeSpace === 'Library' && col.id === activeCollectionId },
     ]}
+    role="presentation"
+    oncontextmenu={(event) => openRowMenu(event, { kind, id: col.id, name: col.name })}
   >
     <button
       type="button"
@@ -331,12 +298,7 @@
       aria-expanded={menuTarget?.kind === kind && menuTarget.id === col.id}
       onclick={(event) => {
         event.stopPropagation();
-        if (menuTarget?.kind === kind && menuTarget.id === col.id) {
-          menuTarget = null;
-        } else {
-          menuAnchor = event.currentTarget;
-          menuTarget = { kind, id: col.id, name: col.name };
-        }
+        toggleRowMenu(event.currentTarget, { kind, id: col.id, name: col.name });
       }}
     >
       <Icon name="more" size="xs" />
@@ -458,7 +420,7 @@
                             editing = null;
                             renameError = null;
                             void tick().then(() => {
-                              if (menuAnchor?.isConnected) menuAnchor.focus();
+                              if (menuButton?.isConnected) menuButton.focus();
                             });
                           }
                         }}
@@ -535,7 +497,7 @@
                             editing = null;
                             renameError = null;
                             void tick().then(() => {
-                              if (menuAnchor?.isConnected) menuAnchor.focus();
+                              if (menuButton?.isConnected) menuButton.focus();
                             });
                           }
                         }}
@@ -545,7 +507,12 @@
                       {/if}
                     </form>
                   {:else}
-                    <div class={['collection-row', { active: current }]}>
+                    <div
+                      class={['collection-row', { active: current }]}
+                      role="presentation"
+                      oncontextmenu={(event) =>
+                        openRowMenu(event, { kind: 'view', id: view.id, name: view.name })}
+                    >
                       <button
                         type="button"
                         class="collection-btn"
@@ -565,12 +532,11 @@
                         aria-expanded={menuTarget?.kind === 'view' && menuTarget.id === view.id}
                         onclick={(event) => {
                           event.stopPropagation();
-                          if (menuTarget?.kind === 'view' && menuTarget.id === view.id) {
-                            menuTarget = null;
-                          } else {
-                            menuAnchor = event.currentTarget;
-                            menuTarget = { kind: 'view', id: view.id, name: view.name };
-                          }
+                          toggleRowMenu(event.currentTarget, {
+                            kind: 'view',
+                            id: view.id,
+                            name: view.name,
+                          });
                         }}
                       >
                         <Icon name="more" size="xs" />
@@ -596,64 +562,20 @@
   </div>
 </nav>
 
-{#if menuTarget}
-  {@const target = menuTarget}
-  <div
-    bind:this={rowMenuEl}
-    class="row-menu"
-    role="menu"
-    aria-label={target.kind === 'view'
-      ? 'Smart view actions'
-      : target.kind === 'playlist'
-        ? 'Playlist actions'
-        : 'Collection actions'}
-    popover="manual"
-    style:top="{rowMenuPos.top}px"
-    style:left="{rowMenuPos.left}px"
-  >
-    {#if target.kind === 'playlist'}
-      <button
-        type="button"
-        class="row-menu-item"
-        role="menuitem"
-        onclick={() => {
-          const id = target.id;
-          fromMenu(() => onReadPlaylistAgain?.(id));
-        }}
-      >
-        Read again
-      </button>
-    {:else}
-      <button
-        type="button"
-        class="row-menu-item"
-        role="menuitem"
-        onclick={() => startRename(target)}
-      >
-        Rename
-      </button>
-    {/if}
-    {#if target.kind !== 'view'}
-      {@const exported = collections.find((col) => col.id === target.id)}
-      {#if exported}
-        <button
-          type="button"
-          class="row-menu-item"
-          role="menuitem"
-          onclick={() => {
-            const chosen = exported;
-            fromMenu(() => onExportCollection?.(chosen));
-          }}
-        >
-          Export to M3U8
-        </button>
-      {/if}
-    {/if}
-    <button type="button" class="row-menu-item" role="menuitem" onclick={() => askDelete(target)}>
-      {target.kind === 'playlist' ? 'Stop following' : 'Delete'}
-    </button>
-  </div>
-{/if}
+<ContextMenu
+  open={menuTarget !== null}
+  anchor={menuAt?.anchor ?? null}
+  align={menuAt?.align}
+  label={menuTarget?.kind === 'view'
+    ? 'Smart view actions'
+    : menuTarget?.kind === 'playlist'
+      ? 'Playlist actions'
+      : 'Collection actions'}
+  groups={menuGroups}
+  returnFocus={menuButton}
+  opener={menuButton}
+  onclose={() => (menuTarget = null)}
+/>
 
 <Sheet bind:open={deleteOpen} {busy} title={deleteWords.title}>
   <p class="confirm-copy">
@@ -953,40 +875,6 @@
     border-left: var(--selection-bar-width) solid var(--color-accent);
     color: var(--color-text);
     font-size: var(--text-xs);
-  }
-
-  .row-menu {
-    position: fixed;
-    inset: auto;
-    display: grid;
-    gap: var(--space-0-5);
-    margin: 0;
-    padding: var(--space-1);
-    border: var(--border-width) solid var(--color-border-control);
-    border-radius: var(--radius-md);
-    background: var(--color-raised);
-    color: var(--color-text);
-  }
-
-  .row-menu-item {
-    display: flex;
-    align-items: center;
-    min-width: calc(var(--sidebar-width) / 2);
-    height: var(--control-height);
-    padding: 0 var(--space-2-5);
-    border: 0;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--color-text);
-    font-family: var(--font-sans);
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .row-menu-item:hover,
-  .row-menu-item:focus-visible {
-    background: var(--color-surface-2);
   }
 
   .confirm-copy {

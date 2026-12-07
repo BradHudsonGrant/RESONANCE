@@ -45,6 +45,8 @@
     onidentifyonline?: (trackIds: number[]) => void;
     /** Opens the batch tag tools sheet for the selected tracks. */
     onbatchtag?: (trackIds: number[]) => void;
+    onanalyse?: (trackIds: number[]) => void;
+    onshowinfolder?: (track: LibraryTrack) => void;
     onopen?: () => void;
     onpreview?: (track: LibraryTrack) => void;
     onplay?: (track: LibraryTrack) => void;
@@ -94,6 +96,8 @@
     onopeninprep,
     onidentifyonline,
     onbatchtag,
+    onanalyse,
+    onshowinfolder,
     onopen,
     onpreview,
     onplay,
@@ -543,6 +547,12 @@
         {onrelink}
         {onreplace}
         {onopeninprep}
+        {onanalyse}
+        {onbatchtag}
+        {onshowinfolder}
+        {onrename}
+        {ondelete}
+        {onscan}
         {onidentifyonline}
         {ontogglefavourite}
         {onaddtocollection}

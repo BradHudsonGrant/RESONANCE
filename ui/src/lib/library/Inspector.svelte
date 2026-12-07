@@ -1,10 +1,13 @@
 <script lang="ts">
   import Button from '../design/Button.svelte';
+  import { menuAnchor, type MenuAnchor, type MenuItem } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import DataTag from '../design/DataTag.svelte';
   import Icon from '../design/Icon.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
   import Provenance from '../design/Provenance.svelte';
+  import Sheet from '../design/Sheet.svelte';
   import Thumb from '../design/Thumb.svelte';
   import Tooltip from '../design/Tooltip.svelte';
   import { artworkUrl } from '../ipc/artwork';
@@ -21,6 +24,7 @@
   import { audioSummary, duration, fileSize, level, tempo, trackSeed } from './format';
   import { keyDetail } from './key-notation.svelte';
   import QualityFlags from './QualityFlags.svelte';
+  import { trackMenu, type TrackMenuActions } from './track-menu';
 
   interface Props {
     track: LibraryTrack | undefined;
@@ -61,6 +65,8 @@
     quality?: TrackQuality | null;
     /** The selected track's other copies and versions. */
     copies?: TrackCopies | null;
+    /** What the more button offers, the same as a row's menu. */
+    menuActions?: TrackMenuActions;
   }
 
   let {
@@ -94,6 +100,7 @@
     onskipartwork,
     quality = null,
     copies = null,
+    menuActions = {},
   }: Props = $props();
 
   const related = $derived(
@@ -137,21 +144,49 @@
   const isPreviewTrack = $derived(Boolean(track && previewTrackId === track.id && !isMissing));
   const isPreviewPlaying = $derived(isPreviewTrack && previewPlaying);
 
-  let menuOpen = $state(false);
-  let menuAnchor = $state<HTMLElement | null>(null);
-  let menuShowFavourite = $state(false);
+  let menu = $state<'track' | 'cover' | 'collections' | null>(null);
+  let menuAt = $state.raw<MenuAnchor | null>(null);
+  let menuAlign = $state<'start' | 'end'>('end');
+  let menuButton = $state.raw<HTMLElement | null>(null);
+  let coverOpen = $state(false);
 
-  function openMenu(anchor: HTMLElement, includeFavourite: boolean) {
-    menuAnchor = anchor;
-    menuShowFavourite = includeFavourite;
-    menuOpen = true;
+  function toggleMenu(which: 'track' | 'collections', button: HTMLElement) {
+    if (menu === which) {
+      menu = null;
+      return;
+    }
+    menuButton = button;
+    menuAt = button.getBoundingClientRect();
+    menuAlign = 'end';
+    menu = which;
   }
 
-  function closeMenu() {
-    const anchor = menuAnchor;
-    menuOpen = false;
-    if (anchor?.isConnected) anchor.focus();
+  function openCoverMenu(event: MouseEvent & { currentTarget: HTMLElement }) {
+    event.preventDefault();
+    menuButton = event.currentTarget;
+    menuAt = menuAnchor(event, event.currentTarget);
+    menuAlign = 'start';
+    menu = 'cover';
   }
+
+  const menuGroups = $derived.by((): MenuItem[][] => {
+    if (!track) return [];
+    if (menu === 'cover') {
+      return [
+        [
+          ...(onpickartwork ? [{ label: 'Use a picture', run: () => picker?.click() }] : []),
+          ...(track.artwork ? [{ label: 'Show larger', run: () => (coverOpen = true) }] : []),
+        ],
+      ];
+    }
+    return trackMenu(
+      { trackIds: [track.id], loaded: [track], activeCollection, previewing: isPreviewPlaying },
+      {
+        ...menuActions,
+        addToCollection: onaddtocollection ? () => (menu = 'collections') : undefined,
+      },
+    );
+  });
 
   interface DetailCell {
     label: string;
@@ -200,6 +235,7 @@
             aria-label="Choose a cover for {track.title}"
             disabled={!onpickartwork}
             onclick={() => picker?.click()}
+            oncontextmenu={openCoverMenu}
             ondragenter={(event) => {
               if (carriesFiles(event)) dropping = true;
             }}
@@ -276,8 +312,8 @@
                   variant="icon"
                   aria-label="More actions"
                   aria-haspopup="menu"
-                  aria-expanded={menuOpen && menuShowFavourite}
-                  onclick={(event) => openMenu(event.currentTarget, true)}
+                  aria-expanded={menu === 'track'}
+                  onclick={(event) => toggleMenu('track', event.currentTarget)}
                 >
                   <Icon name="more" size="sm" />
                 </Button>
@@ -486,8 +522,8 @@
               size="sm"
               aria-label="Add to collection"
               aria-haspopup="menu"
-              aria-expanded={menuOpen && !menuShowFavourite}
-              onclick={(event) => openMenu(event.currentTarget, false)}
+              aria-expanded={menu === 'collections'}
+              onclick={(event) => toggleMenu('collections', event.currentTarget)}
             >
               <Icon name="plus" size="xs" />
             </Button>
@@ -566,26 +602,37 @@
   {/if}
 </aside>
 
+<ContextMenu
+  open={track != null && (menu === 'track' || menu === 'cover') && menuGroups.flat().length > 0}
+  anchor={menuAt}
+  align={menuAlign}
+  label={menu === 'cover' ? 'Cover actions' : 'Track actions'}
+  groups={menuGroups}
+  returnFocus={menuButton}
+  opener={menu === 'track' ? menuButton : null}
+  onclose={() => (menu = null)}
+/>
+
 <CollectionMenu
-  open={menuOpen && track != null}
-  anchorEl={menuAnchor}
-  label={menuShowFavourite ? 'Track actions' : 'Add to collection'}
+  open={track != null && menu === 'collections'}
+  anchor={menuAt}
   {collections}
   trackIds={track ? [track.id] : []}
   loadedTracks={track ? [track] : []}
   {activeCollection}
-  showFavourite={menuShowFavourite}
-  onToggleFavourite={ontogglefavourite}
-  onRelink={onrelink}
-  onOpenInPrep={menuShowFavourite && onopeninprep ? () => track && onopeninprep(track) : undefined}
-  onIdentifyOnline={menuShowFavourite && onidentifyonline
-    ? () => track && onidentifyonline(track)
-    : undefined}
+  returnFocus={menuButton}
+  opener={menuButton}
   onAdd={onaddtocollection}
   onRemove={onremovefromcollection}
   onCreateAndAdd={oncreatecollectionandadd}
-  onClose={closeMenu}
+  onClose={() => (menu = null)}
 />
+
+<Sheet bind:open={coverOpen} title={track?.title ?? 'Cover'}>
+  {#if coverOpen && track?.artwork}
+    <img class="large-cover" src={artworkUrl(track.artwork)} alt="{track.title} artwork" />
+  {/if}
+</Sheet>
 
 <style>
   .inspector {
@@ -631,6 +678,12 @@
     border-radius: var(--radius-lg);
     background: none;
     cursor: pointer;
+  }
+
+  .large-cover {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-md);
   }
 
   .cover:disabled {

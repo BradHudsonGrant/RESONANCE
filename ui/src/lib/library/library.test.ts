@@ -296,6 +296,7 @@ describe('Library', () => {
     });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Actions for Track 0' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Add to collection' }));
     await fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Peak Hour/ }));
     expect(onaddtocollection).toHaveBeenCalledWith(2, [1]);
 

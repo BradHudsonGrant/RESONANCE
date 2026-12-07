@@ -105,7 +105,7 @@ Every column that a track can lack also has "is missing" and "is present", so "N
 ### Adding a filter
 
 - The column chooser opened by right-clicking a header starts with "Filter by Genre…", which opens the drawer with a new Genre condition.
-- Right-clicking a cell offers the two filters its value suggests, "Only tracks from this label" and "Hide this label", and "Only tracks without a label" when the cell is empty.
+- Right-clicking a cell opens the row menu with the two filters its value suggests first, "Only tracks from this label" and "Hide this label", or "Only tracks without a label" when the cell is empty.
 - The filter drawer lists the active conditions, each as a field, a condition and a value, and "Add a condition" and "Add an any-of group" under them. The drawer applies each condition as soon as it is complete.
 - The command bar takes `/` filters: `/missing genre`, `/has artwork`, `/bitrate < 320`, `/bpm 125-132`, `/format flac`, `/year >= 2020`, `/label is Anjunadeep`, `/genre not techno`. The list under the field names the filter the text makes before Enter applies it.
 
@@ -143,6 +143,13 @@ Selection never moves the table. While any track is ticked, the selection action
 - Escape clears the selection unless a menu or sheet is open, and focus goes back to the table. The count is a polite live region.
 - In forced colours the actions carry a 2 px Highlight mark at their left, so they read as different from the pills.
 
+### Row menu
+
+Right-clicking a row, its more button, the inspector's more button and `Shift+F10` on the selected row open one menu: Preview, Add to collection, Look up tags, Analyse, Edit tags, Show in folder (desktop app only), Copy artist and title, Replace file, Rename file and Move to bin.
+
+- When the row is ticked the menu acts on every ticked track and says how many, as in `Analyse 12 tracks`. On a row that isn't ticked it acts on that row, and selects it without starting a preview.
+- A missing file offers Relink, and nothing that needs the file. With several tracks, the missing ones are left out of the counts for Look up tags, Analyse and Rename.
+- Right-clicking below the last row offers Add music folder and Select all.
 
 ## Renaming files
 

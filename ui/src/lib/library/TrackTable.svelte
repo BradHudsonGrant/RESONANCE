@@ -1,6 +1,13 @@
 <script lang="ts">
   import { flushSync, untrack } from 'svelte';
 
+  import {
+    askedByKeyboard,
+    menuAnchor,
+    type MenuAnchor,
+    type MenuItem,
+  } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import Icon from '../design/Icon.svelte';
   import MeterBar from '../design/MeterBar.svelte';
   import TableCell from '../design/TableCell.svelte';
@@ -10,12 +17,13 @@
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
   import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
+  import type { RenameScope } from '../ipc/bindings/RenameScope';
   import type { TableColumn } from '../ipc/bindings/TableColumn';
   import type { TableLayoutChange } from '../ipc/bindings/TableLayoutChange';
   import { fetchOverviews } from '../ipc/waveforms';
   import Waveform from '../mix/Waveform.svelte';
   import CollectionMenu from './CollectionMenu.svelte';
-  import ColumnMenu, { type MenuAnchor } from './ColumnMenu.svelte';
+  import ColumnMenu from './ColumnMenu.svelte';
   import {
     cellFilters,
     cellLook,
@@ -26,10 +34,10 @@
     meterLevel,
     tableWidth,
   } from './columns';
-  import FilterMenu, { type FilterMenuAnchor, type FilterMenuItem } from './FilterMenu.svelte';
   import { TrackOverviews } from './overviews.svelte';
   import { RowHeights } from './row-heights';
   import { TableLayoutState } from './table-layout.svelte';
+  import { trackMenu, trackMenuLabel } from './track-menu';
   import type { TrackPages } from './track-pages.svelte';
   import { TrackSelection } from './track-selection.svelte';
 
@@ -60,6 +68,13 @@
     onaddtocollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
     onremovefromcollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
     oncreatecollectionandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    onanalyse?: (trackIds: number[]) => void;
+    onbatchtag?: (trackIds: number[]) => void;
+    /** Only the desktop app can open the file manager. */
+    onshowinfolder?: (track: LibraryTrack) => void;
+    onrename?: (scope: RenameScope, label: string) => void;
+    ondelete?: (trackIds: number[]) => void;
+    onscan?: () => void;
     /** The columns filters can use, for the header and cell menus. */
     filterFields?: FilterField[];
     /** A filter picked from a cell's menu. */
@@ -93,6 +108,12 @@
     onaddtocollection,
     onremovefromcollection,
     oncreatecollectionandadd,
+    onanalyse,
+    onbatchtag,
+    onshowinfolder,
+    onrename,
+    ondelete,
+    onscan,
     filterFields = [],
     onfilter,
     onfiltercolumn,
@@ -117,12 +138,10 @@
   let overscan = $state(0);
   let rowCap = $state(untrack(() => (progressiveStartup ? 0 : Infinity)));
 
-  let menuOpen = $state(false);
-  let menuAnchor = $state<HTMLElement | null>(null);
+  let collectionsOpen = $state(false);
+  let collectionsAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
+  let collectionsOpener = $state.raw<HTMLElement | null>(null);
   let menuTrackIds = $state.raw<number[]>([]);
-  let menuShowFavourite = $state(false);
-  let menuShowTrackActions = $state(false);
-  let menuLabel = $state('Track actions');
 
   const someChecked = $derived(selection.size > 0);
   const hasAnySelection = $derived(someChecked || selected !== null);
@@ -383,7 +402,8 @@
     const nextCollection = pages.query.collection_id ?? null;
     if (nextCollection !== lastCollectionId) {
       lastCollectionId = nextCollection;
-      menuOpen = false;
+      menu = null;
+      collectionsOpen = false;
     }
   });
 
@@ -580,46 +600,126 @@
 
   let columnMenuOpen = $state(false);
   let columnMenuAnchor = $state<MenuAnchor | null>(null);
-  let columnMenuReturn: HTMLElement | null = null;
+  let columnMenuReturn = $state.raw<HTMLElement | null>(null);
+  let columnMenuOpener = $state.raw<HTMLElement | null>(null);
   // The header that was right-clicked, which the menu offers to filter by.
   let columnMenuFilter = $state<FilterField | null>(null);
 
-  let cellMenuOpen = $state(false);
-  let cellMenuAnchor = $state<FilterMenuAnchor | null>(null);
-  let cellMenuItems = $state<FilterMenuItem[]>([]);
+  let menu = $state.raw<{ label: string; groups: MenuItem[][]; opener?: HTMLElement } | null>(null);
+  // Where the last menu opened, so the collections open in the same place.
+  let menuAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
 
-  function openCellMenu(event: MouseEvent) {
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    const cell = target?.closest<HTMLElement>('[data-column]');
-    const row = target?.closest<HTMLElement>('[aria-rowindex]');
-    if (!cell || !row || !onfilter) return;
-    const index = Number(row.getAttribute('aria-rowindex')) - 2;
-    const track = pages.track(index);
-    const field = filterFields.find((item) => item.column === cell.dataset.column);
-    if (!track || !field) return;
-    const offers = cellFilters(field, track);
-    if (offers.length === 0) return;
-    event.preventDefault();
-    cellMenuItems = offers.map((offer) => ({
+  /** The menu for `track`, or for the ticked tracks when it is one of them. */
+  function openTrackMenu(
+    track: LibraryTrack,
+    at: { anchor: MenuAnchor; align: 'start' | 'end' },
+    first: MenuItem[] = [],
+    opener?: HTMLElement,
+  ) {
+    const trackIds = targetsForAction(track);
+    if (trackIds.length === 0) return;
+    const loaded = pages.tracksById(trackIds);
+    menuAt = at;
+    menu = {
+      label: trackMenuLabel(trackIds, loaded),
+      groups: [
+        first,
+        ...trackMenu(
+          {
+            trackIds,
+            loaded,
+            activeCollection,
+            previewing: previewPlaying && previewTrackId === track.id,
+          },
+          {
+            preview: onpreview,
+            addToCollection: onaddtocollection
+              ? (ids) => openCollections(ids, at.anchor, { align: at.align })
+              : undefined,
+            removeFromCollection: onremovefromcollection
+              ? (collectionId, ids) => void removeTracksFromCollection(collectionId, ids)
+              : undefined,
+            toggleFavourite: ontogglefavourite,
+            lookUpTags: onidentifyonline,
+            openInPrep: onopeninprep,
+            analyse: onanalyse,
+            editTags: onbatchtag,
+            showInFolder: onshowinfolder,
+            relink: onrelink,
+            replace: onreplace,
+            rename: onrename
+              ? (ids) => onrename({ kind: 'tracks', track_ids: ids }, 'Selected tracks')
+              : undefined,
+            moveToBin: ondelete,
+          },
+        ),
+      ],
+      opener,
+    };
+  }
+
+  function openSpaceMenu(anchor: MenuAnchor) {
+    menuAt = { anchor, align: 'start' };
+    menu = {
+      label: 'Library actions',
+      groups: [
+        onscan ? [{ label: 'Add music folder', run: onscan }] : [],
+        [{ label: 'Select all', run: () => selection.selectAll() }],
+      ],
+    };
+  }
+
+  function cellFilterItems(column: string | undefined, track: LibraryTrack): MenuItem[] {
+    const field = filterFields.find((item) => item.column === column);
+    if (!field || !onfilter) return [];
+    return cellFilters(field, track).map((offer) => ({
       label: offer.label,
       run: () => onfilter(offer.term),
     }));
-    cellMenuAnchor = {
-      left: event.clientX,
-      right: event.clientX,
-      top: event.clientY,
-      bottom: event.clientY,
-    };
-    cellMenuOpen = true;
+  }
+
+  function openContextMenu(event: MouseEvent) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || target.closest('.head')) return;
+    event.preventDefault();
+    const row = target.closest<HTMLElement>('[role="row"]');
+    if (row) {
+      const index = Number(row.getAttribute('aria-rowindex')) - 2;
+      const track = pages.track(index);
+      if (!track) return;
+      if (!selection.has(track.id)) select(index);
+      const column = target.closest('[role="cell"]')?.querySelector<HTMLElement>('[data-column]')
+        ?.dataset.column;
+      openTrackMenu(
+        track,
+        { anchor: menuAnchor(event, row), align: 'start' },
+        cellFilterItems(column, track),
+      );
+      return;
+    }
+    // Focus is on the table and not on a row, so the keyboard's menu is for the selected one.
+    if (askedByKeyboard(event) && selected !== null) {
+      const track = pages.track(selected);
+      const rowEl = document.getElementById(`${id}-row-${selected}`);
+      if (!track) return;
+      const { left, top, bottom } = (rowEl ?? target).getBoundingClientRect();
+      openTrackMenu(track, {
+        anchor: { left, right: left, top, bottom },
+        align: 'start',
+      });
+      return;
+    }
+    openSpaceMenu(menuAnchor(event, target));
   }
 
   function openColumnMenu(event: MouseEvent) {
     const button = event.currentTarget as HTMLElement;
     if (columnMenuOpen) {
-      closeColumnMenu();
+      columnMenuOpen = false;
       return;
     }
     columnMenuReturn = button;
+    columnMenuOpener = button;
     columnMenuFilter = null;
     columnMenuAnchor = button.getBoundingClientRect();
     columnMenuOpen = true;
@@ -638,19 +738,9 @@
         ?.querySelector<HTMLElement>('button, [tabindex="0"]') ??
       gridEl ??
       null;
-    columnMenuAnchor = {
-      left: event.clientX,
-      right: event.clientX,
-      top: event.clientY,
-      bottom: event.clientY,
-    };
+    columnMenuAnchor = menuAnchor(event, columnMenuReturn ?? (event.currentTarget as Element));
+    columnMenuOpener = null;
     columnMenuOpen = true;
-  }
-
-  function closeColumnMenu() {
-    columnMenuOpen = false;
-    if (columnMenuReturn?.isConnected) columnMenuReturn.focus();
-    else gridEl?.focus();
   }
 
   function reveal(index: number) {
@@ -715,10 +805,10 @@
   }
 
   export function addSelectionToCollection(anchor: HTMLElement) {
-    openMenuForTracks(selection.ids(), anchor, {
-      showFavourite: false,
-      label: 'Add selected tracks to collection',
-    });
+    if (collectionsOpen) collectionsOpen = false;
+    else {
+      openCollections(selection.ids(), anchor.getBoundingClientRect(), { opener: anchor });
+    }
   }
 
   export function removeSelectionFromCollection() {
@@ -806,28 +896,16 @@
     }
   }
 
-  function openMenuForTracks(
+  function openCollections(
     trackIds: number[],
-    anchor: HTMLElement | null,
-    options: { showFavourite: boolean; showTrackActions?: boolean; label: string },
+    anchor: MenuAnchor,
+    { align = 'end', opener }: { align?: 'start' | 'end'; opener?: HTMLElement } = {},
   ) {
     if (trackIds.length === 0) return;
     menuTrackIds = trackIds;
-    menuAnchor = anchor;
-    menuShowFavourite = options.showFavourite;
-    menuShowTrackActions = Boolean(options.showTrackActions);
-    menuLabel = options.label;
-    menuOpen = true;
-  }
-
-  function closeMenu() {
-    const anchor = menuAnchor;
-    menuOpen = false;
-    if (anchor?.isConnected && anchor !== gridEl && anchor.tabIndex >= 0) {
-      anchor.focus();
-    } else {
-      gridEl?.focus();
-    }
+    collectionsAt = { anchor, align };
+    collectionsOpener = opener ?? null;
+    collectionsOpen = true;
   }
 
   async function removeTracksFromCollection(collectionId: number, trackIds: number[]) {
@@ -851,7 +929,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (menuOpen || columnMenuOpen) return;
+    if (menu || collectionsOpen || columnMenuOpen) return;
     if (event.target instanceof HTMLElement && event.target.closest('.head')) return;
     const at = selected ?? -1;
     const moves: Record<string, number> = {
@@ -892,10 +970,7 @@
           (selected !== null ? document.getElementById(`${id}-row-${selected}`) : null) ??
           gridEl ??
           null;
-        openMenuForTracks(targets, anchor, {
-          showFavourite: false,
-          label: 'Add to collection',
-        });
+        if (anchor) openCollections(targets, anchor.getBoundingClientRect());
       }
     } else if (
       (event.key === 'Delete' || event.key === 'Backspace') &&
@@ -923,7 +998,7 @@
   function onWindowKeyDown(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
-      menuOpen ||
+      collectionsOpen ||
       event.altKey ||
       document.querySelector('dialog[open], [role="menu"]')
     ) {
@@ -999,6 +1074,7 @@
   style:--columns-compact={compactTemplate}
   style:--table-width={minWidth}
   {onkeydown}
+  oncontextmenu={openContextMenu}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1108,12 +1184,10 @@
       {/if}
     </div>
     <div class="body" role="rowgroup" style:height="{bodyHeight}px">
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="rows"
         bind:this={rowsEl}
         style:transform={wrap ? `translateY(${rowsTop}px)` : undefined}
-        oncontextmenu={openCellMenu}
       >
         {#each rowIndices as index (index % rowSlots)}
           {@const track = pages.track(index)}
@@ -1319,16 +1393,16 @@
                   tabindex={-1}
                   onclick={(event) => {
                     event.stopPropagation();
-                    if (track) {
-                      const targets = targetsForAction(track);
-                      openMenuForTracks(targets, event.currentTarget, {
-                        showFavourite: targets.length === 1,
-                        showTrackActions: true,
-                        label:
-                          targets.length > 1
-                            ? `Actions for ${targets.length.toLocaleString('en-GB')} tracks`
-                            : `Actions for ${track.title}`,
-                      });
+                    if (!track) return;
+                    if (menu) menu = null;
+                    else {
+                      const button = event.currentTarget;
+                      openTrackMenu(
+                        track,
+                        { anchor: button.getBoundingClientRect(), align: 'end' },
+                        [],
+                        button,
+                      );
                     }
                   }}
                   ondblclick={(event) => event.stopPropagation()}
@@ -1359,42 +1433,38 @@
       onfiltercolumn?.(column);
     }}
     onchange={(change) => void changeLayout(change)}
-    onclose={closeColumnMenu}
+    returnFocus={columnMenuReturn ?? gridEl}
+    opener={columnMenuOpener}
+    onclose={() => (columnMenuOpen = false)}
   />
 {/if}
 
-{#if cellMenuOpen}
-  <FilterMenu
-    open={cellMenuOpen}
-    anchor={cellMenuAnchor}
-    label="Filter by this cell"
-    items={cellMenuItems}
-    returnFocus={gridEl ?? null}
-    onclose={() => (cellMenuOpen = false)}
-  />
-{/if}
+<ContextMenu
+  open={menu !== null}
+  anchor={menuAt?.anchor ?? null}
+  align={menuAt?.align}
+  label={menu?.label ?? ''}
+  groups={menu?.groups}
+  returnFocus={gridEl}
+  opener={menu?.opener}
+  onclose={() => (menu = null)}
+/>
 
-{#if menuOpen && menuTrackIds.length > 0}
-  <CollectionMenu
-    open={menuOpen}
-    anchorEl={menuAnchor}
-    label={menuLabel}
-    {collections}
-    trackIds={menuTrackIds}
-    loadedTracks={menuTracks}
-    {activeCollection}
-    showFavourite={menuShowFavourite}
-    onToggleFavourite={ontogglefavourite}
-    onRelink={onrelink}
-    onReplace={onreplace}
-    onOpenInPrep={menuShowTrackActions ? onopeninprep : undefined}
-    onIdentifyOnline={menuShowTrackActions ? onidentifyonline : undefined}
-    onAdd={onaddtocollection}
-    onRemove={removeTracksFromCollection}
-    onCreateAndAdd={oncreatecollectionandadd}
-    onClose={closeMenu}
-  />
-{/if}
+<CollectionMenu
+  open={collectionsOpen}
+  anchor={collectionsAt?.anchor ?? null}
+  align={collectionsAt?.align}
+  {collections}
+  trackIds={menuTrackIds}
+  loadedTracks={menuTracks}
+  {activeCollection}
+  returnFocus={collectionsOpener ?? gridEl}
+  opener={collectionsOpener}
+  onAdd={onaddtocollection}
+  onRemove={removeTracksFromCollection}
+  onCreateAndAdd={oncreatecollectionandadd}
+  onClose={() => (collectionsOpen = false)}
+/>
 
 <style>
   .table {
