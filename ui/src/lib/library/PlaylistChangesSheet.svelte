@@ -78,7 +78,7 @@
   }
 </script>
 
-<Sheet bind:open title="Update playlists">
+<Sheet bind:open busy={applying !== null} title="Update playlists">
   <div class="changes-body">
     <p class="note">
       Renames and replaces moved files these playlists name. Each playlist is copied to the backups

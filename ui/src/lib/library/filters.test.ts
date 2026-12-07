@@ -48,7 +48,7 @@ describe('Filter builder', () => {
     expect(onchange).toHaveBeenLastCalledWith({ filters: [MISSING_GENRE] });
 
     await view.rerender({ query: { filters: [MISSING_GENRE] } });
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     await settled();
     expect(onadded).toHaveBeenCalledWith([MISSING_GENRE]);
   });

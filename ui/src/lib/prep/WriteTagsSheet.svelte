@@ -125,7 +125,7 @@
 
 <svelte:window onkeydown={onDialogKeyDown} />
 
-<Sheet bind:open title="Write tags to files">
+<Sheet bind:open busy={applying} title="Write tags to files">
   <form bind:this={formEl} id="write-tags-form" class="write-body" onsubmit={submit}>
     <div class="summary">
       <div class="summary-head">

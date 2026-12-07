@@ -64,7 +64,7 @@
   }
 </script>
 
-<Sheet bind:open title="Import playlist">
+<Sheet bind:open {busy} title="Import playlist">
   <form
     class="import-body"
     id="playlist-import"
