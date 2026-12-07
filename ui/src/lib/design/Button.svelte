@@ -87,6 +87,12 @@
     color: var(--color-text);
   }
 
+  .primary:not(:disabled, [aria-disabled='true']),
+  .circle.size-lg:not(:disabled, [aria-disabled='true']) {
+    --color-focus: var(--color-background);
+    --focus-ring-offset: var(--focus-ring-offset-inverted);
+  }
+
   .primary {
     border-color: var(--color-text);
     background: var(--color-text);
@@ -220,7 +226,11 @@
   }
 
   @media (forced-colors: active) {
+    .primary:not(:disabled, [aria-disabled='true']),
+    .circle.size-lg:not(:disabled, [aria-disabled='true']),
     .danger:not(:disabled, [aria-disabled='true']) {
+      --color-focus: HighlightText;
+
       border-color: Highlight;
       background: Highlight;
       color: HighlightText;

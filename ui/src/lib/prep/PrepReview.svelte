@@ -829,7 +829,7 @@
     border-color: var(--color-text);
   }
   .cover-tile:focus-visible {
-    outline: var(--focus-ring-width) solid var(--color-text);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: 1px;
   }
   .cover-name {

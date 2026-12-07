@@ -11,6 +11,7 @@
   --color-raised: light-dark(#ffffff, #252527);
   --color-border: light-dark(#d8d4cf, #343437);
   --color-border-control: light-dark(#8a8681, #6e6e71);
+  --color-focus: light-dark(#171717, #f2f1ef);
   --color-text: light-dark(#171717, #f2f1ef);
   --color-text-2: light-dark(#595754, #a9a8a6);
   --color-muted: light-dark(#6c6965, #8c8c8c);
@@ -115,6 +116,7 @@
   --selection-bar-width: 2px;
   --focus-ring-width: 2px;
   --focus-ring-offset: -2px;
+  --focus-ring-offset-inverted: -4px;
   --focus-bracket-size: 8px;
   --score-min-width: 43px;
   --segmented-tab-height: 32px;
@@ -203,5 +205,6 @@
     --color-on-accent: HighlightText;
     --color-border: CanvasText;
     --color-border-control: CanvasText;
+    --color-focus: CanvasText;
   }
 }

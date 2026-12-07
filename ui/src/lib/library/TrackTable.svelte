@@ -1413,12 +1413,13 @@
 
   .table:focus-visible:not(:has([aria-selected='true'])) .viewport {
     border-radius: var(--radius-sm);
-    outline: var(--focus-ring-width) solid var(--color-border-control);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: var(--focus-ring-offset);
   }
 
   .table:focus-visible :global(.row.selected) {
     outline-width: var(--focus-ring-width);
+    outline-color: var(--color-focus);
     outline-offset: var(--focus-ring-offset);
   }
 
@@ -1696,7 +1697,7 @@
 
   .head-label:focus-visible {
     border-radius: var(--radius-xs);
-    outline: var(--focus-ring-width) solid var(--color-border-control);
+    outline: var(--focus-ring-width) solid var(--color-focus);
   }
 
   .resize {
@@ -1719,9 +1720,12 @@
   }
 
   .resize:hover::after,
-  .resize:focus-visible::after,
   .resize:active::after {
     background: var(--color-border-control);
+  }
+
+  .resize:focus-visible::after {
+    background: var(--color-focus);
   }
 
   .resize:focus-visible {

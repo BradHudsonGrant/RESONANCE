@@ -637,7 +637,9 @@ describe('PlayerBar', () => {
       error: 'The file could not be read as audio.',
     });
 
-    expect(screen.getByRole('alert').textContent).toBe('The file could not be read as audio.');
+    expect(screen.getByRole('alert').textContent?.trim()).toBe(
+      'The file could not be read as audio.',
+    );
   });
 });
 
