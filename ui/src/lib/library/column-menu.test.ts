@@ -126,13 +126,14 @@ describe('column fitting', () => {
     const layout = withGenre();
     const wide = fitColumns(layout, 5000);
     expect(wide.hidden).toEqual([]);
-    const middle = fitColumns(layout, 900);
+    const middle = fitColumns(layout, 880);
     expect(middle.hidden.map((column) => column.id)).toEqual(['label']);
     const narrow = fitColumns(layout, 750);
     expect(narrow.hidden.map((column) => column.id)).toEqual(['energy', 'label']);
     const tiny = fitColumns(layout, 100);
     expect(tiny.hidden.map((column) => column.id)).toEqual(['energy', 'label', 'genre']);
     expect(tiny.shown.map((column) => column.id)).toEqual([
+      'artwork',
       'title',
       'artist',
       'bpm',
@@ -150,10 +151,10 @@ describe('column fitting', () => {
   it('gives a dragged width in pixels and lets title and artist share the rest', () => {
     const columns = DEFAULT_TABLE_LAYOUT.columns;
     expect(gridTemplate(columns, false)).toBe(
-      '30px 22px 36px minmax(150px, 1.8fr) minmax(120px, 1.3fr) 58px 52px 54px 56px 56px',
+      '30px 44px minmax(150px, 1.8fr) minmax(120px, 1.3fr) 58px 52px 54px 56px 56px',
     );
     expect(gridTemplate(columns, true, { title: 300 })).toBe(
-      '30px 22px 36px 300px minmax(68px, 1.3fr) 58px 52px 54px 56px 56px',
+      '30px 44px 300px minmax(68px, 1.3fr) 58px 52px 54px 56px 56px',
     );
   });
 });

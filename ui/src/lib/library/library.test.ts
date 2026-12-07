@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CoreError } from '../ipc/client';
+import { DEFAULT_TABLE_LAYOUT } from '../ipc/bindings/DefaultTableLayout';
 import type { CopyFile } from '../ipc/bindings/CopyFile';
 import type { TrackCopies } from '../ipc/bindings/TrackCopies';
 import type { TrackQuality } from '../ipc/bindings/TrackQuality';
@@ -11,6 +12,7 @@ import { fakeFilters, fakeLibrary, fakeTableLayout, fakeTrack, pagesFrom } from 
 import { audioSummary, trackSeed } from './format';
 import Inspector from './Inspector.svelte';
 import Library from './Library.svelte';
+import { TableLayoutState } from './table-layout.svelte';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
@@ -370,6 +372,27 @@ describe('Library', () => {
     const grid = screen.getByRole('grid', { name: 'Tracks' });
     await fireEvent.keyDown(grid, { key: 'Enter' });
     expect(onopen).toHaveBeenCalledOnce();
+  });
+
+  it('marks the playing row on its title when the artwork column is hidden', async () => {
+    const { pages } = fakeLibrary(3);
+    await pages.load();
+    const tableLayout = new TableLayoutState(async () => ({
+      ...DEFAULT_TABLE_LAYOUT,
+      columns: DEFAULT_TABLE_LAYOUT.columns.filter((column) => column.id !== 'artwork'),
+    }));
+    await tableLayout.load();
+    render(Library, {
+      pages,
+      previewTrackId: 1,
+      previewPlaying: true,
+      onscan: vi.fn(),
+      tableLayout,
+    });
+
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]!.querySelector('.title-mark.shown')).toBeTruthy();
+    expect(rows[2]!.querySelector('.title-mark.shown')).toBeNull();
   });
 
   it('deselects on repeat row click, tick box click, Escape or empty space, and supports Select all and Clear', async () => {

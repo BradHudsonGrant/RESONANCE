@@ -1926,7 +1926,8 @@
       outline: var(--border-width) solid Highlight;
     }
 
-    .thumb {
+    .thumb,
+    .cover-icon {
       border: var(--border-width) solid CanvasText;
     }
 
