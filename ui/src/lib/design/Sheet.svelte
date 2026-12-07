@@ -1,23 +1,74 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
+
+  import Button from './Button.svelte';
+  import { dismissable, type DismissReason } from './dismiss';
+  import Icon from './Icon.svelte';
 
   interface Props {
     open?: boolean;
     title: string;
     variant?: 'modal' | 'drawer';
+    /** Work is under way that closing would hide, so only the work ending closes the sheet. */
+    busy?: boolean;
+    /** The sheet holds text the user typed that closing would lose. */
+    unsaved?: boolean;
     children: Snippet;
     /** The buttons that answer the sheet, on its bottom edge. */
     actions?: Snippet;
   }
 
-  let { open = $bindable(false), title, variant = 'modal', children, actions }: Props = $props();
+  let {
+    open = $bindable(false),
+    title,
+    variant = 'modal',
+    busy = false,
+    unsaved = false,
+    children,
+    actions,
+  }: Props = $props();
+  const CONTROLS =
+    'button:not(:disabled, [tabindex="-1"]), input:not(:disabled), select:not(:disabled), [tabindex="0"]';
+
   let dialog: HTMLDialogElement;
+  let body: HTMLDivElement;
+  let asking = $state(false);
+  let keepButton = $state<HTMLDivElement>();
+  let typedIn: Element | null = null;
   const titleId = $props.id();
 
   $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    untrack(() => (asking = false));
+    if (!dialog.open) {
+      dialog.showModal();
+      // The browser picks the first control, which in a drawer is Close, so Space would shut it.
+      if (variant === 'drawer') body.querySelector<HTMLElement>(CONTROLS)?.focus();
+    }
+    return dismissable(dialog, { close: dismiss });
   });
+
+  function dismiss(reason: DismissReason) {
+    if (busy) return;
+    if (!unsaved) open = false;
+    else if (asking) keepEditing();
+    else if (reason === 'escape') void ask();
+  }
+
+  async function ask() {
+    typedIn = document.activeElement;
+    asking = true;
+    await tick();
+    keepButton?.querySelector('button')?.focus();
+  }
+
+  function keepEditing() {
+    asking = false;
+    if (typedIn instanceof HTMLElement) typedIn.focus();
+  }
 </script>
 
 <dialog
@@ -26,9 +77,22 @@
   aria-labelledby={titleId}
   onclose={() => (open = false)}
 >
-  <h2 id={titleId} class="title">{title}</h2>
-  <div class="body">{@render children()}</div>
-  {#if actions}
+  <div class="head">
+    <h2 id={titleId} class="title">{title}</h2>
+    {#if variant === 'drawer'}
+      <Button variant="icon" size="sm" ariaLabel="Close" onclick={() => (open = false)}>
+        <Icon name="close" size="sm" />
+      </Button>
+    {/if}
+  </div>
+  <div bind:this={body} class="body">{@render children()}</div>
+  {#if asking}
+    <div class="actions" role="alert">
+      <span class="question">Discard what you typed?</span>
+      <div bind:this={keepButton}><Button onclick={keepEditing}>Keep editing</Button></div>
+      <Button variant="danger" onclick={() => (open = false)}>Discard</Button>
+    </div>
+  {:else if actions}
     <div class="actions">{@render actions()}</div>
   {/if}
 </dialog>
@@ -61,8 +125,16 @@
     background: rgb(0 0 0 / 50%);
   }
 
-  .title {
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
     padding: var(--space-4) var(--space-4) 0;
+  }
+
+  .title {
+    min-width: 0;
     font-size: var(--text-lg);
   }
 
@@ -74,8 +146,14 @@
     color: var(--color-text-2);
   }
 
+  .question {
+    margin-right: auto;
+    color: var(--color-text-2);
+  }
+
   .actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);

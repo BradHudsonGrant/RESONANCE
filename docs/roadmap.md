@@ -170,7 +170,7 @@ First, the bugs and the measure:
 Then the fixes that need no new structure:
 
 - [x] One plain name for each action ([#235](https://github.com/BradHudsonGrant/RESONANCE/issues/235)). Evidence: merged in [#284](https://github.com/BradHudsonGrant/RESONANCE/pull/284); a search of `ui/src` finds none of the old names, and the UI and browser tests use the new ones
-- [ ] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236))
+- [x] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236)). Evidence: merged in [#283](https://github.com/BradHudsonGrant/RESONANCE/pull/283); `sheet.test.ts` and the browser tests check clicks outside, Escape and typed text
 - [ ] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237))
 - [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
 - [x] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240)). Evidence: merged in [#282](https://github.com/BradHudsonGrant/RESONANCE/pull/282); `shell.e2e.ts` checks the layout, and it was looked at in the browser at 1280 by 720, 1586 by 992 and 760 by 480
@@ -178,7 +178,7 @@ Then the fixes that need no new structure:
 - [x] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261)). Evidence: merged in [#281](https://github.com/BradHudsonGrant/RESONANCE/pull/281); `release-spaces.test.ts` checks the sidebar, the keys and the command bar with the development flag off
 - [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))
 - [ ] The selected track stays when the sort or search changes ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)), and the keyboard goes from search to the table and back between spaces ([#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269)). The keyboard part is done since [#285](https://github.com/BradHudsonGrant/RESONANCE/pull/285), with a browser test that uses no mouse; keeping the selected track waits for [#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)
-- [ ] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271))
+- [x] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271)). Evidence: merged in [#286](https://github.com/BradHudsonGrant/RESONANCE/pull/286); `tooltip.test.ts` covers each rule
 - [x] High contrast, the focus ring and player errors can be read ([#272](https://github.com/BradHudsonGrant/RESONANCE/issues/272)). Evidence: merged in [#287](https://github.com/BradHudsonGrant/RESONANCE/pull/287); the contrast test covers the focus ring and refuses the accent as a text colour
 - [ ] Bigger click areas in the table ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273))
 - [ ] The app opens the way it was left ([#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274))

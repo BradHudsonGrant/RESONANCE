@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
+  import { dismissable } from '../design/dismiss';
   import Icon from '../design/Icon.svelte';
   import type { FilterField } from '../ipc/bindings/FilterField';
   import type { LibraryTableLayout } from '../ipc/bindings/LibraryTableLayout';
@@ -102,18 +103,7 @@
     place();
     untrack(() => items()[0]?.focus());
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && menuEl?.contains(target)) return;
-      onclose();
-    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onclose();
-        return;
-      }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const inSearch = document.activeElement === searchEl;
       if (!inSearch && event.key.length === 1 && event.key !== ' ') {
@@ -136,10 +126,10 @@
       list[next]?.focus();
       list[next]?.scrollIntoView?.({ block: 'nearest' });
     };
-    window.addEventListener('pointerdown', onPointerDown, true);
+    const stopWatching = dismissable(menuEl, { close: () => onclose() });
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true);
+      stopWatching();
       window.removeEventListener('keydown', onKeyDown, true);
       try {
         if (menuEl?.matches?.(':popover-open')) menuEl.hidePopover?.();

@@ -12,6 +12,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
+  import { dismissable } from '../design/dismiss';
+
   interface Props {
     open: boolean;
     anchor: FilterMenuAnchor | null;
@@ -60,14 +62,8 @@
     }
     untrack(() => entries()[0]?.focus());
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && menuEl?.contains(target)) return;
-      onclose();
-    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'Tab') {
-        if (event.key === 'Escape') event.preventDefault();
+      if (event.key === 'Tab') {
         event.stopPropagation();
         close();
         return;
@@ -85,10 +81,10 @@
       else next = current <= 0 ? list.length - 1 : current - 1;
       list[next]?.focus();
     };
-    window.addEventListener('pointerdown', onPointerDown, true);
+    const stopWatching = dismissable(menuEl, { close });
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true);
+      stopWatching();
       window.removeEventListener('keydown', onKeyDown, true);
       try {
         if (menuEl?.matches?.(':popover-open')) menuEl.hidePopover?.();

@@ -226,7 +226,7 @@
   }
 </script>
 
-<Sheet bind:open title="Batch tag tools">
+<Sheet bind:open busy={applying} unsaved={editValue.trim() !== ''} title="Batch tag tools">
   <form id="batch-tag-form" class="batch-body" onsubmit={submit}>
     <div class="scope-row">
       <MonoLabel text="Scope" tone="secondary" />

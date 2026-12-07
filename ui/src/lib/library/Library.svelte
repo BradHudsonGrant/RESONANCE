@@ -189,6 +189,7 @@
   let startColumn = $state<string | null>(null);
   let saveOpen = $state(false);
   let saveMounted = $state(false);
+  let suggestedName = $state('');
   let saveName = $state('');
   let saveError = $state<string | null>(null);
 
@@ -239,6 +240,7 @@
       .filter(Boolean)
       .join(', ')
       .slice(0, 60);
+    suggestedName = saveName;
     saveError = null;
     saveMounted = true;
     saveOpen = true;
@@ -572,7 +574,7 @@
 {/if}
 
 {#if saveMounted}
-  <Sheet bind:open={saveOpen} title="Save as smart view">
+  <Sheet bind:open={saveOpen} unsaved={saveName !== suggestedName} title="Save as smart view">
     <form id="save-view" class="save-form" onsubmit={save}>
       <label class="save-label" for="save-view-name">Name</label>
       <input id="save-view-name" class="save-input" type="text" bind:value={saveName} />

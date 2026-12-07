@@ -67,8 +67,26 @@ In `ui/src/lib/design/`, built in #50 and shown on `/design.html` in both themes
 | `GridDots`              | `spacing` (16 or 24)                                                                                         | A 1 px dot grid                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `Provenance`            | `source` (`file`, `provider`, `model`, `user`), `confidence`                                                 | Where a value came from, with a 6 px dot (`--provenance-dot-size`), see [ux.md](ux.md#showing-where-a-value-came-from)                                                                                                                                                                                                                                                                                           |
 | `TableRow`, `TableCell` | `selected`, `checked`                                                                                        | A 33 px row. The selected row, the one with focus, sits on Raised inside a 1 px control border frame with 6 px corners, with a 2 px accent mark (`--selection-bar-width`) at the left. A checked row, ticked but without focus, sits on Surface 2 with the same mark in the control border colour. In forced colours the frame and accent mark are Highlight and the checked mark is CanvasText.                 |
-| `Sheet`                 |                                                                                                              | A sheet with 12 px corners, up to 560 px wide, or a 380 px drawer at the side. It holds Activity, Settings and, below 1280 px wide, the inspector.                                                                                                                                                                                                                                                               |
+| `Sheet`                 | `open`, `title`, `variant`, `busy`, `unsaved`, `actions`                                                     | A sheet with 12 px corners, up to 560 px wide, or a 380 px drawer at the side with a Close button in its title. It holds Activity, Settings and, below 1280 px wide, the inspector. [Closing](#closing) says how it goes away.                                                                                                                                                                                   |
 | `Panel`, `Tooltip`      |                                                                                                              | A bordered panel, and a tooltip on hover or focus                                                                                                                                                                                                                                                                                                                                                                |
+
+### Tooltips
+
+- A tooltip opens when the pointer has rested on the control for `--tooltip-delay` (400 ms). Moving on to the next control while one is open shows the next at once.
+- It opens at once when Tab or an arrow key moves focus to the control. It stays shut when a closing sheet or menu gives focus back.
+- A press, Escape or a scroll closes it.
+- `Tooltip` puts `aria-describedby` on the control inside it, so callers add nothing. Where the control's `aria-label` already says the text, only the shortcut is added.
+
+### Closing
+
+`dismissable` in `dismiss.ts` is the one place that decides when a popover, menu or sheet closes. `Sheet` uses it, and so does every menu.
+
+- A click outside or Escape closes it, and focus goes back to what opened it. Nothing has a Done button. Drawers have a Close button in their title.
+- Only the newest layer answers. A menu open over a drawer closes first, and the drawer needs a second click.
+- A press that starts inside a sheet and ends outside, such as selecting text, keeps it open.
+- A sheet that confirms a change to files cancels on a click outside. It never applies the change.
+- A sheet passes `unsaved` while it holds typed text that closing would lose. A click outside then does nothing, and Escape asks `Discard what you typed?` with Keep editing focused. A second Escape keeps editing.
+- A sheet passes `busy` while work is under way. Neither a click outside nor Escape closes it.
 
 ## Composed components
 
