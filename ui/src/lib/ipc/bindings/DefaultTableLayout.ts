@@ -5,6 +5,18 @@ import type { LibraryTableLayout } from './LibraryTableLayout';
 export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
   "columns": [
     {
+      "id": "artwork",
+      "label": "Artwork",
+      "group": "release",
+      "shown": true,
+      "width_px": null,
+      "default_width_px": 44,
+      "floor_width_px": 44,
+      "numeric": false,
+      "sortable": false,
+      "removable": true
+    },
+    {
       "id": "title",
       "label": "Title",
       "group": "track",
@@ -262,7 +274,7 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "id": "artwork",
       "label": "Artwork",
       "group": "release",
-      "shown": false,
+      "shown": true,
       "width_px": null,
       "default_width_px": 44,
       "floor_width_px": 44,

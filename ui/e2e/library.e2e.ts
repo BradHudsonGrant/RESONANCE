@@ -34,7 +34,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
 
   await expect(page.getByText('5 tracks')).toBeVisible();
   const table = page.getByRole('grid', { name: 'Tracks' });
-  for (const header of ['#', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time']) {
+  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time']) {
     await expect(table.getByRole('columnheader', { name: header })).toBeVisible();
   }
   for (const title of [
@@ -65,7 +65,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
   await expect(table).toBeVisible();
 
   await page.setViewportSize({ width: 1100, height: 700 });
-  for (const header of ['#', 'Title', 'Artist', 'BPM', 'Key', 'Time']) {
+  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Time']) {
     await expect(table.getByRole('columnheader', { name: header })).toBeVisible();
   }
 });
@@ -415,12 +415,16 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(chooser).toBeFocused();
   expect(await header.boundingBox()).toEqual(headerBox);
   expect(await firstRow.boundingBox()).toEqual(rowBox);
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time', 'genre']);
+  await expect
+    .poll(order)
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time', 'genre']);
 
   const genre = table.getByRole('columnheader', { name: 'Genre' });
   await genre.getByRole('button', { name: 'Genre' }).focus();
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
+  await expect
+    .poll(order)
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(genre.getByRole('button', { name: 'Genre' })).toBeFocused();
 
   const width = table.getByRole('separator', { name: 'Width of Genre' });
@@ -440,7 +444,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(keyButton).toHaveAccessibleName(/second sort/);
   await expect(bpm).toHaveAttribute('aria-sort', 'ascending');
 
-  const titleCell = firstRow.getByRole('cell').nth(3);
+  const titleCell = firstRow.getByRole('cell').nth(2);
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
     .toBe('nowrap');
@@ -457,7 +461,9 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
 
   await page.reload();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
+  await expect
+    .poll(order)
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'ascending');
   await expect(width).toHaveAttribute('aria-valuenow', '148');
   await expect
@@ -467,7 +473,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await chooser.click();
   await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
   await page.keyboard.press('Escape');
-  await expect.poll(order).toEqual(['title', 'artist', 'bpm', 'key', 'energy', 'time']);
+  await expect.poll(order).toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
@@ -693,9 +699,12 @@ test('manual collections create, assign via multi-select, inspect, persist and d
 
   const selectedRow = table.locator('[role="row"][aria-selected="true"]');
   await selectedRow.hover();
-  const playIcon = selectedRow.locator('.status-icon');
+  const playIcon = selectedRow.getByRole('button', { name: 'Play Kofi Bell - Third Rail' });
   const rowStar = selectedRow.getByRole('button', { name: 'Favourite Kofi Bell - Third Rail' });
   await expect(playIcon).toBeVisible();
+  await expect(playIcon.locator('.cover-icon')).toHaveCSS('opacity', '0');
+  await playIcon.hover();
+  await expect(playIcon.locator('.cover-icon')).toHaveCSS('opacity', '1');
   await expect(rowStar).toBeVisible();
   const [playBox, starBox] = await Promise.all([playIcon.boundingBox(), rowStar.boundingBox()]);
   expect(playBox && starBox && playBox.x + playBox.width < starBox.x).toBe(true);

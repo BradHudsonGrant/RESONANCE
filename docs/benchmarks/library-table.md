@@ -454,3 +454,20 @@ Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Headless Edge at 2
 `Ctrl+A` to 100,000 selected on screen took 335 ms.
 
 Conclusion: ticking every track costs the table nothing over ticking the loaded ones. With nothing ticked, 1 of the 3 flings after the change had a longest frame of 18.1 ms, and the other 2 stayed at 12.2 ms. Jumps miss the budget before and after, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries. The IDs of the whole library are read only for Select all and when tracks leave the library, so a sort or a cleared search does not pay for them.
+
+## 7 December 2026, artwork in every row ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238))
+
+Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Headless Edge at 2560 by 1440, display refresh 6.1 ms, dev build of the page and release build of the core over the synthetic library of 100,000 tracks. Every track has one of 1,000 generated covers, each a JPEG of 1000 by 1000 pixels and about 120 KB. `measureTableScroll()` as above, 3 runs each.
+
+| Table | Pass | Median frame | 99th percentile | Longest frame | Missed frames |
+| --- | --- | --- | --- | --- | --- |
+| Before, Status and # | Fling | 6.1 ms | 6.2 to 12.1 ms | 6.2 to 12.3 ms | 0 to 12 |
+| Artwork, always loaded | Fling | 6.1 ms | 6.2 to 12.2 ms | 24.2 to 72.7 ms | 2 to 25 |
+| Artwork, not loaded in a fling | Fling | 6.1 ms | 6.2 to 6.3 ms | 12.1 to 12.2 ms | 2 to 5 |
+| Before, Status and # | Jumps | 6.1 to 6.2 ms | 18.2 to 18.3 ms | 24.3 ms | 249 to 275 |
+| Artwork, always loaded | Jumps | 12.0 to 12.1 ms | 30.4 ms | 36.5 to 42.5 ms | 302 to 347 |
+| Artwork, not loaded in a fling | Jumps | 6.1 ms | 18.2 to 18.3 ms | 18.3 to 24.1 ms | 219 to 264 |
+
+A trace of the always loaded table put a 64 ms task in the GPU process beside a 57 ms shader compile. The change: above 4 px a millisecond, about 120 rows a second, the rows leave their covers out, and they load 100 ms after the table slows down.
+
+Conclusion: the fling holds the budget with artwork in every row. Jumps miss it as they did before, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries.

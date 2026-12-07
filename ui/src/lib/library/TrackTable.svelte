@@ -133,6 +133,27 @@
   let head: HTMLDivElement | undefined = $state();
   let rowHeight = $state(33);
   let scrollTop = $state(0);
+  /** Faster than this, in pixels a millisecond, no row stays long enough to read. */
+  const COVER_SPEED = 4;
+  const COVER_SETTLE_MS = 100;
+  // A fling passes hundreds of rows a second, and loading their covers drops frames.
+  let flying = $state(false);
+  let scrolledAt = 0;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+
+  function scrolled(event: Event) {
+    const next = viewport?.scrollTop ?? 0;
+    const elapsed = Math.max(1, event.timeStamp - scrolledAt);
+    if (Math.abs(next - scrollTop) / elapsed > COVER_SPEED) {
+      flying = true;
+      clearTimeout(settle);
+      settle = setTimeout(() => (flying = false), COVER_SETTLE_MS);
+    }
+    scrolledAt = event.timeStamp;
+    scrollTop = next;
+  }
+
+  $effect(() => () => clearTimeout(settle));
   let viewportHeight = $state(0);
   let headHeight = $state(0);
   let overscan = $state(0);
@@ -156,6 +177,8 @@
   const fit = $derived(fitColumns(layout.current, viewportWidth, liveWidths));
   const shownColumns = $derived(fit.shown);
   const wrap = $derived(layout.current.wrap);
+  // What is playing shows on the artwork. Without that column the title carries it.
+  const showsArtwork = $derived(shownColumns.some((column) => column.id === 'artwork'));
   const columnsTemplate = $derived(gridTemplate(shownColumns, false, liveWidths));
   const compactTemplate = $derived(gridTemplate(shownColumns, true, liveWidths));
   const minWidth = $derived(`${tableWidth(shownColumns, liveWidths, true)}px`);
@@ -577,7 +600,7 @@
     const at = shownColumns.findIndex((shownColumn) => shownColumn.id === column.id);
     if (at < 0 || !rowsEl) return;
     const cells = rowsEl.querySelectorAll<HTMLElement>(
-      `:scope > [role='row'] > :nth-child(${at + 4})`,
+      `:scope > [role='row'] > :nth-child(${at + 2})`,
     );
     const headerCell = head?.querySelector<HTMLElement>(`[data-column="${CSS.escape(column.id)}"]`);
     let widest = headerCell?.parentElement?.scrollWidth ?? 0;
@@ -1078,12 +1101,7 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="viewport"
-    bind:this={viewport}
-    onclick={onViewportClick}
-    onscroll={() => (scrollTop = viewport?.scrollTop ?? 0)}
-  >
+  <div class="viewport" bind:this={viewport} onclick={onViewportClick} onscroll={scrolled}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="head" role="rowgroup" bind:this={head} oncontextmenu={openColumnMenuAt}>
       <TableRow header aria-rowindex={1} style="grid-template-columns: var(--active-columns)">
@@ -1103,10 +1121,6 @@
               <span class="tick-dash" aria-hidden="true"></span>
             {/if}
           </button>
-        </TableCell>
-        <TableCell header compact><span class="visually-hidden">Status</span></TableCell>
-        <TableCell header numeric ariaSort={headerSort('index')}>
-          {@render sortButton('index', '#', true)}
         </TableCell>
         {#each shownColumns as column (column.id)}
           <TableCell
@@ -1242,53 +1256,6 @@
                 {/if}
               </button>
             </TableCell>
-            <TableCell compact>
-              <button
-                type="button"
-                class={[
-                  'status-cell',
-                  {
-                    shown: Boolean(track) && (isMissing || isSelected || isPreviewTrack),
-                    playing: isPreviewPlaying,
-                    missing: isMissing,
-                    analysed: Boolean(track?.analysed),
-                  },
-                ]}
-                aria-label={track
-                  ? isMissing
-                    ? `Missing file for ${track.title} — Relink`
-                    : isPreviewPlaying
-                      ? `Pause ${track.title}`
-                      : `Play ${track.title}`
-                  : 'Play track'}
-                aria-pressed={isMissing ? undefined : isPreviewPlaying}
-                disabled={!track}
-                tabindex={-1}
-                onclick={(event) => {
-                  event.stopPropagation();
-                  if (track) {
-                    select(index);
-                    if (isMissing) onrelink?.(track);
-                    else onpreview?.(track);
-                  }
-                }}
-                ondblclick={(event) => event.stopPropagation()}
-              >
-                <span class="status-icon" aria-hidden="true">
-                  <Icon
-                    name={isMissing ? 'missing' : isPreviewPlaying ? 'audio' : 'play'}
-                    size={13}
-                    filled={!isMissing && !isPreviewPlaying}
-                  />
-                </span>
-                <span class="analysed-icon" aria-hidden="true">
-                  <Icon name="check" size={13} />
-                </span>
-              </button>
-            </TableCell>
-            <TableCell numeric size="sm" tone="muted">
-              {track ? index + 1 : ''}
-            </TableCell>
             {#each shownColumns as column (column.id)}
               {#if column.id === 'waveform'}
                 <TableCell compact>
@@ -1309,13 +1276,50 @@
                 </TableCell>
               {:else if column.id === 'artwork'}
                 <TableCell compact>
-                  <span
-                    class="thumb"
+                  <button
+                    type="button"
+                    class={[
+                      'cover',
+                      {
+                        shown: Boolean(track) && (isMissing || isPreviewTrack),
+                        playing: isPreviewPlaying,
+                        missing: isMissing,
+                      },
+                    ]}
                     data-column={column.id}
-                    style:background-image={track?.artwork
-                      ? `url("${artworkUrl(track.artwork)}")`
-                      : 'none'}
-                  ></span>
+                    aria-label={track
+                      ? isMissing
+                        ? `Missing file for ${track.title} — Relink`
+                        : isPreviewPlaying
+                          ? `Pause ${track.title}`
+                          : `Play ${track.title}`
+                      : 'Play track'}
+                    aria-pressed={isMissing ? undefined : isPreviewPlaying}
+                    disabled={!track}
+                    tabindex={-1}
+                    onclick={(event) => {
+                      event.stopPropagation();
+                      if (!track) return;
+                      select(index);
+                      if (isMissing) onrelink?.(track);
+                      else onpreview?.(track);
+                    }}
+                    ondblclick={(event) => event.stopPropagation()}
+                  >
+                    <span
+                      class="thumb"
+                      style:background-image={track?.artwork && !flying
+                        ? `url("${artworkUrl(track.artwork)}")`
+                        : 'none'}
+                    ></span>
+                    <span class="cover-icon" aria-hidden="true">
+                      <Icon
+                        name={isMissing ? 'missing' : isPreviewPlaying ? 'audio' : 'play'}
+                        size={13}
+                        filled={!isMissing && !isPreviewPlaying}
+                      />
+                    </span>
+                  </button>
                 </TableCell>
               {:else}
                 {@const look = cellLook(column)}
@@ -1357,7 +1361,14 @@
                       >
                     </span>
                   {:else}
-                    <span
+                    {#if column.id === 'title' && !showsArtwork}
+                      <span
+                        class={['title-mark', { shown: isMissing || isPreviewPlaying }]}
+                        aria-hidden="true"
+                      >
+                        <Icon name={isMissing ? 'missing' : 'audio'} size={13} />
+                      </span>
+                    {/if}<span
                       class="value"
                       data-column={column.id}
                       title={!wrap && value ? value : undefined}>{value}</span
@@ -1569,66 +1580,14 @@
     opacity: 0.4;
   }
 
-  .status-cell {
+  .title-mark {
+    display: none;
+    margin-right: var(--space-1-5);
+    vertical-align: -2px;
+  }
+
+  .title-mark.shown {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-height-xs);
-    height: var(--control-height-xs);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--color-text);
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-  }
-
-  .status-cell:disabled {
-    cursor: default;
-  }
-
-  .status-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text);
-    opacity: 0;
-    transition: opacity var(--duration-fast) var(--ease-out);
-  }
-
-  .status-cell.shown .status-icon,
-  :global(.row:hover) .status-cell:not(:disabled) .status-icon,
-  .status-cell:focus-visible:not(:disabled) .status-icon {
-    opacity: 1;
-  }
-
-  /* The tick and the status icon share the cell. The tick rests there and gives way to play on
-     hover, focus, selection and preview. */
-  .status-cell {
-    position: relative;
-  }
-
-  .analysed-icon {
-    position: absolute;
-    inset: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-2);
-    opacity: 0;
-    transition: opacity var(--duration-fast) var(--ease-out);
-  }
-
-  .status-cell.analysed:not(.shown) .analysed-icon {
-    opacity: 1;
-  }
-
-  :global(.row:hover) .status-cell .analysed-icon,
-  .status-cell:focus-visible .analysed-icon {
-    opacity: 0;
   }
 
   .energy {
@@ -1677,20 +1636,6 @@
 
   .value.estimate {
     color: var(--color-text-2);
-  }
-
-  .status-cell.missing .status-icon,
-  :global(.row:hover) .status-cell:not(.shown, :disabled) .status-icon {
-    color: var(--color-text-2);
-  }
-
-  .status-cell:hover:not(:disabled),
-  .status-cell:focus-visible:not(:disabled) {
-    background: var(--color-surface-2);
-  }
-
-  .status-cell:hover:not(:disabled) .status-icon {
-    color: var(--color-text);
   }
 
   .sort-btn {
@@ -1849,13 +1794,57 @@
     min-width: 0;
   }
 
-  .thumb {
+  /* The button fills its cell, so the whole cell plays. */
+  .cover {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 0 auto;
+    width: calc(100% + 2 * var(--space-1));
+    height: var(--row-height);
+    margin: 0 calc(-1 * var(--space-1));
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+
+  .cover:disabled {
+    cursor: default;
+  }
+
+  .thumb,
+  .cover-icon {
     width: var(--control-height-keybadge);
     height: var(--control-height-keybadge);
-    border-radius: var(--radius-xs);
+    border-radius: var(--thumb-row-radius);
+  }
+
+  .thumb {
     background-color: var(--color-surface-2);
     background-position: center;
     background-size: cover;
+  }
+
+  /* The surface over the cover keeps the icon readable on any picture. */
+  .cover-icon {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--color-background) 72%, transparent);
+    opacity: 0;
+  }
+
+  .cover.shown .cover-icon,
+  .cover:hover:not(:disabled) .cover-icon {
+    opacity: 1;
+  }
+
+  .wrap .cover {
+    height: var(--control-height-keybadge);
   }
 
   /* Rows grow to their longest value, up to three lines, and anything longer is cut there. */
@@ -1953,7 +1942,8 @@
       outline: var(--border-width) solid Highlight;
     }
 
-    .thumb {
+    .thumb,
+    .cover-icon {
       border: var(--border-width) solid CanvasText;
     }
 
@@ -1968,12 +1958,13 @@
       forced-color-adjust: none;
     }
 
-    .status-cell.playing {
-      border: var(--border-width) solid Highlight;
+    .cover-icon {
+      background: Canvas;
+      color: CanvasText;
     }
 
-    .status-cell.missing {
-      border: var(--border-width) solid CanvasText;
+    .cover.playing .cover-icon {
+      color: Highlight;
     }
   }
 

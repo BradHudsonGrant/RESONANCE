@@ -82,7 +82,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 33] = [
+const MIGRATIONS: [&str; 34] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -116,6 +116,7 @@ const MIGRATIONS: [&str; 33] = [
     include_str!("../migrations/0031_dismissed_cue_proposals.sql"),
     include_str!("../migrations/0032_analysed_pills.sql"),
     include_str!("../migrations/0033_analysed_bpm_and_key.sql"),
+    include_str!("../migrations/0034_no_index_header.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -790,6 +791,33 @@ mod tests {
                 .connection
                 .pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
         assert!(foreign_keys);
+        Ok(())
+    }
+
+    #[test]
+    fn a_saved_table_keeps_its_columns_and_loses_the_sort_with_no_header() -> Result<(), DbError> {
+        let connection = Connection::open_in_memory()?;
+        for migration in &MIGRATIONS[..33] {
+            connection.execute_batch(migration)?;
+        }
+        connection.pragma_update(None, "user_version", 33)?;
+        connection.execute_batch(
+            "INSERT INTO table_column (position, column_id, width_px, chosen)
+                 VALUES (0, 'genre', 200, 1), (1, 'title', NULL, 0);
+             INSERT INTO table_sort (position, column_id, direction) VALUES (0, 'index', 'desc');",
+        )?;
+
+        let layout = Database::prepared(connection)?.table_layout()?;
+        let columns: Vec<_> = layout
+            .columns
+            .iter()
+            .map(|shown| (shown.column.id(), shown.width_px))
+            .collect();
+        assert_eq!(
+            columns,
+            [("genre".to_owned(), Some(200)), ("title".to_owned(), None)]
+        );
+        assert!(layout.sort.is_empty());
         Ok(())
     }
 

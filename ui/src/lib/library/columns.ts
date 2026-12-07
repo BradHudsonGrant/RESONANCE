@@ -15,8 +15,8 @@ export interface CellLook {
   weight?: 'regular' | 'medium';
 }
 
-/** Tick box (30) + Status (22) + # (36) before the data columns, and Actions (56) after. */
-export const LEADING_PX = 88;
+/** The tick box before the data columns, and the row's actions after them. */
+export const LEADING_PX = 30;
 export const ACTIONS_PX = 56;
 
 /** Container width below which Title and Artist narrow their floor while keeping every column. */
@@ -192,7 +192,7 @@ export function gridTemplate(
   live: Record<string, number> = {},
 ): string {
   const tracks = columns.map((column) => track(column, compact, live[column.id]));
-  return `30px 22px 36px ${tracks.join(' ')} ${ACTIONS_PX}px`;
+  return `${LEADING_PX}px ${tracks.join(' ')} ${ACTIONS_PX}px`;
 }
 
 export function tableWidth(
