@@ -173,7 +173,7 @@ Then the fixes that need no new structure:
 - [x] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236)). Evidence: merged in [#283](https://github.com/BradHudsonGrant/RESONANCE/pull/283); `sheet.test.ts` and the browser tests check clicks outside, Escape and typed text
 - [ ] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237))
 - [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
-- [ ] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240))
+- [x] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240)). Evidence: merged in [#282](https://github.com/BradHudsonGrant/RESONANCE/pull/282); `shell.e2e.ts` checks the layout, and it was looked at in the browser at 1280 by 720, 1586 by 992 and 760 by 480
 - [ ] The activity line ([#241](https://github.com/BradHudsonGrant/RESONANCE/issues/241))
 - [x] Spaces that aren't built yet are hidden ([#261](https://github.com/BradHudsonGrant/RESONANCE/issues/261)). Evidence: merged in [#281](https://github.com/BradHudsonGrant/RESONANCE/pull/281); `release-spaces.test.ts` checks the sidebar, the keys and the command bar with the development flag off
 - [ ] The keyboard shortcuts sheet ([#253](https://github.com/BradHudsonGrant/RESONANCE/issues/253))

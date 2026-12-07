@@ -323,7 +323,7 @@
   }
 
   .crossfade .stage {
-    height: var(--dock-waveform-height);
+    height: var(--waveform-crossfade-height);
   }
 
   .curve {

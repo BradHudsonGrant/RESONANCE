@@ -34,12 +34,12 @@ async function width(element: Locator): Promise<number> {
 }
 
 const layouts = [
-  { width: 1100, height: 700, sidebar: 52, inspector: null, dock: 'Expand the dock' },
-  { width: 1280, height: 720, sidebar: 52, inspector: 340, dock: 'Expand the dock' },
-  { width: 1400, height: 900, sidebar: 256, inspector: 371, dock: 'Collapse the dock' },
-  { width: 1586, height: 992, sidebar: 256, inspector: 420, dock: 'Collapse the dock' },
-  { width: 2560, height: 1440, sidebar: 256, inspector: 440, dock: 'Collapse the dock' },
-  { width: 5120, height: 2160, sidebar: 256, inspector: 440, dock: 'Collapse the dock' },
+  { width: 1100, height: 700, sidebar: 52, inspector: null },
+  { width: 1280, height: 720, sidebar: 52, inspector: 340 },
+  { width: 1400, height: 900, sidebar: 256, inspector: 371 },
+  { width: 1586, height: 992, sidebar: 256, inspector: 420 },
+  { width: 2560, height: 1440, sidebar: 256, inspector: 440 },
+  { width: 5120, height: 2160, sidebar: 256, inspector: 440 },
 ];
 
 for (const layout of layouts) {
@@ -56,13 +56,14 @@ for (const layout of layouts) {
       const sidebar = page.getByRole('navigation', { name: 'Spaces' });
       const inspector = page.getByRole('complementary', { name: 'Inspector' });
       expect(await width(sidebar)).toBe(layout.sidebar);
-      await expect(page.getByRole('button', { name: layout.dock })).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       if (layout.inspector === null) await expect(inspector).toBeHidden();
       else expect(await width(inspector)).toBe(layout.inspector);
 
       const search = await page.getByRole('combobox', { name: 'Commands' }).boundingBox();
       const content = await page.getByRole('main').boundingBox();
+      const player = await page.getByRole('contentinfo', { name: 'Player' }).boundingBox();
+      expect(content && player && Math.abs(content.y + content.height - player.y) <= 1).toBe(true);
       expect(search && content && search.x + search.width <= content.x + content.width).toBe(true);
 
       const sideways = await page.evaluate(() =>
@@ -94,7 +95,7 @@ test('sidebar tooltips show whole, beside the sidebar and in the collapsed rail'
   expect(tip && button && tip.x >= button.x + button.width).toBe(true);
 });
 
-test('the sidebar, dock and inspector follow their buttons and shortcuts', async ({ page }) => {
+test('the sidebar and inspector follow their buttons and shortcuts', async ({ page }) => {
   await open(page, 1586, 992);
   const sidebar = page.getByRole('navigation', { name: 'Spaces' });
 
@@ -104,11 +105,6 @@ test('the sidebar, dock and inspector follow their buttons and shortcuts', async
   await page.keyboard.press('[');
   await expect(page.getByRole('button', { name: 'Collapse the sidebar' })).toBeVisible();
   expect(await width(sidebar)).toBe(256);
-
-  await page.keyboard.press('d');
-  await expect(page.getByRole('button', { name: 'Expand the dock' })).toBeVisible();
-  await page.getByRole('button', { name: 'Expand the dock' }).click();
-  await expect(page.getByRole('button', { name: 'Collapse the dock' })).toBeVisible();
 
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await page.keyboard.press('i');
@@ -160,11 +156,10 @@ test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await expect(settings).toBeVisible();
-  for (const key of ['i', 'd', '[', '4']) await page.keyboard.press(key);
+  for (const key of ['i', '[', '4']) await page.keyboard.press(key);
   await settings.getByRole('button', { name: 'Close' }).click();
 
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Collapse the dock' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Collapse the sidebar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Library', exact: true })).toHaveAttribute(
     'aria-current',
@@ -172,14 +167,13 @@ test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
   );
 });
 
-test('Mix leaves out the dock and player until the decks arrive in M7', async ({ page }) => {
+test('Mix leaves out the player until the decks arrive in M7', async ({ page }) => {
   await open(page, 1586, 992);
   await page.getByRole('button', { name: 'Mix', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mix', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );
-  await expect(page.getByRole('region', { name: 'Transition' })).toHaveCount(0);
   await expect(page.getByRole('contentinfo', { name: 'Player' })).toHaveCount(0);
 });
 
