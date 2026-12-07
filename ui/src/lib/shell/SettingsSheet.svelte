@@ -292,7 +292,7 @@
 
     <section class="section">
       <div class="section-head">
-        <MonoLabel text="Library sources" tone="secondary" />
+        <MonoLabel text="Music folders" tone="secondary" />
       </div>
       <SourcesSettings
         client={sourcesClient}

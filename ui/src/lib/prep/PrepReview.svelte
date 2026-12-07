@@ -142,14 +142,14 @@
       return (
         'Suggested from the ' +
         source.toLowerCase() +
-        (item.online_checked ? '. Nothing found online' : '. Not searched online yet')
+        (item.online_checked ? '. Nothing found online' : '. Not looked up yet')
       );
     }
-    if (item.stage === 'not_searched') return 'Not searched online yet';
+    if (item.stage === 'not_searched') return 'Not looked up yet';
     if (item.stage === 'no_match') {
       return needsKey
         ? 'No online match. Some providers were skipped because they need a key'
-        : 'No online match. Paste the release page below, or edit the tags';
+        : 'No online match. Use a release link below, or edit the tags';
     }
     return total ? '' : 'Every tag is up to date';
   });
@@ -231,10 +231,10 @@
             </Button>
           {/if}
           {#if item.stage === 'not_searched' || item.stage === 'no_match' || source}
-            <Button size="sm" disabled={searching} title="Search online (F)" onclick={onsearch}>
+            <Button size="sm" disabled={searching} title="Look up tags (F)" onclick={onsearch}>
               <Icon name="search" size="xs" />{item.stage === 'no_match'
-                ? 'Search again'
-                : 'Find a match'}
+                ? 'Look up again'
+                : 'Look up tags'}
             </Button>
           {/if}
           {#if needsKey && onopenproviders}
@@ -312,8 +312,8 @@
           {#if total}<span class="numeric">{total.toLocaleString('en-GB')} suggested</span>{/if}
         </h3>
         {#if total}
-          <Button size="sm" disabled={busy} title="Accept all (Enter)" onclick={acceptAll}
-            >Accept all</Button
+          <Button size="sm" disabled={busy} title="Save all (Enter)" onclick={acceptAll}
+            >Save all</Button
           >
         {/if}
       </div>
@@ -354,8 +354,8 @@
                 <Button
                   size="sm"
                   disabled={busy}
-                  aria-label="Accept cover"
-                  onclick={() => onaccept([], true)}>Accept</Button
+                  aria-label="Save cover"
+                  onclick={() => onaccept([], true)}>Save</Button
                 >
               {/if}
             </td>
@@ -386,8 +386,8 @@
                   <Button
                     size="sm"
                     disabled={busy}
-                    aria-label={'Accept ' + MISSING_LABELS[field.field]}
-                    onclick={() => onaccept([field.field], false)}>Accept</Button
+                    aria-label={'Save ' + MISSING_LABELS[field.field]}
+                    onclick={() => onaccept([field.field], false)}>Save</Button
                   >
                 {:else if field.changes}
                   <span class="kept" title="You set this tag, so suggestions never change it"
@@ -451,14 +451,12 @@
     {/if}
 
     <form class="link" onsubmit={lookup}>
-      <label for="prep-release-link">
-        {item.candidates.length ? 'Not the right release?' : 'Know the release?'}
-      </label>
+      <label for="prep-release-link"> Use a release link </label>
       <input
         id="prep-release-link"
         type="url"
         bind:value={url}
-        placeholder="Paste a release link"
+        placeholder="Address of the release page"
         autocomplete="off"
       />
       <Button type="submit" size="sm" disabled={busy || linkBusy || !url.trim()}
@@ -498,10 +496,10 @@
         variant="primary"
         size="sm"
         disabled={busy}
-        title="Accept all (Enter)"
+        title="Save all (Enter)"
         onclick={acceptAll}
       >
-        {total === 1 ? 'Accept 1 change' : 'Accept ' + total.toLocaleString('en-GB') + ' changes'}
+        {total === 1 ? 'Save 1 change' : 'Save ' + total.toLocaleString('en-GB') + ' changes'}
       </Button>
       <Button size="sm" disabled={busy} title="Skip the suggestions (S)" onclick={onskip}
         >Skip</Button

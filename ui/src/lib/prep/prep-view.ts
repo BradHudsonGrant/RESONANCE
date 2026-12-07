@@ -40,7 +40,7 @@ const STAGE_ORDER: readonly PrepStageName[] = ['review', 'not_searched', 'no_mat
 
 const STAGE_WORDS: Record<PrepStageName, string> = {
   review: 'to review',
-  not_searched: 'not searched',
+  not_searched: 'not looked up',
   no_match: 'with no match',
   done: 'done',
 };
@@ -51,7 +51,7 @@ export interface CountedPart {
   words: string;
 }
 
-/** How the view's tracks stand, in a few words: "36 to review · 395 not searched". */
+/** How the view's tracks stand, in a few words: "36 to review · 395 not looked up". */
 export function stageSummary(counts: PrepStageCounts): CountedPart[] {
   return STAGE_ORDER.filter((stage) => counts[stage] > 0).map((stage) => ({
     number: counts[stage].toLocaleString('en-GB'),
@@ -243,18 +243,18 @@ export function rowStatus(item: PrepItem): RowStatus {
       const match = selectedCandidate(item);
       const secondary: CountedPart[] = [];
       if (match) secondary.push({ number: percent(match.confidence), words: '' });
-      if (waiting) secondary.push(counted(waiting, 'to accept', 'to accept'));
+      if (waiting) secondary.push(counted(waiting, 'to save', 'to save'));
       return {
         primary: match ? (match.audio_matched ? 'Audio match' : 'Name match') : 'Matched online',
         secondary,
       };
     }
     case 'not_searched':
-      return { primary: 'Not searched', secondary: fixes };
+      return { primary: 'Not looked up', secondary: fixes };
     case 'no_match':
       return {
         primary: 'No match',
-        secondary: fixes.length ? fixes : item.needs_url ? [{ words: 'Paste a release link' }] : [],
+        secondary: fixes.length ? fixes : item.needs_url ? [{ words: 'Use a release link' }] : [],
       };
     case 'done':
       return { primary: item.has_unwritten ? 'Edits not written' : 'Done', secondary: [] };

@@ -726,7 +726,7 @@ describe('Inspector and track formatting', () => {
     expect(audioSummary('wav', null)).toBe('WAV');
   });
 
-  it('offers Open in Prep and Look up online from selection bar, row menu, and Inspector', async () => {
+  it('offers Open in Prep and Look up tags from selection bar, row menu, and Inspector', async () => {
     const { pages } = fakeLibrary(3);
     await pages.load();
     const onopeninprep = vi.fn();
@@ -745,7 +745,7 @@ describe('Inspector and track formatting', () => {
     await fireEvent.click(within(selection).getByRole('button', { name: 'Open in Prep' }));
     expect(onopeninprep).toHaveBeenCalledWith([1]);
 
-    await fireEvent.click(within(selection).getByRole('button', { name: 'Look up online' }));
+    await fireEvent.click(within(selection).getByRole('button', { name: 'Look up tags' }));
     expect(onidentifyonline).toHaveBeenCalledWith([1]);
 
     // Multi-track row actions menu exposes multi-track counts cleanly.
@@ -757,7 +757,7 @@ describe('Inspector and track formatting', () => {
     await fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Actions for Track 0' }));
     const rowMenuAgain = screen.getByRole('menu', { name: 'Actions for 2 tracks' });
     await fireEvent.click(
-      within(rowMenuAgain).getByRole('menuitem', { name: 'Look up 2 tracks online' }),
+      within(rowMenuAgain).getByRole('menuitem', { name: 'Look up tags for 2 tracks' }),
     );
     expect(onidentifyonline).toHaveBeenCalledWith([1, 2]);
 
@@ -774,7 +774,7 @@ describe('Inspector and track formatting', () => {
     const aside = screen.getByRole('complementary', { name: 'Inspector' });
     await fireEvent.click(within(aside).getByRole('button', { name: 'Open in Prep' }));
     expect(inspectorPrep).toHaveBeenCalledWith(track);
-    await fireEvent.click(within(aside).getByRole('button', { name: 'Look up online' }));
+    await fireEvent.click(within(aside).getByRole('button', { name: 'Look up tags' }));
     expect(inspectorLookup).toHaveBeenCalledWith(track);
   });
 });

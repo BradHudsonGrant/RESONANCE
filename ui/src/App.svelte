@@ -829,8 +829,8 @@
         shortcut: key,
         run: () => (space = name),
       })),
-    { name: 'Scan a music folder', run: openScan },
-    { name: 'Manage library sources', run: openSettings },
+    { name: 'Add music folder', run: openScan },
+    { name: 'Manage music folders', run: openSettings },
     { name: 'Open activity', run: openActivity },
     { name: 'Show or hide the inspector', shortcut: 'I', run: toggleInspector },
     {

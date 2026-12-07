@@ -161,7 +161,7 @@
 
     {#if snapshot.mix_backoff_active && snapshot.active.some((job) => job.paused_for_mix)}
       <p class="backoff-note" role="status">
-        Background audio identification is paused while a Mix deck is playing.
+        Reading new tracks is paused while a Mix deck is playing.
       </p>
     {/if}
 

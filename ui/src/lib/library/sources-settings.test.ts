@@ -120,13 +120,13 @@ describe('SourcesSettings', () => {
 
     await vi.waitFor(() =>
       expect(
-        screen.getByText('No music folders added yet. Files on disk are never changed by a scan.'),
+        screen.getByText('No music folders added yet. Reading a folder never changes its files.'),
       ).toBeTruthy(),
     );
 
     const input = screen.getByLabelText('Add music folder') as HTMLInputElement;
     await fireEvent.input(input, { target: { value: 'D:\\Sets\\Warmup' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Add folder' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add music folder' }));
 
     await vi.waitFor(() =>
       expect(screen.getByRole('region', { name: 'D:\\Sets\\Warmup' })).toBeTruthy(),
@@ -137,7 +137,9 @@ describe('SourcesSettings', () => {
     );
     expect(onchanged).toHaveBeenCalledTimes(1);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Rescan D:\\Sets\\Warmup' }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Check D:\\Sets\\Warmup for changes' }),
+    );
     await vi.waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
 
     await fireEvent.click(screen.getByRole('button', { name: 'Remove D:\\Sets\\Warmup' }));

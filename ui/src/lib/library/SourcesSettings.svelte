@@ -315,7 +315,7 @@
       />
     </div>
     <Button variant="primary" size="sm" type="submit" disabled={busy || !newFolder.trim()}>
-      Add folder
+      Add music folder
     </Button>
   </form>
 
@@ -327,7 +327,7 @@
   {/if}
 
   {#if sources.length === 0}
-    <p class="empty">No music folders added yet. Files on disk are never changed by a scan.</p>
+    <p class="empty">No music folders added yet. Reading a folder never changes its files.</p>
   {:else}
     <div class="source-list">
       {#each sources as source (source.id)}
@@ -346,10 +346,10 @@
                 variant="quiet"
                 size="xs"
                 disabled={busy}
-                ariaLabel="Rescan {source.folder}"
+                ariaLabel="Check {source.folder} for changes"
                 onclick={() => rescan(source.folder)}
               >
-                Rescan
+                Check for changes
               </Button>
               <Button
                 variant="quiet"
