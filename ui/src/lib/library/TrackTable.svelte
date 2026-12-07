@@ -566,6 +566,13 @@
     return cell?.parentElement?.getBoundingClientRect().width ?? columnWidth(column);
   }
 
+  const CELL_PADDING_PX = 16;
+  /** Room for the sort arrow and its gap, so a fitted header still reads once it sorts. */
+  const SORT_ARROW_PX = 15;
+  /** What the tick or estimate mark beside a BPM or key needs past the cell's padding. */
+  const VALUE_MARK_PX = 6;
+  const FIT_SETTLE_MS = 100;
+
   function clampWidth(width: number): number {
     const { min_width_px: min, max_width_px: max } = layout.current;
     return Math.round(Math.max(min, Math.min(max, width)));
@@ -595,18 +602,50 @@
     window.addEventListener('pointerup', onUp);
   }
 
-  /** The width of the widest value in view, header included. */
-  function fitWidth(column: TableColumn) {
-    const at = shownColumns.findIndex((shownColumn) => shownColumn.id === column.id);
-    if (at < 0 || !rowsEl) return;
-    const cells = rowsEl.querySelectorAll<HTMLElement>(
-      `:scope > [role='row'] > :nth-child(${at + 2})`,
-    );
-    const headerCell = head?.querySelector<HTMLElement>(`[data-column="${CSS.escape(column.id)}"]`);
-    let widest = headerCell?.parentElement?.clientWidth ?? 0;
-    for (const cell of cells) widest = Math.max(widest, cell.scrollWidth);
-    void saveWidth(column, widest + 2);
+  /** The width each column's widest value in view takes, header included. */
+  function widestInView(columns: TableColumn[]): { column: string; width_px: number }[] {
+    if (!rowsEl || !head) return [];
+    const range = document.createRange();
+    const textWidth = (element: Element) => {
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().width;
+    };
+    // Wrapped text is only as wide as its column, so it is measured on one line.
+    rowsEl.classList.add('measuring');
+    const measured = columns.map((column) => {
+      const id = CSS.escape(column.id);
+      const label = head?.querySelector(`[data-column="${id}"] :is(.sort-label, .head-label)`);
+      let widest = label ? textWidth(label) + (column.sortable ? SORT_ARROW_PX : 0) : 0;
+      const gutter = column.id === 'bpm' || column.id === 'key' ? VALUE_MARK_PX : 0;
+      for (const value of rowsEl?.querySelectorAll(`.value[data-column="${id}"]`) ?? [])
+        widest = Math.max(widest, textWidth(value) + gutter);
+      return { column: column.id, width_px: clampWidth(Math.ceil(widest) + CELL_PADDING_PX) };
+    });
+    rowsEl.classList.remove('measuring');
+    return measured;
   }
+
+  function fitWidth(column: TableColumn) {
+    const [measured] = widestInView([column]);
+    if (measured) void saveWidth(column, measured.width_px);
+  }
+
+  function fitAll() {
+    const widest = widestInView(shownColumns);
+    if (widest.length > 0) void changeLayout({ kind: 'fit', widest });
+  }
+
+  // What a kept fit depends on. It is empty until a row is in, so an empty table is never fitted.
+  const fitFor = $derived(
+    layout.current.keep_fitted && viewportWidth > 0 && pages.track(first)
+      ? `${viewportWidth} ${shownColumns.map((column) => column.id).join(' ')}`
+      : '',
+  );
+  $effect(() => {
+    if (!fitFor) return;
+    const timer = setTimeout(fitAll, FIT_SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
 
   function onResizeKey(event: KeyboardEvent, column: TableColumn) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -687,7 +726,10 @@
       label: 'Library actions',
       groups: [
         onscan ? [{ label: 'Add music folder', run: onscan }] : [],
-        [{ label: 'Select all', run: () => selection.selectAll() }],
+        [
+          { label: 'Fit columns', run: fitAll },
+          { label: 'Select all', run: () => selection.selectAll() },
+        ],
       ],
     };
   }
@@ -1444,6 +1486,7 @@
       onfiltercolumn?.(column);
     }}
     onchange={(change) => void changeLayout(change)}
+    onfit={fitAll}
     returnFocus={columnMenuReturn ?? gridEl}
     opener={columnMenuOpener}
     onclose={() => (columnMenuOpen = false)}
@@ -1854,6 +1897,10 @@
   .cover.shown .cover-icon,
   .cover:hover:not(:disabled) .cover-icon {
     opacity: 1;
+  }
+
+  .wrap .rows:global(.measuring) :global([role='cell']:not(.compact)) {
+    white-space: nowrap;
   }
 
   .wrap .cover {

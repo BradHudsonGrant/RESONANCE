@@ -129,6 +129,29 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     assert!(reset.sort.is_empty());
 }
 
+#[test]
+fn a_kept_fit_is_remembered_until_a_width_is_set_by_hand() {
+    let api = library();
+    layout(
+        &api,
+        json!({ "command": "change_table_layout", "params": { "change": { "kind": "set_keep_fitted", "keep": true } } }),
+    );
+    layout(
+        &api,
+        json!({ "command": "change_table_layout", "params": { "change": { "kind": "fit", "widest": [{ "column": "bpm", "width_px": 61 }, { "column": "title", "width_px": 300 }] } } }),
+    );
+    let fitted = layout(&api, json!({ "command": "table_layout" }));
+    assert!(fitted.keep_fitted);
+    assert_eq!(fitted.columns[1].width_px, None);
+    assert_eq!(fitted.columns[3].width_px, Some(61));
+
+    layout(
+        &api,
+        json!({ "command": "change_table_layout", "params": { "change": { "kind": "resize", "column": "bpm", "width_px": 90 } } }),
+    );
+    assert!(!layout(&api, json!({ "command": "table_layout" })).keep_fitted);
+}
+
 fn page_titles(page: &TrackPage) -> Vec<&str> {
     page.tracks
         .iter()

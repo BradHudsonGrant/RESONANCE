@@ -58,7 +58,7 @@ A 24 px columns button sits in the header cell above the row actions, and right-
 - A search field at the top. Typing narrows the list by column name.
 - The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
 - Each column is a `menuitemcheckbox`. Title is always ticked and cannot be cleared.
-- Under the list, "Wrap long text" as a checkbox, and "Reset to default", which puts back the default columns, their widths, library order and no wrap.
+- Under the list, "Fit columns", then "Keep columns fitted" and "Wrap long text" as checkboxes, and "Reset to default", which puts back the default columns, their widths, library order, no wrap and no kept fit.
 
 The menu takes focus on its first item, and `ArrowDown`, `ArrowUp`, `Home` and `End` move through it. `Escape` closes it and gives focus back to the button or the header that opened it. A ticked or cleared column changes the table at once and the menu stays open.
 
@@ -67,6 +67,8 @@ The menu takes focus on its first item, and `ArrowDown`, `ArrowUp`, `Home` and `
 A header can be dragged left or right to move its column, and a 2 px line in Text shows where it will land. With a header focused, `Alt+Left` and `Alt+Right` move it one place.
 
 Every column has a 9 px resize handle over its right edge, 4 px either side of its line and the full height of the header. It covers only the padding between two labels, so the sort buttons keep their clicks. It is a `separator` in the tab order with its width as its value. Dragging it, or `ArrowLeft` and `ArrowRight` while it has focus (8 px a step, 1 px with `Shift`), sets the width between 40 and 640 px. A double click, or `Enter` on the handle, fits the column to its widest value in view. Title and Artist share the room the other columns leave until the user gives them a width.
+
+Fit columns, in the column menu and the menu of the empty table space, sizes every column in view to its widest value or its header, between 40 and 640 px, and gives Title and Artist what is left to share. Artwork and Waveform take their default widths. Keep columns fitted is off by default. With it on, the table does the same 100 ms after its width changes or a column comes or goes, and not while it scrolls, so columns hold still under the rows. A width set by hand turns it off. The choice is kept in the library database.
 
 ### Column states
 

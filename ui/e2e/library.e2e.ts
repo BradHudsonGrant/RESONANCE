@@ -484,6 +484,58 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
     .toBe('nowrap');
 });
 
+test('columns fit their values once, and stay fitted until one is sized by hand', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  await expect(table).toBeVisible();
+  const chooser = table.getByRole('button', { name: 'Choose columns' });
+  const menu = page.getByRole('menu', { name: 'Columns' });
+  const pick = async (role: 'menuitem' | 'menuitemcheckbox', name: string) => {
+    await chooser.click();
+    await menu.getByRole(role, { name, exact: true }).click();
+    await page.keyboard.press('Escape');
+  };
+  const width = (name: string) => table.getByRole('separator', { name: `Width of ${name}` });
+  const wide = async (name: string) => Number(await width(name).getAttribute('aria-valuenow'));
+
+  await pick('menuitemcheckbox', 'Folder');
+  await expect.poll(() => wide('Folder')).toBe(180);
+  await pick('menuitem', 'Fit columns');
+  await expect.poll(() => wide('Folder')).not.toBe(180);
+  const fitted = await wide('Folder');
+  const cut = await table
+    .locator('[role="cell"]:has(> .value[data-column="folder"])')
+    .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
+  expect(cut).toBe(0);
+
+  // Fitting again changes nothing, and a column that is too wide comes back in.
+  await pick('menuitem', 'Fit columns');
+  expect(await wide('Folder')).toBe(fitted);
+  await width('Folder').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => wide('Folder')).toBe(fitted + 8);
+  await pick('menuitemcheckbox', 'Keep columns fitted');
+  await expect.poll(() => wide('Folder')).toBe(fitted);
+
+  await pick('menuitemcheckbox', 'Format');
+  await expect.poll(() => wide('Format')).not.toBe(64);
+
+  await width('Folder').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => wide('Folder')).toBe(fitted + 8);
+  await chooser.click();
+  await expect(menu.getByRole('menuitemcheckbox', { name: 'Keep columns fitted' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
+  await page.keyboard.press('Escape');
+  await expect(width('Folder')).toHaveCount(0);
+});
+
 test('the Waveform column draws identified tracks from their overviews, read as binary', async ({
   page,
 }) => {

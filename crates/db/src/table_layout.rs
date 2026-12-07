@@ -8,6 +8,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::{Database, DbError};
 
 const WRAP: &str = "wrap";
+const KEEP_FITTED: &str = "keep_fitted";
 
 impl Database {
     /// The library table as the user last left it, or the default one.
@@ -55,19 +56,24 @@ impl Database {
             })
             .collect();
 
-        let wrap: Option<i64> = self
+        Ok(TableLayout::from_stored(
+            columns,
+            self.table_setting(WRAP)?,
+            self.table_setting(KEEP_FITTED)?,
+            sort,
+        ))
+    }
+
+    fn table_setting(&self, name: &str) -> Result<bool, DbError> {
+        let value: Option<i64> = self
             .connection
             .query_row(
                 "SELECT value FROM table_setting WHERE name = ?1",
-                [WRAP],
+                [name],
                 |row| row.get(0),
             )
             .optional()?;
-        Ok(TableLayout::from_stored(
-            columns,
-            wrap.is_some_and(|value| value != 0),
-            sort,
-        ))
+        Ok(value.is_some_and(|value| value != 0))
     }
 
     pub fn save_table_layout(&mut self, layout: &TableLayout) -> Result<(), DbError> {
@@ -98,11 +104,13 @@ impl Database {
                 add_sort.execute(params![position as i64, key.column.id(), direction])?;
             }
         }
-        transaction.execute(
-            "INSERT INTO table_setting (name, value) VALUES (?1, ?2)
-             ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-            params![WRAP, i64::from(layout.wrap)],
-        )?;
+        for (name, on) in [(WRAP, layout.wrap), (KEEP_FITTED, layout.keep_fitted)] {
+            transaction.execute(
+                "INSERT INTO table_setting (name, value) VALUES (?1, ?2)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                params![name, i64::from(on)],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }
