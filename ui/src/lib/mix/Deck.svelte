@@ -14,7 +14,6 @@
 
   interface Props {
     deck: 'A' | 'B';
-    variant?: 'dock' | 'full';
     tracks?: LibraryTrack[];
     loadedPath?: string;
     playing?: boolean;
@@ -27,7 +26,6 @@
 
   let {
     deck,
-    variant = 'dock',
     tracks = [],
     loadedPath = '',
     playing = false,
@@ -77,171 +75,140 @@
   }
 </script>
 
-{#if variant === 'dock'}
-  <div class="deck dock">
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="deck"
+  role="region"
+  aria-label="Deck {deck}"
+  tabindex="0"
+  onfocusin={() => (focused = true)}
+  onfocusout={(event) => {
+    const next = event.relatedTarget as Node | null;
+    if (!next || !event.currentTarget.contains(next)) focused = false;
+  }}
+  {onkeydown}
+>
+  <FocusBrackets active={focused}>
     <Card variant="surface" radius="lg">
-      <div class="pod">
-        <span class="badge" aria-hidden="true">{deck}</span>
-        <span class="art" aria-hidden="true"></span>
-        <div class="text">
-          <span class="dock-title">Deck {deck} is empty</span>
-          <span class="note">Decks arrive in M7</span>
-        </div>
-        <Tooltip text="Deck {deck} actions arrive in M7" side="left">
-          <Button
-            variant="icon"
-            size="sm"
-            aria-label="Deck {deck} actions"
-            aria-disabled="true"
-            tabindex={-1}
-          >
-            <Icon name="more" size="xs" />
-          </Button>
-        </Tooltip>
-      </div>
-    </Card>
-  </div>
-{:else}
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div
-    class="deck full"
-    role="region"
-    aria-label="Deck {deck}"
-    tabindex="0"
-    onfocusin={() => (focused = true)}
-    onfocusout={(event) => {
-      const next = event.relatedTarget as Node | null;
-      if (!next || !event.currentTarget.contains(next)) focused = false;
-    }}
-    {onkeydown}
-  >
-    <FocusBrackets active={focused}>
-      <Card variant="surface" radius="lg">
-        <div class="full-body">
-          <div class="head">
-            <span class="badge" aria-hidden="true">{deck}</span>
-            {#if loadedPath}
-              <Thumb size="md" seed={trackSeed(loadedPath)} alt="{fallbackTitle} artwork" />
-            {:else}
-              <span class="art" aria-hidden="true"></span>
-            {/if}
-            <div class="identity">
-              <span class={['full-title', { empty: !loadedPath }]}>{fallbackTitle}</span>
-              <span class="artist">
-                {#if loadedTrack}
-                  {loadedTrack.artist ?? 'No artist tag'}
-                {:else if loadedPath}
-                  Loaded from path
-                {:else}
-                  Select a track to load
-                {/if}
-              </span>
-            </div>
-            <div class="select-wrap">
-              <select
-                class="track-select"
-                aria-label="Track on Deck {deck}"
-                value={loadedPath}
-                onchange={(event) => onload?.(event.currentTarget.value)}
-                disabled={!canLoad}
-              >
-                <option value="" disabled>Load track</option>
-                {#each tracks as track (track.id)}
-                  <option value={track.location}>
-                    {track.artist ? `${track.artist} - ${track.title}` : track.title}
-                  </option>
-                {/each}
-              </select>
-              <span class="select-label" aria-hidden="true">
-                {loadedPath ? 'Switch' : 'Load track'}
-                <Icon name="chevron-down" size="xs" />
-              </span>
-            </div>
-          </div>
-
-          <div class="readout">
-            <div class="tags">
-              {#if tempoTag}
-                {#if loadedTrack?.bpm_source === 'user'}
-                  <Provenance origin={{ kind: 'confirmed' }}>
-                    <DataTag variant="pill" label={tempoTag} />
-                  </Provenance>
-                {:else}
-                  <DataTag variant="pill" label={tempoTag} />
-                {/if}
+      <div class="full-body">
+        <div class="head">
+          <span class="badge" aria-hidden="true">{deck}</span>
+          {#if loadedPath}
+            <Thumb size="md" seed={trackSeed(loadedPath)} alt="{fallbackTitle} artwork" />
+          {:else}
+            <span class="art" aria-hidden="true"></span>
+          {/if}
+          <div class="identity">
+            <span class={['full-title', { empty: !loadedPath }]}>{fallbackTitle}</span>
+            <span class="artist">
+              {#if loadedTrack}
+                {loadedTrack.artist ?? 'No artist tag'}
+              {:else if loadedPath}
+                Loaded from path
+              {:else}
+                Select a track to load
               {/if}
-              {#if keyTag}
-                {#if loadedTrack?.key_source === 'user'}
-                  <Provenance origin={{ kind: 'confirmed' }}>
-                    <DataTag variant="pill" label={keyTag} />
-                  </Provenance>
-                {:else}
-                  <DataTag variant="pill" label={keyTag} />
-                {/if}
-              {/if}
-              {#if formatLine}
-                <span class="format numeric">{formatLine}</span>
-              {:else if !loadedPath}
-                <span class="format muted numeric">No track loaded</span>
-              {/if}
-            </div>
-            <span class="time numeric">
-              {duration(shownSeconds * 1000)} / {duration(durationSeconds * 1000)}
             </span>
           </div>
-
-          <div class="transport">
-            <Button
-              variant={playing ? 'primary' : 'default'}
-              size="lg"
-              onclick={ontoggle}
-              disabled={!loadedPath}
+          <div class="select-wrap">
+            <select
+              class="track-select"
+              aria-label="Track on Deck {deck}"
+              value={loadedPath}
+              onchange={(event) => onload?.(event.currentTarget.value)}
+              disabled={!canLoad}
             >
-              {playing ? 'Stop' : 'Play'}
-            </Button>
-            <Tooltip text="Cue points arrive in M7">
-              <Button size="lg" aria-disabled="true" tabindex={-1}>Cue</Button>
-            </Tooltip>
-            <Tooltip text="Beat sync arrives in M7">
-              <Button size="lg" aria-disabled="true" tabindex={-1}>Sync</Button>
-            </Tooltip>
-            <Tooltip text="Keylock arrives in M7">
-              <Button size="lg" aria-disabled="true" tabindex={-1}>Keylock</Button>
-            </Tooltip>
+              <option value="" disabled>Load track</option>
+              {#each tracks as track (track.id)}
+                <option value={track.location}>
+                  {track.artist ? `${track.artist} - ${track.title}` : track.title}
+                </option>
+              {/each}
+            </select>
+            <span class="select-label" aria-hidden="true">
+              {loadedPath ? 'Switch' : 'Load track'}
+              <Icon name="chevron-down" size="xs" />
+            </span>
           </div>
-
-          <ScrubBar
-            size="md"
-            stretch
-            value={progressPercent}
-            max={100}
-            disabled
-            hideLabel
-            label="Deck {deck} position"
-          />
         </div>
-      </Card>
-    </FocusBrackets>
-  </div>
-{/if}
+
+        <div class="readout">
+          <div class="tags">
+            {#if tempoTag}
+              {#if loadedTrack?.bpm_source === 'user'}
+                <Provenance origin={{ kind: 'confirmed' }}>
+                  <DataTag variant="pill" label={tempoTag} />
+                </Provenance>
+              {:else}
+                <DataTag variant="pill" label={tempoTag} />
+              {/if}
+            {/if}
+            {#if keyTag}
+              {#if loadedTrack?.key_source === 'user'}
+                <Provenance origin={{ kind: 'confirmed' }}>
+                  <DataTag variant="pill" label={keyTag} />
+                </Provenance>
+              {:else}
+                <DataTag variant="pill" label={keyTag} />
+              {/if}
+            {/if}
+            {#if formatLine}
+              <span class="format numeric">{formatLine}</span>
+            {:else if !loadedPath}
+              <span class="format muted numeric">No track loaded</span>
+            {/if}
+          </div>
+          <span class="time numeric">
+            {duration(shownSeconds * 1000)} / {duration(durationSeconds * 1000)}
+          </span>
+        </div>
+
+        <div class="transport">
+          <Button
+            variant={playing ? 'primary' : 'default'}
+            size="lg"
+            onclick={ontoggle}
+            disabled={!loadedPath}
+          >
+            {playing ? 'Stop' : 'Play'}
+          </Button>
+          <Tooltip text="Cue points arrive in M7">
+            <Button size="lg" aria-disabled="true" tabindex={-1}>Cue</Button>
+          </Tooltip>
+          <Tooltip text="Beat sync arrives in M7">
+            <Button size="lg" aria-disabled="true" tabindex={-1}>Sync</Button>
+          </Tooltip>
+          <Tooltip text="Keylock arrives in M7">
+            <Button size="lg" aria-disabled="true" tabindex={-1}>Keylock</Button>
+          </Tooltip>
+        </div>
+
+        <ScrubBar
+          size="md"
+          stretch
+          value={progressPercent}
+          max={100}
+          disabled
+          hideLabel
+          label="Deck {deck} position"
+        />
+      </div>
+    </Card>
+  </FocusBrackets>
+</div>
 
 <style>
   .deck {
     min-width: 0;
   }
 
-  .dock :global(.card) {
-    height: var(--dock-card-height);
-  }
-
-  .full :global(.brackets) {
+  .deck :global(.brackets) {
     display: block;
     width: 100%;
     padding: var(--space-1);
   }
 
-  .pod,
   .head {
     display: flex;
     align-items: center;
@@ -272,7 +239,6 @@
     border-radius: var(--radius-md);
   }
 
-  .text,
   .identity {
     display: grid;
     flex: 1;
@@ -280,25 +246,11 @@
     min-width: 0;
   }
 
-  .dock-title,
-  .note,
   .full-title,
   .artist {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .dock-title {
-    color: var(--color-text-2);
-    font-family: var(--font-display);
-    font-size: var(--text-base);
-    font-weight: var(--weight-medium);
-  }
-
-  .note {
-    color: var(--color-muted);
-    font-size: var(--text-sm);
   }
 
   .full-body {
@@ -325,7 +277,7 @@
     font-size: var(--text-base);
   }
 
-  .full:focus-visible {
+  .deck:focus-visible {
     outline: none;
   }
 

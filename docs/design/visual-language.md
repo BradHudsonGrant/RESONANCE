@@ -47,7 +47,7 @@ Mono always uses `font-variant-numeric: tabular-nums`.
 | `--text-sm`   | 12px | 1.35        | 0                                           | Table headers, sidebar collections and counts, chip descriptions, filter pills, tags, trait rows, player readouts |
 | `--text-md`   | 13px | 1.4         | 0                                           | Table cells, the track count, inspector values, suggestion titles                                                 |
 | `--text-base` | 14px | 1.4         | -0.005em                                    | The command bar, space labels, the inspector artist, deck titles                                                  |
-| `--text-lg`   | 16px | 1.25        | 0.32em on the wordmark, -0.01em on headings | The wordmark, the dock's A to B title, sheet titles                                                               |
+| `--text-lg`   | 16px | 1.25        | 0.32em on the wordmark, -0.01em on headings | The wordmark, sheet titles                                                               |
 | `--text-xl`   | 20px | 1.2         | -0.02em                                     | The inspector title, Mix deck titles                                                                              |
 | `--text-2xl`  | 27px | 1.15        | -0.02em                                     | Space titles such as Library                                                                                      |
 
@@ -100,12 +100,7 @@ Regions at the reference size, with the rules for other sizes in [ux.md](ux.md#w
 | `--inspector-width`           | 420px  |
 | `--inspector-min-width`       | 340px  |
 | `--inspector-max-width`       | 440px  |
-| `--dock-header-height`        | 52px   |
-| `--dock-card-width`           | 340px  |
-| `--dock-card-min-width`       | 260px  |
-| `--dock-card-height`          | 87px   |
-| `--dock-waveform-height`      | 101px  |
-| `--dock-wave-min-width`       | 420px  |
+| `--waveform-crossfade-height` | 101px  |
 | `--mix-lane-height`           | 110px  |
 | `--player-height`             | 60px   |
 | `--player-inset-x`            | 20px   |
@@ -138,7 +133,7 @@ One outline icon set with a 1.5 px stroke: Lucide. Icons come in 13, 16 and 18 p
 
 Bars are one device pixel wide, on whole pixel positions, with no anti-aliasing. Each bar is drawn in layers of one tone: the peak as a faint outline, then the RMS level of the high (above 2.5 kHz), mid and low (below 150 Hz) bands, each brighter than the last. Kicks and bass read as the solid core of a bar and hats as a fringe. Band energy is shown as brightness, never as colour. The accent is only for the playhead and cue markers.
 
-The data is precomputed and passed as binary: a 140-column overview per recording, kept by audio hash and drawn by table rows and the dock, and 300 bins a second for a loaded deck.
+The data is precomputed and passed as binary: a 140-column overview per recording, kept by audio hash and drawn by table rows, and 300 bins a second for a loaded deck.
 
 Played bars use `--color-text` and bars still to play use `--color-text-2`. The energy curve in the inspector is a flat line of bars over a 1 px baseline, with no fill under it.
 

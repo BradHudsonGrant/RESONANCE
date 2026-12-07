@@ -102,12 +102,7 @@
   --inspector-width: 420px;
   --inspector-min-width: 340px;
   --inspector-max-width: 440px;
-  --dock-header-height: 52px;
-  --dock-card-width: 340px;
-  --dock-card-min-width: 260px;
-  --dock-card-height: 87px;
-  --dock-waveform-height: 101px;
-  --dock-wave-min-width: 420px;
+  --waveform-crossfade-height: 101px;
   --mix-lane-height: 110px;
   --player-height: 60px;
   --player-inset-x: 20px;

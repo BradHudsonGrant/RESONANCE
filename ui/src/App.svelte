@@ -51,7 +51,6 @@
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
   import Sidebar, { spaces, type SpaceName } from './lib/shell/Sidebar.svelte';
   import TopBar from './lib/shell/TopBar.svelte';
-  import TransitionDock from './lib/shell/TransitionDock.svelte';
 
   type Fold = 'collapsed' | 'expanded';
 
@@ -233,7 +232,6 @@
   });
   // The window size sets the layout in CSS. These hold only what the user chose over it.
   let sidebarChoice = $state<Fold>();
-  let dockChoice = $state<Fold>();
   let inspectorHidden = $state(false);
   let sheetOpen = $state(false);
   let activityOpen = $state(false);
@@ -720,20 +718,13 @@
   const inspectorDocked = $derived(space === 'Library' && !inspectorHidden);
 
   /** What the stylesheet decided, read only when the user asks for the opposite. */
-  function layout(property: '--sidebar-state' | '--dock-state' | '--inspector-mode'): string {
+  function layout(property: '--sidebar-state' | '--inspector-mode'): string {
     return getComputedStyle(shell).getPropertyValue(property).trim();
   }
 
-  function flipped(choice: Fold | undefined, property: '--sidebar-state' | '--dock-state'): Fold {
-    return (choice ?? layout(property)) === 'collapsed' ? 'expanded' : 'collapsed';
-  }
-
   function toggleSidebar() {
-    sidebarChoice = flipped(sidebarChoice, '--sidebar-state');
-  }
-
-  function toggleDock() {
-    dockChoice = flipped(dockChoice, '--dock-state');
+    sidebarChoice =
+      (sidebarChoice ?? layout('--sidebar-state')) === 'collapsed' ? 'expanded' : 'collapsed';
   }
 
   function toggleInspector() {
@@ -776,7 +767,7 @@
         void preview.refresh();
         void preview.loadSettings();
       }
-      if (next < 7) {
+      if (next < 6) {
         timer = window.setTimeout(advance, 0);
       }
     };
@@ -839,7 +830,6 @@
       run: toggleAutoPreview,
     },
     { name: 'Collapse or expand the sidebar', shortcut: '[', run: toggleSidebar },
-    { name: 'Collapse or expand the dock', shortcut: 'D', run: toggleDock },
     { name: 'Open settings', run: openSettings },
     { name: 'Go to the first track', shortcut: 'Home', run: () => goTo(0) },
     { name: 'Go to the last track', shortcut: 'End', run: () => goTo(pages.total - 1) },
@@ -899,7 +889,6 @@
     i: toggleInspector,
     p: toggleAutoPreview,
     '[': toggleSidebar,
-    d: toggleDock,
     ...Object.fromEntries(spaces.map(({ name, key }) => [key, () => (space = name)])),
   };
 
@@ -953,7 +942,6 @@
   bind:this={shell}
   class="app-shell"
   data-sidebar={sidebarChoice}
-  data-dock={dockChoice}
   data-inspector={inspectorDocked ? undefined : 'hidden'}
 >
   <div class="topbar">
@@ -968,7 +956,7 @@
   </div>
 
   <div class="sidebar">
-    {#if shellStage >= 7}
+    {#if shellStage >= 6}
       <Sidebar
         activeSpace={space}
         trackCount={pages.state.kind === 'ready' ? pages.libraryTotal : null}
@@ -1135,16 +1123,8 @@
     </div>
   {/if}
 
-  <!-- The Mix spike has its own decks and transport until the real decks arrive in M7. -->
-  {#if space !== 'Mix' && space !== 'Prep' && shellStage >= 5}
-    <div class="dock">
-      <TransitionDock
-        onCollapse={(collapsed) => (dockChoice = collapsed ? 'collapsed' : 'expanded')}
-      />
-    </div>
-  {/if}
-
-  {#if space !== 'Mix' && shellStage >= 6}
+  <!-- The Mix spike has its own transport until the real decks arrive in M7. -->
+  {#if space !== 'Mix' && shellStage >= 5}
     <div class="player">
       <PlayerBar
         trackId={preview.trackId}
@@ -1362,13 +1342,12 @@
 <style>
   /*
    * The window size decides the layout here. Each state is a custom property that the sidebar
-   * and dock read through style queries, and that App reads when a shortcut flips it. Media
-   * queries cannot read tokens, so the breakpoints are written out.
+   * reads through a style query, and that App reads when a shortcut flips it. Media queries cannot
+   * read tokens, so the breakpoints are written out.
    */
   .app-shell {
     --sidebar-state: expanded;
     --sidebar-column: var(--sidebar-width);
-    --dock-state: expanded;
     --inspector-mode: docked;
     --inspector-column: clamp(var(--inspector-min-width), 26.5vw, var(--inspector-max-width));
 
@@ -1376,7 +1355,6 @@
     grid-template:
       'topbar topbar topbar' var(--topbar-height)
       'sidebar workspace inspector' minmax(var(--workspace-min-height), 1fr)
-      'dock dock dock' auto
       'player player player' auto
       / var(--sidebar-column) minmax(var(--workspace-min-width), 1fr) var(--inspector-column);
     width: 100vw;
@@ -1404,12 +1382,6 @@
     }
   }
 
-  @media (height < 820px) {
-    .app-shell {
-      --dock-state: collapsed;
-    }
-  }
-
   .app-shell[data-sidebar='collapsed'] {
     --sidebar-state: collapsed;
     --sidebar-column: var(--sidebar-collapsed-width);
@@ -1418,14 +1390,6 @@
   .app-shell[data-sidebar='expanded'] {
     --sidebar-state: expanded;
     --sidebar-column: var(--sidebar-width);
-  }
-
-  .app-shell[data-dock='collapsed'] {
-    --dock-state: collapsed;
-  }
-
-  .app-shell[data-dock='expanded'] {
-    --dock-state: expanded;
   }
 
   .app-shell[data-inspector='hidden'] {
@@ -1468,10 +1432,6 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-  }
-
-  .dock {
-    grid-area: dock;
   }
 
   .player {

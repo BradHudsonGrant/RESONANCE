@@ -8,7 +8,7 @@
 /// columns a second, so each one-pixel bar draws from one or two slices.
 pub const BINS_PER_SECOND: u32 = 300;
 
-/// Columns in the overview a table row, the dock and the inspector draw.
+/// Columns in the overview a table row and the inspector draw.
 pub const OVERVIEW_COLUMNS: usize = 140;
 
 /// Bytes in one encoded bin: peak, low, mid and high.
