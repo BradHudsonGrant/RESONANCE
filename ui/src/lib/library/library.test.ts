@@ -307,8 +307,7 @@ describe('Library', () => {
     const firstRow = screen
       .getAllByRole('row')
       .find((row) => row.getAttribute('aria-selected') === 'true')!;
-    expect(firstRow.querySelector('.status-cell .status-icon')).toBeTruthy();
-    expect(firstRow.querySelector('.status-cell button')).toBeNull();
+    expect(within(firstRow).getByRole('button', { name: /^Play / })).toBeTruthy();
     expect(firstRow.querySelector('.row-actions .row-star')).toBeTruthy();
 
     await fireEvent.keyDown(grid, { key: 'c' });
@@ -343,7 +342,7 @@ describe('Library', () => {
     expect(onremovefromcollection).toHaveBeenCalledWith(1, [1, 2]);
   });
 
-  it('triggers preview from the row status button and double-click while keeping Enter for open', async () => {
+  it('plays from the row artwork and a double click while keeping Enter for open', async () => {
     const { pages } = fakeLibrary(3);
     await pages.load();
     const onopen = vi.fn();

@@ -1,8 +1,8 @@
 //! Which columns the library table shows, in what order and width, whether long values wrap, and
 //! how the table is sorted.
 //!
-//! The default table is the one a new DJ sees: title, artist, BPM, key, energy and time. Everything else
-//! is one step away in the column chooser and never shown until it is picked.
+//! The default table is the one a new DJ sees: artwork, title, artist, BPM, key, energy and time.
+//! Everything else is one step away in the column chooser and never shown until it is picked.
 
 use std::fmt;
 
@@ -95,7 +95,8 @@ const FIXED: [LibraryColumn; 28] = [
 ];
 
 /// The table a new library opens with.
-pub const DEFAULT_COLUMNS: [LibraryColumn; 6] = [
+pub const DEFAULT_COLUMNS: [LibraryColumn; 7] = [
+    LibraryColumn::Artwork,
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
@@ -402,7 +403,8 @@ pub struct ShownColumn {
 /// What a sort key orders by: the library's own order, or a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortColumn {
-    /// The `#` header: the open collection's order, else by folder and file.
+    /// The library's own order: the open collection's, else by folder and file. The table has no
+    /// header for it until playlists show each track's position.
     Index,
     Column(LibraryColumn),
 }
@@ -711,11 +713,11 @@ mod tests {
     }
 
     #[test]
-    fn a_new_table_shows_the_six_default_columns_in_library_order() {
+    fn a_new_table_shows_the_default_columns_in_library_order() {
         let layout = TableLayout::default();
         assert_eq!(
             ids(&layout),
-            ["title", "artist", "bpm", "key", "energy", "time"]
+            ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
         );
         assert!(!layout.wrap);
         assert!(layout.query_sort().is_empty());
@@ -764,17 +766,19 @@ mod tests {
         assert_eq!(
             ids(&layout),
             [
-                "title", "artist", "bpm", "key", "energy", "time", "genre", "bitrate"
+                "artwork", "title", "artist", "bpm", "key", "energy", "time", "genre", "bitrate"
             ]
         );
-        assert_eq!(layout.columns[6].chosen, 1);
-        assert_eq!(layout.columns[7].chosen, 2);
+        assert_eq!(layout.columns[7].chosen, 1);
+        assert_eq!(layout.columns[8].chosen, 2);
 
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Artist)));
         assert!(!layout.apply(LayoutChange::Toggle(LibraryColumn::Title)));
         assert_eq!(
             ids(&layout),
-            ["title", "bpm", "key", "energy", "time", "genre", "bitrate"]
+            [
+                "artwork", "title", "bpm", "key", "energy", "time", "genre", "bitrate"
+            ]
         );
     }
 
@@ -799,7 +803,7 @@ mod tests {
         }));
         assert_eq!(
             ids(&layout),
-            ["time", "title", "artist", "bpm", "key", "energy"]
+            ["time", "artwork", "title", "artist", "bpm", "key", "energy"]
         );
         layout.apply(LayoutChange::Move {
             column: LibraryColumn::Time,
@@ -807,24 +811,24 @@ mod tests {
         });
         assert_eq!(
             ids(&layout),
-            ["title", "artist", "bpm", "key", "energy", "time"]
+            ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
         );
 
         layout.apply(LayoutChange::Resize {
             column: LibraryColumn::Bpm,
             width_px: Some(4),
         });
-        assert_eq!(layout.columns[2].width_px, Some(MIN_COLUMN_WIDTH_PX));
+        assert_eq!(layout.columns[3].width_px, Some(MIN_COLUMN_WIDTH_PX));
         layout.apply(LayoutChange::Resize {
             column: LibraryColumn::Bpm,
             width_px: Some(5000),
         });
-        assert_eq!(layout.columns[2].width_px, Some(MAX_COLUMN_WIDTH_PX));
+        assert_eq!(layout.columns[3].width_px, Some(MAX_COLUMN_WIDTH_PX));
         layout.apply(LayoutChange::Resize {
             column: LibraryColumn::Bpm,
             width_px: None,
         });
-        assert_eq!(layout.columns[2].width_px, None);
+        assert_eq!(layout.columns[3].width_px, None);
     }
 
     #[test]
@@ -933,7 +937,6 @@ mod tests {
     #[test]
     fn artwork_and_hidden_columns_do_not_sort() {
         let mut layout = TableLayout::default();
-        layout.apply(LayoutChange::Toggle(LibraryColumn::Artwork));
         assert!(!layout.apply(LayoutChange::Sort {
             column: SortColumn::Column(LibraryColumn::Artwork),
             add: false,

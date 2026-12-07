@@ -59,7 +59,7 @@ fn the_chooser_offers_every_fixed_column_and_the_tags_the_library_has() {
     let start = layout(&api, json!({ "command": "table_layout" }));
     assert_eq!(
         ids(&start),
-        ["title", "artist", "bpm", "key", "energy", "time"]
+        ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
     );
     assert!(!start.wrap);
     let offered: Vec<&str> = start
@@ -124,7 +124,7 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     );
     assert_eq!(
         ids(&reset),
-        ["title", "artist", "bpm", "key", "energy", "time"]
+        ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
     );
     assert!(reset.sort.is_empty());
 }

@@ -17,8 +17,7 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 | Column   | Width                     | Drawn as                                                            | Drops                                    | Built in                  |
 | -------- | ------------------------- | ------------------------------------------------------------------- | ---------------------------------------- | ------------------------- |
 | Tick box | 30 px                     | 16 px box, 3 px corners, control border                             | never                                    | #52                       |
-| Status   | 22 px                     | 14 px icon: sound lines on the row being heard, play on the loaded or selected row, tick in Text 2 when analysed, giving way to play on hover | never                                    | #52 for play, M5 for tick |
-| #        | 36 px                     | 12 px mono, right aligned, Muted                                    | never                                    | #52                       |
+| Artwork  | 44 px                     | The cover at 24 px with 4 px corners (`--thumb-row-radius`), Surface 2 where there is none. The whole cell plays | never                                    | M6 |
 | Title    | `minmax(150px, 1.8fr)`    | 13 px sans 500, Text, cut with an ellipsis                          | never                                    | #52                       |
 | Waveform | 140 px                    | `Waveform mode="inline"`, from the overview kept by audio hash      | in the chooser under Audio, off by default | #52, overviews in M5      |
 | Artist   | `minmax(120px, 1.3fr)`    | 13 px sans, Text 2                                                  | never                                    | #52                       |
@@ -30,11 +29,13 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 
 The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Below 820 px Energy goes first, and energy stays in the inspector. Every other column stays at every size.
 
+Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. No column says whether a track is analysed until Ready ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252)); the Analysed and Unanalysed pills and the inspector do. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
+
 A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
 
-A selected row sits on Raised inside a 1 px control border frame with 6 px corners. Its tick box is filled in Text with a dark tick, its status cell shows the play icon, and the 2 px accent mark sits at its left. The accent goes nowhere else on the row.
+A selected row sits on Raised inside a 1 px control border frame with 6 px corners. Its tick box is filled in Text with a dark tick, and the 2 px accent mark sits at its left. The accent goes nowhere else on the row.
 
-The selected row is the one with focus, where the arrow keys move from. When several rows are ticked, the others sit on Surface 2 with a 2 px mark in the control border colour, so the focused row still reads apart from the ticked ones. The row being heard shows sound lines in its status cell in place of the play icon. In forced colours the focused row's frame and mark are Highlight and a ticked row's mark is CanvasText.
+The selected row is the one with focus, where the arrow keys move from. When several rows are ticked, the others sit on Surface 2 with a 2 px mark in the control border colour, so the focused row still reads apart from the ticked ones. The row being heard shows sound lines over its artwork. In forced colours the focused row's frame and mark are Highlight and a ticked row's mark is CanvasText.
 
 ## Auto-preview
 
@@ -48,7 +49,7 @@ Settings has Previews, for where an auto-preview starts: the beginning, 30 % in,
 
 ## Columns
 
-The table opens with Title, Artist, BPM, Key and Time, the same five a new library has always had. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
+The table opens with Artwork, Title, Artist, BPM, Key, Energy and Time. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
 
 ### Column chooser
 
