@@ -509,7 +509,6 @@
     <Button variant="quiet" disabled={activeCount === 0 && drafts.length === 0} onclick={clearAll}>
       Clear
     </Button>
-    <Button variant="primary" onclick={() => (open = false)}>Done</Button>
   {/snippet}
 </Sheet>
 

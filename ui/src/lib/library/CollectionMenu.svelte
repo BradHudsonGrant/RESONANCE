@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
+  import { dismissable, type DismissReason } from '../design/dismiss';
   import Icon from '../design/Icon.svelte';
   import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
@@ -137,27 +138,19 @@
       }
     });
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (menuEl?.contains(target) || anchorEl?.contains(target)) return;
-      onClose();
+    const dismiss = (reason: DismissReason) => {
+      if (!creating) {
+        onClose();
+      } else if (reason === 'escape') {
+        creating = false;
+        newName = '';
+        errorMsg = null;
+        void tick().then(() => newCollectionBtn?.focus());
+      } else if (newName.trim() === '') {
+        onClose();
+      }
     };
     const onWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (creating) {
-          creating = false;
-          newName = '';
-          errorMsg = null;
-          void tick().then(() => newCollectionBtn?.focus());
-        } else {
-          onClose();
-        }
-        return;
-      }
-
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const inInput = document.activeElement instanceof HTMLInputElement;
       if (inInput && (event.key === 'Home' || event.key === 'End')) return;
@@ -193,10 +186,10 @@
       items[next]?.scrollIntoView?.({ block: 'nearest' });
     };
 
-    window.addEventListener('pointerdown', onPointerDown, true);
+    const stopWatching = dismissable(menuEl, { close: dismiss, opener: () => anchorEl });
     window.addEventListener('keydown', onWindowKeyDown, true);
     return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true);
+      stopWatching();
       window.removeEventListener('keydown', onWindowKeyDown, true);
       try {
         if (menuEl?.matches?.(':popover-open')) menuEl.hidePopover?.();

@@ -282,10 +282,6 @@
       {/if}
     </section>
   </div>
-
-  {#snippet actions()}
-    <Button variant="quiet" onclick={() => (open = false)}>Done</Button>
-  {/snippet}
 </Sheet>
 
 <style>

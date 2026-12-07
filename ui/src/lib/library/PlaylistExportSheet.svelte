@@ -30,12 +30,17 @@
     collection ? `${collection.name.replace(/[\\/:*?"<>|]/g, ' ')}.m3u8` : '',
   );
 
+  const suggestedPath = $derived.by(() => {
+    if (!folder) return suggestedName;
+    const separator = folder.includes('\\') ? '\\' : '/';
+    return `${folder.replace(/[\\/]+$/, '')}${separator}${suggestedName}`;
+  });
+
   $effect(() => {
     if (!open || !collection) return;
     outcome = null;
     failure = null;
-    const separator = folder?.includes('\\') ? '\\' : '/';
-    path = folder ? `${folder.replace(/[\\/]+$/, '')}${separator}${suggestedName}` : suggestedName;
+    path = suggestedPath;
   });
 
   async function browse() {
@@ -70,7 +75,7 @@
   }
 </script>
 
-<Sheet bind:open title="Export to M3U8">
+<Sheet bind:open {busy} unsaved={!outcome && path !== suggestedPath} title="Export to M3U8">
   <form
     class="export-body"
     id="playlist-export"

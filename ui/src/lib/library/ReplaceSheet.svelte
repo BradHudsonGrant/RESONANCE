@@ -60,6 +60,7 @@
   let session = 0;
   const busy = $derived(comparing || applying || making);
   const shown = $derived(comparison?.result ?? null);
+  const unsaved = $derived(!comparison && newPath.trim() !== '' && newPath !== path);
 
   const choices = [
     { id: 'replace', label: 'Replace' },
@@ -232,7 +233,7 @@
   );
 </script>
 
-<Sheet bind:open title="Replace file">
+<Sheet bind:open busy={applying} {unsaved} title="Replace file">
   {#if track}
     <div class="replace-body">
       <div class="target">

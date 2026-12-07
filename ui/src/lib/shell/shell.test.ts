@@ -694,7 +694,7 @@ describe('SettingsSheet', () => {
     const dialog = screen.getByRole('dialog') as HTMLDialogElement;
     expect(within(dialog).getByText('Providers')).toBeTruthy();
 
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(dialog.open).toBe(false);
   });
 });

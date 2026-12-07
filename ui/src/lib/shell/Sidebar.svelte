@@ -29,6 +29,7 @@
   import { tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
+  import { dismissable } from '../design/dismiss';
   import Icon from '../design/Icon.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
@@ -163,21 +164,7 @@
       }
     });
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (rowMenuEl?.contains(target) || menuAnchor?.contains(target)) return;
-      menuTarget = null;
-    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        const anchor = menuAnchor;
-        menuTarget = null;
-        if (anchor?.isConnected) anchor.focus();
-        return;
-      }
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (
         event.key !== 'ArrowDown' &&
@@ -207,10 +194,13 @@
       }
       items[next]?.focus();
     };
-    window.addEventListener('pointerdown', onPointerDown, true);
+    const stopWatching = dismissable(rowMenuEl, {
+      close: () => fromMenu(() => {}),
+      opener: () => menuAnchor,
+    });
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true);
+      stopWatching();
       window.removeEventListener('keydown', onKeyDown, true);
       try {
         if (rowMenuEl?.matches?.(':popover-open')) rowMenuEl.hidePopover?.();
@@ -665,7 +655,7 @@
   </div>
 {/if}
 
-<Sheet bind:open={deleteOpen} title={deleteWords.title}>
+<Sheet bind:open={deleteOpen} {busy} title={deleteWords.title}>
   <p class="confirm-copy">
     {#if deleteTarget?.kind === 'view'}
       Delete "{deleteTarget.name}"? Only the saved filters go. Every track stays in your library.

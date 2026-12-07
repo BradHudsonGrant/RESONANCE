@@ -127,12 +127,32 @@ test('below 1280 wide the inspector is a sheet that opens only when asked', asyn
   const sheet = page.getByRole('dialog', { name: 'Inspector' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('complementary', { name: 'Inspector' })).toHaveCount(1);
-  await expect(sheet.getByRole('button', { name: 'Hide the inspector' })).toHaveCount(1);
+  await expect(sheet.getByRole('button', { name: 'Close' })).toHaveCount(1);
+  await expect(sheet.getByRole('button', { name: 'Hide the inspector' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 
   await page.setViewportSize({ width: 1586, height: 992 });
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
+});
+
+test('a sheet closes on a click outside or Escape and gives focus back', async ({ page }) => {
+  await open(page, 1586, 992);
+  const opener = page.getByRole('button', { name: 'Settings' });
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+
+  await opener.click();
+  await settings.getByText('Appearance').click();
+  await expect(settings).toBeVisible();
+  await page.mouse.click(400, 400);
+  await expect(settings).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  await opener.press('Enter');
+  await expect(settings).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(opener).toBeFocused();
 });
 
 test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
@@ -141,7 +161,7 @@ test('shortcuts do nothing behind the Settings sheet', async ({ page }) => {
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await expect(settings).toBeVisible();
   for (const key of ['i', 'd', '[', '4']) await page.keyboard.press(key);
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
 
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Collapse the dock' })).toBeVisible();
@@ -172,7 +192,7 @@ test('a theme chosen in Settings repaints the canvas art', async ({ page }) => {
   async function choose(theme: string) {
     await page.getByRole('button', { name: 'Settings' }).click();
     await settings.getByRole('tab', { name: theme }).click();
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close' }).click();
     await expect(settings).toBeHidden();
   }
 
@@ -212,7 +232,7 @@ test('a provider key saved in Settings shows as configured, then clears', async 
   await expect(acoustid.getByText('Configured')).toBeVisible();
   await expect(field).toHaveValue('');
 
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(acoustid.getByText('Configured')).toBeVisible();
 
@@ -225,7 +245,7 @@ test('a provider key saved in Settings shows as configured, then clears', async 
   await expect(verifyToggle).toBeChecked();
   await verifyToggle.uncheck();
   await expect(verifyToggle).not.toBeChecked();
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(
@@ -233,7 +253,7 @@ test('a provider key saved in Settings shows as configured, then clears', async 
       name: 'Verify uncertain matches against 30 s audio previews',
     }),
   ).not.toBeChecked();
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
 });
 
 test('Prep has no horizontal page overflow at compact desktop viewports in both themes', async ({
