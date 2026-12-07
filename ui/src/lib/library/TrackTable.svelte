@@ -133,6 +133,27 @@
   let head: HTMLDivElement | undefined = $state();
   let rowHeight = $state(33);
   let scrollTop = $state(0);
+  /** Faster than this, in pixels a millisecond, no row stays long enough to read. */
+  const COVER_SPEED = 4;
+  const COVER_SETTLE_MS = 100;
+  // A fling passes hundreds of rows a second, and loading their covers drops frames.
+  let flying = $state(false);
+  let scrolledAt = 0;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+
+  function scrolled(event: Event) {
+    const next = viewport?.scrollTop ?? 0;
+    const elapsed = Math.max(1, event.timeStamp - scrolledAt);
+    if (Math.abs(next - scrollTop) / elapsed > COVER_SPEED) {
+      flying = true;
+      clearTimeout(settle);
+      settle = setTimeout(() => (flying = false), COVER_SETTLE_MS);
+    }
+    scrolledAt = event.timeStamp;
+    scrollTop = next;
+  }
+
+  $effect(() => () => clearTimeout(settle));
   let viewportHeight = $state(0);
   let headHeight = $state(0);
   let overscan = $state(0);
@@ -1080,12 +1101,7 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="viewport"
-    bind:this={viewport}
-    onclick={onViewportClick}
-    onscroll={() => (scrollTop = viewport?.scrollTop ?? 0)}
-  >
+  <div class="viewport" bind:this={viewport} onclick={onViewportClick} onscroll={scrolled}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="head" role="rowgroup" bind:this={head} oncontextmenu={openColumnMenuAt}>
       <TableRow header aria-rowindex={1} style="grid-template-columns: var(--active-columns)">
@@ -1292,7 +1308,7 @@
                   >
                     <span
                       class="thumb"
-                      style:background-image={track?.artwork
+                      style:background-image={track?.artwork && !flying
                         ? `url("${artworkUrl(track.artwork)}")`
                         : 'none'}
                     ></span>
