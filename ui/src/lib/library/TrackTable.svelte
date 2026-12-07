@@ -697,6 +697,18 @@
     selected = null;
   }
 
+  export function focusGrid() {
+    gridEl?.focus();
+  }
+
+  /** Goes from the search box into the rows, keeping a track that is already selected. */
+  export function enterRows() {
+    if (pages.total === 0) return;
+    if (selected === null) moveTo(0);
+    else reveal(selected);
+    gridEl?.focus();
+  }
+
   export function clearSelection() {
     deselectAll();
     gridEl?.focus();

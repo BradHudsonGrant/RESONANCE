@@ -104,10 +104,14 @@ Everything is reachable from the keyboard. Shortcuts appear in menus and tooltip
 | I | Show or hide the inspector |
 | Space | Play or pause the preview in Library, or the focused deck in Mix |
 | P | Turn auto-preview on or off in Library |
+| Down or Enter in the search box | Go to the tracks it found, when no suggestion is open. A selected track stays selected, otherwise the first one is. |
+| Escape in the search box | Close the suggestions, then clear the text |
 | Up, Down, Page Up, Page Down, Home, End | Move through the table |
 | Shift with Up or Down | Extend the selection |
 | X | Tick or untick the row |
 | Enter | Load the row into the preview or the active deck |
+
+Opening a space puts focus on its main list, at the track that was open last. Coming back to Library from a search that still has text puts focus back in the search box.
 
 Focus shows as a 2 px outline in the control border colour, and in the system text colour under Windows high contrast. Active decks and drop targets also get focus brackets.
 

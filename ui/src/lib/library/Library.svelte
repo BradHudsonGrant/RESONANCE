@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
   import FilterPill from '../design/FilterPill.svelte';
@@ -26,6 +26,8 @@
 
   interface Props {
     pages: TrackPages;
+    /** The table takes focus when the space opens. */
+    takeFocus?: boolean;
     overviews?: TrackOverviews;
     selected?: number | null;
     previewTrackId?: number | null;
@@ -78,6 +80,7 @@
 
   let {
     pages,
+    takeFocus = false,
     overviews,
     selected = $bindable(null),
     previewTrackId = null,
@@ -109,6 +112,15 @@
   }: Props = $props();
 
   let table: TrackTable | undefined = $state();
+
+  onMount(() => {
+    if (takeFocus) void tick().then(() => table?.focusGrid());
+  });
+
+  export function enterRows() {
+    table?.enterRows();
+  }
+
   const progressiveStartup = untrack(() => pages.state.kind !== 'ready');
 
   $effect(() => {

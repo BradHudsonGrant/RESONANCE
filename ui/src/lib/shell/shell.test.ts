@@ -512,6 +512,51 @@ describe('CommandBar', () => {
     expect(input.value).toBe('/ missing genre');
   });
 
+  it('goes to the results with Down or Enter once no suggestion is open', async () => {
+    const onresults = vi.fn();
+    const run = vi.fn();
+    render(CommandBar, {
+      commands: [{ name: 'Open settings', run }],
+      inputId: 'commands',
+      onresults,
+    });
+    const input = screen.getByRole('combobox', { name: 'Commands' });
+    await fireEvent.focus(input);
+    await fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(onresults).not.toHaveBeenCalled();
+
+    await fireEvent.input(input, { target: { value: 'daft punk' } });
+    await fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onresults).toHaveBeenCalledTimes(2);
+
+    await fireEvent.input(input, { target: { value: 'settings' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(run).toHaveBeenCalledOnce();
+    expect(onresults).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the suggestions on Escape before clearing the text', async () => {
+    const onsearch = vi.fn();
+    render(CommandBar, {
+      commands: [{ name: 'Open settings', run: vi.fn() }],
+      inputId: 'commands',
+      onsearch,
+    });
+    const input = screen.getByRole<HTMLInputElement>('combobox', { name: 'Commands' });
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: 'settings' } });
+    expect(screen.getByRole('listbox', { name: 'Commands' })).toBeTruthy();
+
+    await fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
+    expect(input.value).toBe('settings');
+
+    await fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input.value).toBe('');
+    expect(onsearch).toHaveBeenLastCalledWith('');
+  });
+
   it('runs the command chosen from the list', async () => {
     const scan = vi.fn();
     const commands: Command[] = [
