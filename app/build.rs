@@ -7,6 +7,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "pick_playlist_file",
             "pick_playlist_save_path",
             "open_store_search",
+            "show_in_folder",
         ]));
     tauri_build::try_build(attributes).map_err(Into::into)
 }

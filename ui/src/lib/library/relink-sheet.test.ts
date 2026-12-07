@@ -67,7 +67,7 @@ describe('Missing track indicators and RelinkSheet', () => {
     expect(onpreview).not.toHaveBeenCalled();
 
     await fireEvent.click(screen.getByRole('button', { name: `Actions for ${missing.title}` }));
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Relink missing file…' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Relink' }));
     expect(onrelink).toHaveBeenCalledTimes(2);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Filters' }));

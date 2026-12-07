@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { menuAnchor, type MenuAnchor, type MenuItem } from '../design/context-menu';
+  import ContextMenu from '../design/ContextMenu.svelte';
   import Icon from '../design/Icon.svelte';
   import Tooltip from '../design/Tooltip.svelte';
   import type { DescribedFilter } from '../ipc/bindings/DescribedFilter';
@@ -7,7 +9,6 @@
   import type { QuickFilterChange } from '../ipc/bindings/QuickFilterChange';
   import type { QuickFilters } from '../ipc/bindings/QuickFilters';
   import { sameTerm } from './filters.svelte';
-  import FilterMenu, { type FilterMenuAnchor, type FilterMenuItem } from './FilterMenu.svelte';
 
   interface Props {
     /** The filters on the table, in order. */
@@ -42,9 +43,9 @@
   }: Props = $props();
 
   let menuOpen = $state(false);
-  let menuAnchor = $state<FilterMenuAnchor | null>(null);
+  let menuAt = $state<MenuAnchor | null>(null);
   let menuLabel = $state('');
-  let menuItems = $state<FilterMenuItem[]>([]);
+  let menuItems = $state<MenuItem[]>([]);
   let menuReturn = $state<HTMLElement | null>(null);
 
   const activeKeys = $derived(new Set(summaries.map((summary) => summary?.key)));
@@ -62,32 +63,31 @@
     return quick.pinned.find((filter) => filter.key === key || sameTerm(filter.term, term));
   }
 
-  function openMenu(
-    target: HTMLElement,
-    label: string,
-    items: FilterMenuItem[],
-    at?: FilterMenuAnchor,
-  ) {
-    const rect = target.getBoundingClientRect();
-    menuAnchor = at ?? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+  function openMenu(target: HTMLElement, label: string, items: MenuItem[], at?: MenuAnchor) {
+    menuAt = at ?? target.getBoundingClientRect();
     menuLabel = label;
     menuItems = items;
     menuReturn = target;
     menuOpen = true;
   }
 
-  function tokenMenu(event: MouseEvent, index: number, term: FilterTerm) {
+  function tokenMenu(event: MouseEvent, index: number, term: FilterTerm, at?: MenuAnchor) {
     const summary = summaryOf(index);
     const pin = pinnedFilter(term, summary?.key);
-    openMenu(event.currentTarget as HTMLElement, `Filter ${summary?.label ?? ''}`.trim(), [
-      { label: 'Edit in the drawer', run: onedit },
-      pin
-        ? { label: 'Unpin from quick filters', run: () => onchange({ kind: 'remove', term }) }
-        : { label: 'Pin to quick filters', run: () => onchange({ kind: 'pin', term }) },
-      { label: 'Save as smart view', run: onsave },
-      ...(onsendtoprep ? [{ label: 'Send these to Prep', run: onsendtoprep }] : []),
-      { label: 'Remove', run: () => onremove(index) },
-    ]);
+    openMenu(
+      event.currentTarget as HTMLElement,
+      `Filter ${summary?.label ?? ''}`.trim(),
+      [
+        { label: 'Edit in the drawer', run: onedit },
+        pin
+          ? { label: 'Unpin from quick filters', run: () => onchange({ kind: 'remove', term }) }
+          : { label: 'Pin to quick filters', run: () => onchange({ kind: 'pin', term }) },
+        { label: 'Save as smart view', run: onsave },
+        ...(onsendtoprep ? [{ label: 'Send these to Prep', run: onsendtoprep }] : []),
+        { label: 'Remove', run: () => onremove(index) },
+      ],
+      at,
+    );
   }
 
   /** The place a chip has among every quick filter, shown or not, for moves. */
@@ -101,7 +101,7 @@
     onchange({ kind: 'move', term: filter.term, to });
   }
 
-  function chipMenu(target: HTMLElement, filter: DescribedFilter, at?: FilterMenuAnchor) {
+  function chipMenu(target: HTMLElement, filter: DescribedFilter, at?: MenuAnchor) {
     const place = shown.findIndex((item) => item.key === filter.key);
     const isPinned = quick.pinned.some((item) => item.key === filter.key);
     openMenu(
@@ -129,11 +129,7 @@
   }
 
   function onChipKey(event: KeyboardEvent, filter: DescribedFilter) {
-    const target = event.currentTarget as HTMLElement;
-    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-      event.preventDefault();
-      chipMenu(target, filter);
-    } else if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       move(filter, event.key === 'ArrowLeft' ? -1 : 1);
     }
@@ -149,6 +145,10 @@
       class="token-label"
       aria-haspopup="menu"
       onclick={(event) => tokenMenu(event, index, term)}
+      oncontextmenu={(event) => {
+        event.preventDefault();
+        tokenMenu(event, index, term, menuAnchor(event, event.currentTarget));
+      }}
     >
       <span class="token-text">{summary?.label ?? '…'}</span>
       {#if count != null}
@@ -184,12 +184,7 @@
         onclick={() => onadd(filter.term)}
         oncontextmenu={(event) => {
           event.preventDefault();
-          chipMenu(event.currentTarget, filter, {
-            left: event.clientX,
-            right: event.clientX,
-            top: event.clientY,
-            bottom: event.clientY,
-          });
+          chipMenu(event.currentTarget, filter, menuAnchor(event, event.currentTarget));
         }}
         onkeydown={(event) => onChipKey(event, filter)}
       >
@@ -199,11 +194,11 @@
   {/each}
 {/if}
 
-<FilterMenu
+<ContextMenu
   open={menuOpen}
-  anchor={menuAnchor}
+  anchor={menuAt}
   label={menuLabel}
-  items={menuItems}
+  groups={[menuItems]}
   returnFocus={menuReturn}
   onclose={() => (menuOpen = false)}
 />

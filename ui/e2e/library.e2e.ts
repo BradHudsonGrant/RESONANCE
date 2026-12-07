@@ -124,6 +124,75 @@ test('a picked cover replaces the dot wave in the inspector, served by the core'
   await expect(cover).toHaveAttribute('data-artwork', 'image');
 });
 
+test("every menu is the app's own, by pointer and by keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(page.getByText('5 tracks')).toBeVisible();
+  await page.evaluate(() => {
+    const seen = window as typeof window & { systemMenu?: boolean };
+    window.addEventListener('contextmenu', (event) => {
+      setTimeout(() => (seen.systemMenu = !event.defaultPrevented));
+    });
+  });
+  const systemMenu = () =>
+    page.evaluate(() => (window as typeof window & { systemMenu?: boolean }).systemMenu);
+
+  await table.getByText('Ada Marsh - First Light').click({ button: 'right' });
+  const rowMenu = page.getByRole('menu', { name: 'Actions for Ada Marsh - First Light' });
+  await expect(rowMenu.getByRole('menuitem').first()).toBeFocused();
+  for (const name of ['Preview', 'Look up tags', 'Analyse', 'Edit tags', 'Move to bin']) {
+    await expect(rowMenu.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  }
+  // The desktop app has Show in folder. A browser can't open the file manager.
+  await expect(rowMenu.getByRole('menuitem', { name: 'Show in folder' })).toHaveCount(0);
+  expect(await systemMenu()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(rowMenu).toBeHidden();
+  await expect(table).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+F10');
+  const nextMenu = page.getByRole('menu', { name: 'Actions for Ada Marsh - Second Wind' });
+  await expect(nextMenu.getByRole('menuitem', { name: 'Preview' })).toBeFocused();
+  const selectedRow = await table.locator('[aria-selected="true"]').boundingBox();
+  const menuBox = await nextMenu.boundingBox();
+  expect(Math.abs(menuBox!.y - selectedRow!.y - selectedRow!.height)).toBeLessThan(8);
+  await page.keyboard.press('Escape');
+
+  await table.getByRole('checkbox', { name: 'Tick Kofi Bell - Third Rail' }).click();
+  await table.getByText('Kofi Bell - Third Rail').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Analyse 2 tracks' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const tableBox = (await table.boundingBox())!;
+  await page.mouse.click(tableBox.x + 300, tableBox.y + tableBox.height - 20, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Select all' }).click();
+  await expect(page.getByText('5 selected')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+
+  await table.getByText('Ada Marsh - Second Wind').click();
+  await inspector.locator('.cover').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show larger' }).click();
+  const larger = page.getByRole('dialog', { name: 'Ada Marsh - Second Wind' });
+  await expect(larger.getByRole('img')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(larger).toBeHidden();
+
+  await page.getByRole('heading', { name: 'Library' }).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(await systemMenu()).toBe(false);
+  expect(
+    await page
+      .getByRole('combobox')
+      .first()
+      .evaluate((field) =>
+        field.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+      ),
+  ).toBe(true);
+});
+
 test('Mix renders the header, dual waveform lanes and both full decks in dark and light themes', async ({
   page,
 }) => {
@@ -1957,8 +2026,8 @@ test('an M3U8 playlist mirrors as a collection, follows a replace through a back
     await expect(update).toBeHidden();
 
     await sidebar.getByRole('button', { name: 'Actions for Friday' }).click();
-    await page.getByRole('menuitem', { name: 'Export to M3U8' }).click();
-    const exportSheet = page.getByRole('dialog', { name: 'Export to M3U8' });
+    await page.getByRole('menuitem', { name: 'Export as M3U' }).click();
+    const exportSheet = page.getByRole('dialog', { name: 'Export as M3U' });
     const exported = join(sets, 'Export.m3u8');
     await exportSheet.getByRole('textbox', { name: 'Save as' }).fill(exported);
     await exportSheet.getByRole('button', { name: 'Save' }).click();

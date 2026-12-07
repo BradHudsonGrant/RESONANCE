@@ -822,26 +822,30 @@ impl Api {
         Ok(to_command_report(report))
     }
 
+    fn track_row(&self, track_id: i64) -> Result<TrackRow, ApiError> {
+        self.locked_library()
+            .track_by_id(track_id)
+            .map_err(ApiError::library_unreadable)?
+            .ok_or_else(|| {
+                ApiError::bad_request(format!("Track {track_id} is no longer in the library."))
+            })
+    }
+
+    /// Where the track's file is, for the desktop shell to show it in the file manager.
+    pub fn track_file(&self, track_id: i64) -> Result<PathBuf, ApiError> {
+        let row = self.track_row(track_id)?;
+        Ok(resonance_library::identity::full_asset_path(
+            &row.source_folder,
+            &row.file.path,
+        ))
+    }
+
     fn preview_load_and_play(
         &self,
         track_id: i64,
         start_ms: Option<u64>,
     ) -> Result<PreviewState, ApiError> {
-        let row = {
-            let library = self
-                .core
-                .library
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            library
-                .track_by_id(track_id)
-                .map_err(ApiError::library_unreadable)?
-        };
-        let Some(row) = row else {
-            return Err(ApiError::bad_request(format!(
-                "Track {track_id} is no longer in the library."
-            )));
-        };
+        let row = self.track_row(track_id)?;
         self.preview_play_row(track_id, &row, start_ms.unwrap_or(0))
     }
 

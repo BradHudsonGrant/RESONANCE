@@ -372,7 +372,7 @@ describe('Sidebar', () => {
     expect(document.activeElement).toBe(actions);
 
     await fireEvent.click(actions);
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Export to M3U8' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Export as M3U' }));
     expect(onExportCollection).toHaveBeenCalledWith(friday);
 
     await fireEvent.click(actions);
@@ -428,10 +428,12 @@ describe('Sidebar', () => {
     const actionsBtn = screen.getByRole('button', { name: 'Actions for Warm Up' });
     await fireEvent.click(actionsBtn);
     const renameItem = screen.getByRole('menuitem', { name: 'Rename' });
-    const exportItem = screen.getByRole('menuitem', { name: 'Export to M3U8' });
+    const exportItem = screen.getByRole('menuitem', { name: 'Export as M3U' });
     const deleteItem = screen.getByRole('menuitem', { name: 'Delete' });
-    expect(document.activeElement).toBe(renameItem);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Open' }));
     await fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(renameItem);
+    await fireEvent.keyDown(window, { key: 'e' });
     expect(document.activeElement).toBe(exportItem);
     await fireEvent.keyDown(window, { key: 'End' });
     expect(document.activeElement).toBe(deleteItem);

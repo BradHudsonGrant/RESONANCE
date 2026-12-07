@@ -10,6 +10,7 @@
     "allow-pick-playlist-file",
     "allow-pick-playlist-save-path",
     "allow-open-store-search",
+    "allow-show-in-folder",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

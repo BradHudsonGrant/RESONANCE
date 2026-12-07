@@ -85,6 +85,8 @@
   --table-header-height: 31px;
   --row-height: 33px;
   --checkbox-size: 16px;
+  --menu-min-width: 200px;
+  --menu-max-width: 320px;
 
   --thumb-sm: 36px;
   --thumb-md: 60px;

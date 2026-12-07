@@ -68,6 +68,7 @@ In `ui/src/lib/design/`, built in #50 and shown on `/design.html` in both themes
 | `Provenance`            | `source` (`file`, `provider`, `model`, `user`), `confidence`                                                 | Where a value came from, with a 6 px dot (`--provenance-dot-size`), see [ux.md](ux.md#showing-where-a-value-came-from)                                                                                                                                                                                                                                                                                           |
 | `TableRow`, `TableCell` | `selected`, `checked`                                                                                        | A 33 px row. The selected row, the one with focus, sits on Raised inside a 1 px control border frame with 6 px corners, with a 2 px accent mark (`--selection-bar-width`) at the left. A checked row, ticked but without focus, sits on Surface 2 with the same mark in the control border colour. In forced colours the frame and accent mark are Highlight and the checked mark is CanvasText.                 |
 | `Sheet`                 | `open`, `title`, `variant`, `busy`, `unsaved`, `actions`                                                     | A sheet with 12 px corners, up to 560 px wide, or a 380 px drawer at the side with a Close button in its title. It holds Activity, Settings and, below 1280 px wide, the inspector. [Closing](#closing) says how it goes away.                                                                                                                                                                                   |
+| `ContextMenu`           | `open`, `anchor`, `groups`, `align`, `returnFocus`, `onclose`                                                | Every menu in the app: 200 to 320 px wide on Surface with a 1 px control border, 26 px items and a hairline between groups. [Context menus](#context-menus) says how it behaves. |
 | `Panel`, `Tooltip`      |                                                                                                              | A bordered panel, and a tooltip on hover or focus                                                                                                                                                                                                                                                                                                                                                                |
 
 ### Tooltips
@@ -76,6 +77,15 @@ In `ui/src/lib/design/`, built in #50 and shown on `/design.html` in both themes
 - It opens at once when Tab or an arrow key moves focus to the control. It stays shut when a closing sheet or menu gives focus back.
 - A press, Escape or a scroll closes it.
 - `Tooltip` puts `aria-describedby` on the control inside it, so callers add nothing. Where the control's `aria-label` already says the text, only the shortcut is added.
+
+### Context menus
+
+`ContextMenu` draws every menu, whether a right click or a button opens it. A menu that is more than a list of actions (the columns, the collections) passes its own content and keeps the same frame, keys and closing.
+
+- The app never shows the system menu, except in text fields, which need its cut, copy, paste and spelling. A place with no menu of its own shows nothing. The menus are listed in [journey.md](journey.md#context-menus).
+- A right click opens the menu at the pointer. `Shift+F10` and the menu key open it under the focused item, which in the table is the selected row.
+- The first item takes focus. The arrows, `Home` and `End` move, a letter goes to the next item starting with it, and `Escape` or `Tab` closes the menu and gives focus back.
+- An action that doesn't apply is left out. It is only shown disabled where it comes back as things move, such as Move left on the first quick filter.
 
 ### Closing
 
