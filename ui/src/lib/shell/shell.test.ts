@@ -15,7 +15,6 @@ import PlayerBar from './PlayerBar.svelte';
 import SettingsSheet from './SettingsSheet.svelte';
 import Sidebar, { spaces } from './Sidebar.svelte';
 import TopBar from './TopBar.svelte';
-import TransitionDock from './TransitionDock.svelte';
 
 function tooltipTexts(): (string | null)[] {
   return screen.getAllByRole('tooltip', { hidden: true }).map((tooltip) => tooltip.textContent);
@@ -527,44 +526,8 @@ describe('CommandBar', () => {
   });
 });
 
-describe('TransitionDock', () => {
-  it('names the milestone of each control still to come', () => {
-    render(TransitionDock, { onCollapse: vi.fn() });
-
-    expect(screen.getByText('A → B')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Mix Point' }).getAttribute('aria-disabled')).toBe(
-      'true',
-    );
-    expect(screen.getByRole('button', { name: 'Blend' }).tabIndex).toBe(-1);
-
-    const tooltips = tooltipTexts();
-    expect(tooltips.some((text) => text?.includes('Mix points arrive in M10'))).toBe(true);
-    expect(tooltips.some((text) => text?.includes('Blends arrive in M10'))).toBe(true);
-  });
-
-  it('shows two empty decks and where their crossfade goes', () => {
-    render(TransitionDock, { onCollapse: vi.fn() });
-
-    expect(screen.getByText('Deck A is empty')).toBeTruthy();
-    expect(screen.getByText('Deck B is empty')).toBeTruthy();
-    expect(
-      screen.getByText('Two loaded decks show their crossfade here. Decks arrive in M7.'),
-    ).toBeTruthy();
-  });
-
-  it('asks the shell to collapse or expand it', async () => {
-    const onCollapse = vi.fn();
-    render(TransitionDock, { onCollapse });
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse the dock' }));
-    expect(onCollapse).toHaveBeenLastCalledWith(true);
-    await fireEvent.click(screen.getByRole('button', { name: 'Expand the dock' }));
-    expect(onCollapse).toHaveBeenLastCalledWith(false);
-  });
-});
-
 describe('PlayerBar', () => {
-  it('shows nothing playing when unloaded and keeps M7 mixer controls unavailable', () => {
+  it('shows nothing playing when unloaded, with only the preview controls', () => {
     render(PlayerBar);
 
     expect(screen.getByText('Nothing playing')).toBeTruthy();
@@ -573,23 +536,8 @@ describe('PlayerBar', () => {
     expect(screen.getByRole('button', { name: 'Mute' }).getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('slider', { name: 'Volume' }).hasAttribute('disabled')).toBe(false);
 
-    for (const name of ['Curve', 'EQ', 'Headphone cue']) {
-      const button = screen.getByRole('button', { name });
-      expect(button.getAttribute('aria-disabled')).toBe('true');
-      expect(button.tabIndex).toBe(-1);
-    }
-    for (const name of ['A Vol', 'B Vol']) {
-      expect(screen.getByRole('slider', { name }).hasAttribute('disabled')).toBe(true);
-    }
-
     const tooltips = tooltipTexts();
-    for (const text of [
-      'Select a track to preview',
-      'Deck volume arrives in M7',
-      'Crossfader curves arrive in M7',
-      'EQ arrives in M7',
-      'Headphone cue arrives in M7',
-    ]) {
+    for (const text of ['Select a track to preview']) {
       expect(tooltips.some((tooltip) => tooltip?.includes(text))).toBe(true);
     }
   });
@@ -704,7 +652,7 @@ describe('App shell', () => {
     vi.restoreAllMocks();
   });
 
-  /** The sidebar, docks and player mount a task after the first frame, as they do at startup. */
+  /** The sidebar, inspector and player mount a task after the first frame, as they do at startup. */
   async function renderApp() {
     render(App);
     await screen.findByRole('navigation', { name: 'Spaces' });
@@ -716,27 +664,21 @@ describe('App shell', () => {
     return element;
   }
 
-  it('renders the sidebar, command bar, dock and player', async () => {
+  it('renders the sidebar, command bar and player', async () => {
     await renderApp();
 
     expect(screen.getByRole('navigation', { name: 'Spaces' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Commands' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Transition' })).toBeTruthy();
     expect(screen.getByRole('contentinfo', { name: 'Player' })).toBeTruthy();
   });
 
-  it('flips the sidebar with [ and the dock with D', async () => {
+  it('flips the sidebar with [', async () => {
     await renderApp();
 
     await fireEvent.keyDown(window, { key: '[' });
     expect(shell().dataset.sidebar).toBe('collapsed');
     await fireEvent.keyDown(window, { key: '[' });
     expect(shell().dataset.sidebar).toBe('expanded');
-
-    await fireEvent.keyDown(window, { key: 'd' });
-    expect(shell().dataset.dock).toBe('collapsed');
-    await fireEvent.keyDown(window, { key: 'd' });
-    expect(shell().dataset.dock).toBe('expanded');
   });
 
   it('hides and shows the inspector with I', async () => {
@@ -749,7 +691,7 @@ describe('App shell', () => {
     expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
   });
 
-  it('switches between Library, Prep and Mix with 1, 2 and 4, and leaves the dock out of Mix', async () => {
+  it('switches between Library, Prep and Mix with 1, 2 and 4', async () => {
     await renderApp();
 
     await fireEvent.keyDown(window, { key: '2' });
@@ -757,23 +699,20 @@ describe('App shell', () => {
 
     await fireEvent.keyDown(window, { key: '4' });
     expect(screen.getByRole('button', { name: 'Mix' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.queryByRole('region', { name: 'Transition' })).toBeNull();
 
     await fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe(
       'page',
     );
-    expect(screen.getByRole('region', { name: 'Transition' })).toBeTruthy();
   });
 
   it('ignores shortcuts while a sheet is open', async () => {
     await renderApp();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    for (const key of ['i', 'd', '[', '4']) await fireEvent.keyDown(window, { key });
+    for (const key of ['i', '[', '4']) await fireEvent.keyDown(window, { key });
 
     expect(shell().dataset.sidebar).toBeUndefined();
-    expect(shell().dataset.dock).toBeUndefined();
     expect(shell().dataset.inspector).toBeUndefined();
     expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe(
       'page',
@@ -786,9 +725,8 @@ describe('App shell', () => {
     menu.setAttribute('role', 'menu');
     document.body.appendChild(menu);
     try {
-      for (const key of ['i', 'd', '[', '4']) await fireEvent.keyDown(window, { key });
+      for (const key of ['i', '[', '4']) await fireEvent.keyDown(window, { key });
       expect(shell().dataset.sidebar).toBeUndefined();
-      expect(shell().dataset.dock).toBeUndefined();
       expect(shell().dataset.inspector).toBeUndefined();
       expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe(
         'page',

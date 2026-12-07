@@ -34,9 +34,9 @@ Until its milestone, a space is not in the sidebar, its key does nothing and the
 | Organise folders | Library > Organise (a tool that opens a plan) |
 | Other DJ libraries, controllers, models, audio device | Settings |
 
-Always present: the command bar (Ctrl+K: search, commands, natural language), the inspector on the right (I toggles it), the A to B dock and the player bar at the bottom, and Activity in the top bar. Activity and Settings open as sheets over the current space.
+Always present: the command bar (Ctrl+K: search, commands, natural language), the inspector on the right (I toggles it), the player bar at the bottom, and Activity in the top bar. Activity and Settings open as sheets over the current space.
 
-Selecting one track fills the inspector. Selecting two offers the A to B preview in the dock. Selecting many shows batch actions.
+Selecting one track fills the inspector. Selecting many shows batch actions.
 
 ## Layout
 
@@ -54,12 +54,11 @@ Selecting one track fills the inspector. Selecting two offers the A to B preview
 | Replay      |                                        |                   |
 | dot wave    |                                        |                   |
 +-------------+----------------------------------------+-------------------+
-| A to B dock: deck A | crossfade waveform | deck B                         |
 |  player bar                                                              |
 +--------------------------------------------------------------------------+
 ```
 
-At the reference size the top bar is 50 px, the sidebar 256 px, the inspector 420 px and the dock 160 px, and the player bar is a 60 px card inset 20 px at the sides and 17 px at the bottom. The tokens are in [visual-language.md](visual-language.md#sizes).
+At the reference size the top bar is 50 px, the sidebar 256 px and the inspector 420 px, and the player bar is a 60 px card inset 20 px at the sides and 17 px at the bottom. The tokens are in [visual-language.md](visual-language.md#sizes).
 
 ## Window sizes
 
@@ -72,27 +71,26 @@ At every size:
 - Layout works in CSS pixels, and a hairline stays 1 CSS pixel at every ratio.
 - A canvas sizes its drawing buffer to its CSS size times `devicePixelRatio`, rounded, and puts waveform bars on whole device pixels so they don't shimmer at 1.25 or 1.5.
 
-The layout responds with CSS media queries and container queries. Script only holds the user's own choices: `[` for the sidebar, I for the inspector and D for the dock.
+The layout responds with CSS media queries and container queries. Script only holds the user's own choices: `[` for the sidebar and I for the inspector.
 
 | Region | Rule |
 | --- | --- |
 | Sidebar | 256 px. Below 1360 px wide it collapses to a 52 px icon rail. `[` collapses or expands it at any width. It never grows past 256 px. |
 | Inspector | `clamp(340px, 26.5vw, 440px)`: 340 px at 1280 wide, 420 at 1586, 440 from 1660. Below 1280 px wide it becomes a sheet over the workspace, closed until a track is selected or I is pressed. |
-| Dock | 160 px: a 52 px header and the deck cards and crossfade waveform under it. Below 820 px high it collapses to its 52 px header. D or a click on the header opens it. The deck cards are `clamp(260px, 21.5vw, 340px)` and the waveform takes the rest. |
 | Command bar | A 42 px search box as wide as the workspace, up to 1120 px. Slash chips hide from the right when the bar is narrower than 760 px, keeping the overflow button. |
 | Workspace | Takes every pixel the other regions leave, so it is the part that grows on large screens. The table drops columns with container queries ([library.md](library.md#track-table)) and stops growing at 2400 px. |
-| Player bar | The scrub bar flexes. When the bar narrows, the A and B volume sliders shrink from 86 to 64 px and hide their percentage, which shows in a tooltip while dragging. |
+| Player bar | The scrub bar takes the free width. Below 960 px the volume slider shrinks from 86 to 64 px. |
 
 What that gives at common sizes:
 
-| Window | Sidebar | Inspector | Dock |
-| --- | --- | --- | --- |
-| 1100 by 700 | 52 | sheet, closed | header only |
-| 1280 by 720 | 52 | 340 | header only |
-| 1400 by 900 | 256 | 371 | open |
-| 1586 by 992 | 256 | 420 | open |
-| 1920 by 1080 | 256 | 440 | open |
-| 2560 by 1440 and wider | 256 | 440 | open |
+| Window | Sidebar | Inspector |
+| --- | --- | --- |
+| 1100 by 700 | 52 | sheet, closed |
+| 1280 by 720 | 52 | 340 |
+| 1400 by 900 | 256 | 371 |
+| 1586 by 992 | 256 | 420 |
+| 1920 by 1080 | 256 | 440 |
+| 2560 by 1440 and wider | 256 | 440 |
 
 ## Keyboard
 
@@ -104,7 +102,6 @@ Everything is reachable from the keyboard. Shortcuts appear in menus and tooltip
 | 1 and 2, or Ctrl+1 and Ctrl+2 | Library and Prep. The other spaces' keys work once they are built |
 | `[` | Collapse or expand the sidebar |
 | I | Show or hide the inspector |
-| D | Collapse or expand the dock |
 | Space | Play or pause the preview in Library, or the focused deck in Mix |
 | P | Turn auto-preview on or off in Library |
 | Up, Down, Page Up, Page Down, Home, End | Move through the table |

@@ -1,6 +1,6 @@
 # Shell
 
-The shell is the frame around every space: the top bar, the sidebar, the command bar, the A to B dock and the player bar. It lives in `ui/src/App.svelte` and `ui/src/lib/shell/`, and [#51](https://github.com/BradHudsonGrant/RESONANCE/issues/51) builds it. Sizes below are at the reference window, 1586 by 992. How each region changes with the window is in [ux.md](ux.md#window-sizes). Where a part needs data the app doesn't have yet, the milestone that brings the data is named next to it.
+The shell is the frame around every space: the top bar, the sidebar, the command bar and the player bar. It lives in `ui/src/App.svelte` and `ui/src/lib/shell/`, and [#51](https://github.com/BradHudsonGrant/RESONANCE/issues/51) builds it. Sizes below are at the reference window, 1586 by 992. How each region changes with the window is in [ux.md](ux.md#window-sizes). Where a part needs data the app doesn't have yet, the milestone that brings the data is named next to it.
 
 ## Top bar
 
@@ -40,15 +40,6 @@ At the top of the workspace, closed by a 1 px border under it.
 | `/ similar` | Find matching tracks | M6 |
 | `/ build set` | Generate 90m progression | M10 |
 
-## A to B dock
-
-160 px tall above the player bar, with a 1 px border above it.
-
-- A 52 px header, 20 px in from each side: "A → B" in 16 px Space Grotesk 600, "Transition" and an info icon, then the Mix point (for example "4:15 (60%)") and Blend (for example "Crossfade") as quiet selects. The controls work from M10.
-- Under it, three columns 12 px apart: deck A's card, the crossfade waveform and deck B's card. The cards are `Deck variant="dock"`: 340 by 87 with 10 px corners on Surface. The waveform is `Waveform mode="crossfade"`, 101 px tall, and takes the remaining width.
-
-Live decks and the crossfade arrive in M7 and M10. In Mix the dock folds away, so the scrolling waveforms aren't shown twice ([mix.md](mix.md)).
-
 ## Player bar
 
 A card, not a strip: 60 px tall, 12 px corners, on Surface with a 1 px border, inset 20 px at the sides and 17 px at the bottom. From left to right:
@@ -58,8 +49,5 @@ A card, not a strip: 60 px tall, 12 px corners, on Surface with a 1 px border, i
 - Elapsed and total time in 12 px mono, the elapsed part in Text and the total in Text 2.
 - The scrub bar, which takes the free width.
 - The Auto-preview toggle, an icon button that shows as active while it is on, then the preview's mute button and volume slider ([library.md](library.md#auto-preview)).
-- A Vol and B Vol, each a 12 px mono readout and an 86 px slider.
-- Curve and EQ selects, 26 px tall.
-- A 33 px vertical divider and the headphone cue button.
 
-Preview playback, the scrub bar and volume arrive in M2. The A and B volumes, curve, EQ and cue arrive in M7 and M10.
+Deck volumes, crossfader curve, EQ and headphone cue belong to Mix and arrive there with the decks in M7.

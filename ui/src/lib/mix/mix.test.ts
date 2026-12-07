@@ -30,14 +30,6 @@ describe('Waveform', () => {
 });
 
 describe('Deck', () => {
-  it('renders the compact dock pod without live transport controls', () => {
-    render(Deck, { deck: 'A', variant: 'dock' });
-
-    expect(screen.getByText('Deck A is empty')).toBeTruthy();
-    expect(screen.getByText('Decks arrive in M7')).toBeTruthy();
-    expect(screen.queryByRole('combobox')).toBeNull();
-  });
-
   it('renders the full deck card, selects a track and toggles playback by click or Space', async () => {
     const onload = vi.fn();
     const ontoggle = vi.fn();
@@ -45,7 +37,6 @@ describe('Deck', () => {
 
     render(Deck, {
       deck: 'A',
-      variant: 'full',
       tracks,
       loadedPath: tracks[0]!.location,
       playing: false,
