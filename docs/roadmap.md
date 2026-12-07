@@ -181,7 +181,7 @@ Then the fixes that need no new structure:
 - [ ] The selected track stays when the sort or search changes ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)), and the keyboard goes from search to the table and back between spaces ([#269](https://github.com/BradHudsonGrant/RESONANCE/issues/269)). The keyboard part is done since [#285](https://github.com/BradHudsonGrant/RESONANCE/pull/285), with a browser test that uses no mouse; keeping the selected track waits for [#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268)
 - [x] Tooltips wait, close and describe their control ([#271](https://github.com/BradHudsonGrant/RESONANCE/issues/271)). Evidence: merged in [#286](https://github.com/BradHudsonGrant/RESONANCE/pull/286); `tooltip.test.ts` covers each rule
 - [x] High contrast, the focus ring and player errors can be read ([#272](https://github.com/BradHudsonGrant/RESONANCE/issues/272)). Evidence: merged in [#287](https://github.com/BradHudsonGrant/RESONANCE/pull/287); the contrast test covers the focus ring and refuses the accent as a text colour
-- [ ] Bigger click areas in the table ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273))
+- [x] Bigger click areas in the table ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273)). Evidence: merged in [#291](https://github.com/BradHudsonGrant/RESONANCE/pull/291); a browser test clicks the corner of the tick's cell and measures the resize handle, and the fling keeps its budget in [library-table.md](benchmarks/library-table.md)
 - [ ] The app opens the way it was left ([#274](https://github.com/BradHudsonGrant/RESONANCE/issues/274))
 
 Then the structure, starting with a browser prototype of the modes tried on the task script:
