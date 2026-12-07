@@ -50,7 +50,7 @@ pub(crate) fn identify_library_job(total_items: Option<u64>) -> NewJob {
     NewJob {
         kind: JOB_KIND_IDENTIFY_LIBRARY.to_owned(),
         tier: JobTier::BackgroundCpu,
-        label: "Identify audio files".to_owned(),
+        label: "Reading new tracks".to_owned(),
         payload_json: "{}".to_owned(),
         total_items,
     }
@@ -63,8 +63,8 @@ fn scan_job_label(folder: &Path) -> String {
         .map(str::trim)
         .filter(|leaf| !leaf.is_empty());
     match name {
-        Some(leaf) => format!("Scan {leaf}"),
-        None => format!("Scan {}", folder.display()),
+        Some(leaf) => format!("Reading {leaf}"),
+        None => format!("Reading {}", folder.display()),
     }
 }
 

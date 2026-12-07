@@ -311,7 +311,7 @@
               onclick={() => track && onidentifyonline(track)}
             >
               <Icon name="search" size="xs" />
-              {identifying ? 'Looking up…' : 'Look up online'}
+              {identifying ? 'Looking up…' : 'Look up tags'}
             </Button>
           {/if}
         </div>

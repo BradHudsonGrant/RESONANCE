@@ -307,7 +307,7 @@
       </div>
       {#if pages.state.kind === 'ready' && pages.libraryTotal > 0}
         <div class="actions">
-          <Button variant="quiet" onclick={onscan}>Scan folder</Button>
+          <Button variant="quiet" onclick={onscan}>Add music folder</Button>
           {#if onrename}
             <Button
               variant="quiet"
@@ -430,7 +430,7 @@
               disabled={!actionable}
               onclick={() => onidentifyonline(selection.ids())}
             >
-              Look up online
+              Look up tags
             </Button>
           {/if}
           {#if onbatchtag}
@@ -496,7 +496,7 @@
       {#if activeCollection?.mirror && !hasFiltersInView}
         <div class="state">
           <h2>No tracks from this playlist are in your library</h2>
-          <p>Scan the folders its files are in, then read the playlist again.</p>
+          <p>Add the music folders its files are in, then read the playlist again.</p>
           <Button onclick={() => onclearcollection?.()}>Show all tracks</Button>
         </div>
       {:else if activeCollection && !hasFiltersInView}

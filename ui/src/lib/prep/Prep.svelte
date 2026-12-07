@@ -427,7 +427,7 @@
     const searched = [...searchingIds];
     searchingIds = new Set();
     if (!searched.length) {
-      notice = 'Search finished';
+      notice = 'Look-up finished';
       return;
     }
     try {
@@ -608,7 +608,7 @@
     if (!target.length) return;
     searchingIds = new Set(target);
     searchSummary = null;
-    void run('Starting the search', async () => {
+    void run('Starting the look-up', async () => {
       const result = await client.identifyOnline(target, true);
       const done = result.recent.find((job) => job.kind === 'identify_online');
       const running = result.active.some((job) => job.kind === 'identify_online');
@@ -963,15 +963,11 @@
             variant="primary"
             size="sm"
             disabled={searchBusy || !!loadError}
-            title="Search online (F)"
+            title="Look up tags (F)"
             onclick={findMatches}
           >
             <Icon name="search" size="xs" />
-            {selectedCount
-              ? 'Find matches'
-              : findCount === 1
-                ? 'Find a match'
-                : 'Find matches for ' + findCount.toLocaleString('en-GB')}
+            Look up tags ({findCount.toLocaleString('en-GB')})
           </Button>
         {/if}
       {/if}
@@ -992,7 +988,7 @@
     {@const all = activeOnlineJob.total_items}
     <div class="search-strip" role="status" aria-live="polite">
       <span class="search-text">
-        {activeOnlineJob.paused ? 'Search paused' : 'Searching online'}
+        {activeOnlineJob.paused ? 'Look-up paused' : 'Looking up tags'}
         {#if all != null}
           <span class="numeric"
             >{done.toLocaleString('en-GB')} of {all.toLocaleString('en-GB')} tracks</span
@@ -1013,7 +1009,7 @@
     {@const summary = searchSummary}
     <div class="search-strip done" role="status" aria-live="polite">
       <span class="search-text">
-        Search finished for <span class="numeric">{summary.searched.toLocaleString('en-GB')}</span>
+        Looked up tags for <span class="numeric">{summary.searched.toLocaleString('en-GB')}</span>
         {summary.searched === 1 ? 'track' : 'tracks'} ·
         <span class="numeric">{summary.review.toLocaleString('en-GB')}</span> to review ·
         <span class="numeric">{summary.noMatch.toLocaleString('en-GB')}</span> with no match

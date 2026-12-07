@@ -26,9 +26,9 @@ test('a scanned folder fills the table, and a selected track fills the inspector
   await expect(page.getByRole('heading', { name: 'No tracks yet' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add a music folder' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+  const sheet = page.getByRole('dialog', { name: 'Add music folder' });
   await sheet.getByRole('textbox', { name: 'Music folder' }).fill(musicFolder);
-  await sheet.getByRole('button', { name: 'Scan folder' }).click();
+  await sheet.getByRole('button', { name: 'Add music folder' }).click();
   await expect(sheet.getByRole('status')).toContainText('5 files: 5 added, 0 changed, 0 unchanged');
   await sheet.getByRole('button', { name: 'Close' }).click();
 
@@ -159,11 +159,11 @@ test('a folder that is not there is reported, and the library stays as it was', 
     page.getByRole('grid', { name: 'Tracks' }).getByText('Ada Marsh - First Light'),
   ).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Commands' }).fill('scan');
-  await page.getByRole('option', { name: 'Scan a music folder' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+  await page.getByRole('combobox', { name: 'Commands' }).fill('add music');
+  await page.getByRole('option', { name: 'Add music folder' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add music folder' });
   await sheet.getByRole('textbox', { name: 'Music folder' }).fill(`${musicFolder}-missing`);
-  await sheet.getByRole('button', { name: 'Scan folder' }).click();
+  await sheet.getByRole('button', { name: 'Add music folder' }).click();
 
   await expect(sheet.getByRole('alert')).toContainText('-missing');
   await sheet.getByRole('button', { name: 'Close' }).click();
@@ -1051,11 +1051,11 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   );
   await expect(section.getByText('Grid confidence')).toHaveCount(0);
 
-  await section.getByRole('button', { name: 'Accept Drop 1' }).click();
-  await expect(section.getByRole('button', { name: 'Accept Drop 1' })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Save Drop 1' }).click();
+  await expect(section.getByRole('button', { name: 'Save Drop 1' })).toHaveCount(0);
   await section.getByRole('button', { name: 'Dismiss Mix-in' }).click();
   await expect(section.getByRole('button', { name: 'Dismiss Mix-in' })).toHaveCount(0);
-  await expect(section.getByRole('button', { name: 'Accept Loop' })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Save Loop' })).toBeVisible();
 
   // A weak estimate leads with the warning and draws its guesses muted.
   await table.getByText('Ada Marsh - Second Wind').click();
@@ -1268,10 +1268,10 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
 
     const commandBox = page.getByRole('combobox', { name: 'Commands' });
     await commandBox.focus();
-    await page.getByRole('option', { name: 'Scan a music folder' }).click();
-    const scanSheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+    await page.getByRole('option', { name: 'Add music folder' }).click();
+    const scanSheet = page.getByRole('dialog', { name: 'Add music folder' });
     await scanSheet.getByRole('textbox', { name: 'Music folder' }).fill(activityFolder);
-    await scanSheet.getByRole('button', { name: 'Scan folder' }).click();
+    await scanSheet.getByRole('button', { name: 'Add music folder' }).click();
     await expect(scanSheet.getByRole('status')).toContainText('1 files:');
     await scanSheet.getByRole('button', { name: 'Close' }).click();
 
@@ -1280,10 +1280,10 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
     await expect(activity.getByText('No active jobs.')).toBeVisible({ timeout: 10_000 });
 
     const recentList = activity.getByRole('list', { name: 'Recent jobs' });
-    await expect(recentList.getByRole('listitem', { name: 'Scan crate-batch' })).toContainText(
+    await expect(recentList.getByRole('listitem', { name: 'Reading crate-batch' })).toContainText(
       'Completed',
     );
-    await expect(recentList.getByRole('listitem', { name: 'Identify audio files' })).toContainText(
+    await expect(recentList.getByRole('listitem', { name: 'Reading new tracks' })).toContainText(
       'Completed',
     );
 
@@ -1650,7 +1650,7 @@ test('a batch of 50 mixed files goes from untagged to tagged in Prep using the k
         await firstTrack.press('Enter');
         await expect(prep.getByRole('button', { name: 'Back to tracks' })).toBeFocused();
       }
-      const acceptArtist = prep.getByRole('button', { name: 'Accept Artist' });
+      const acceptArtist = prep.getByRole('button', { name: 'Save Artist' });
       if (width === 760) {
         // A short window scrolls the review; Tab reaches the suggestion and brings it into view.
         for (

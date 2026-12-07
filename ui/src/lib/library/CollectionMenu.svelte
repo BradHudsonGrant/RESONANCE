@@ -328,10 +328,10 @@
         <span class="item-label">
           {#if trackIds.length > 1 && onlineTargets.length > 0}
             {onlineTargets.length === 1
-              ? 'Look up 1 track online'
-              : `Look up ${onlineTargets.length.toLocaleString('en-GB')} tracks online`}
+              ? 'Look up tags for 1 track'
+              : `Look up tags for ${onlineTargets.length.toLocaleString('en-GB')} tracks`}
           {:else}
-            Look up online
+            Look up tags
           {/if}
         </span>
       </button>

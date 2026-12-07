@@ -22,14 +22,16 @@ describe('Button', () => {
   it('is a button named by its label, and a disabled one cannot be pressed', () => {
     specimen();
 
-    expect(screen.getByRole('button', { name: 'Identify' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Look up tags' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('button', { name: 'Unavailable' })).toHaveProperty('disabled', true);
   });
 
   it('does not submit a form it happens to sit in', () => {
     specimen();
 
-    expect(screen.getByRole('button', { name: 'Identify' }).getAttribute('type')).toBe('button');
+    expect(screen.getByRole('button', { name: 'Look up tags' }).getAttribute('type')).toBe(
+      'button',
+    );
   });
 
   it('reports its pressed state when active and renders circular and select variants', () => {

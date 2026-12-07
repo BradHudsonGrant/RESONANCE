@@ -22,7 +22,7 @@ Until its milestone, a space is not in the sidebar, its key does nothing and the
 
 | Job | Where it lives |
 | --- | --- |
-| Add folders, choose subfolders | Settings > Sources, and the Library sidebar |
+| Add folders, choose subfolders | Settings > Music folders, and the Library sidebar |
 | Browse, search, filter, collections | Library |
 | New tracks, identify, fix tags, quality flags, duplicates, missing files | Prep (the same tools are also on any track in Library) |
 | Track details, grid and cue editing, replace | Inspector, expandable to a full track view |
@@ -131,7 +131,7 @@ One component does this, `Provenance.svelte`. Every data field uses it.
 
 ## Names
 
-Use plain words: Library, Prep, Sets, Mix, Replay, Activity, Settings, Collections, Coach, Replace, Organise, Identify.
+Use plain words: Library, Prep, Sets, Mix, Replay, Activity, Settings, Collections, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
 
 Prep replaces the brief's Inbox and Replay replaces its Review ([#49](https://github.com/BradHudsonGrant/RESONANCE/issues/49)). The boards' own navigation names, such as Discover, Transitions, Set Builder, Practice, Listen and Explore, are not used.
 
