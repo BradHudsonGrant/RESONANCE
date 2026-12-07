@@ -58,7 +58,7 @@ A 24 px columns button sits in the header cell above the row actions, and right-
 - A search field at the top. Typing narrows the list by column name.
 - The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
 - Each column is a `menuitemcheckbox`. Title is always ticked and cannot be cleared.
-- Under the list, "Wrap long text" as a checkbox, and "Reset to default", which puts back the five columns, their widths, library order and no wrap.
+- Under the list, "Wrap long text" as a checkbox, and "Reset to default", which puts back the default columns, their widths, library order and no wrap.
 
 The menu takes focus on its first item, and `ArrowDown`, `ArrowUp`, `Home` and `End` move through it. `Escape` closes it and gives focus back to the button or the header that opened it. A ticked or cleared column changes the table at once and the menu stays open.
 
@@ -78,7 +78,7 @@ Every column has a 6 px resize handle on its right edge, a `separator` in the ta
 
 ### Sort
 
-A click on a header, or `Enter` on it, sorts by that column, then reverses it, then goes back to library order. `Shift` with either adds the column as the secondary sort, which orders the tracks that tie on the first, and cycles it the same way without touching the first. `#` reverses library order, and sorting by it clears any other sort. Empty values go last in both directions. Path and Folder both sort by folder and then by file, which is the library order. Artwork does not sort.
+A click on a header, or `Enter` on it, sorts by that column, then reverses it, then goes back to library order. `Shift` with either adds the column as the secondary sort, which orders the tracks that tie on the first, and cycles it the same way without touching the first. Empty values go last in both directions. Path and Folder both sort by folder and then by file, which is the library order. Artwork does not sort.
 
 ### Density and wrap
 
