@@ -28,6 +28,8 @@
     search?: string;
     showExamples?: boolean;
     onblur?: () => void;
+    /** Moves on to the tracks the text found. */
+    onresults?: () => void;
     /** Reads a `/` filter in the core. */
     parseFilter?: (text: string) => Promise<DescribedFilter>;
     onsearch?: (text: string) => void;
@@ -40,6 +42,7 @@
     search = '',
     showExamples = true,
     onblur,
+    onresults,
     parseFilter,
     onsearch,
     onfilter,
@@ -63,6 +66,8 @@
   let query = $state('');
   let lastSearchProp = '';
   let focused = $state(false);
+  /** Escape closed the suggestions. Typing opens them again. */
+  let dismissed = $state(false);
   let active = $state(0);
 
   $effect(() => {
@@ -129,7 +134,9 @@
     if (!trimmed) return commands;
     return commands.filter((command) => command.name.toLowerCase().includes(trimmed));
   });
-  const open = $derived(focused && (slashMode || query.trim() === '' || matching.length > 0));
+  const open = $derived(
+    focused && !dismissed && (slashMode || query.trim() === '' || matching.length > 0),
+  );
 
   // A filter read after the text was typed turns the list's note into a command, so the
   // highlight moves onto it.
@@ -152,6 +159,7 @@
 
   function reset() {
     focused = true;
+    dismissed = false;
     active = nextRunnable(0, 1);
   }
 
@@ -193,6 +201,7 @@
   function startExample(text: string) {
     query = `/ ${text}`;
     focused = true;
+    dismissed = false;
     active = 0;
     void readFilter(text);
     const el = document.getElementById(inputId) as HTMLInputElement | null;
@@ -203,17 +212,27 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!open) return;
+      if (!open) {
+        if (event.key === 'ArrowUp' || slashMode || !onresults) return;
+        event.preventDefault();
+        onresults();
+        return;
+      }
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
       active = nextRunnable(active + step, step);
     } else if (event.key === 'Enter') {
-      if (!open || active < 0) return;
-      event.preventDefault();
-      choose(matching[active]);
+      if (open && active >= 0) {
+        event.preventDefault();
+        choose(matching[active]);
+      } else if (!slashMode && query.trim() !== '' && onresults) {
+        event.preventDefault();
+        onresults();
+      }
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      clearAndBlur();
+      if (open && query.trim() !== '') dismissed = true;
+      else clearAndBlur();
     }
   }
 </script>

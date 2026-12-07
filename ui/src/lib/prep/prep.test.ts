@@ -329,6 +329,31 @@ describe('Prep', () => {
     expect(titles()).toEqual(before);
   });
 
+  it('focuses the open track once loaded, unless focus has moved meanwhile', async () => {
+    const items = [makeItem(0), makeItem(1)];
+    const first = render(Prep, {
+      client: makeClient(items),
+      takeFocus: true,
+      resumeTrackId: items[1]!.track.id,
+    });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelectorAll('.track-name')[1]),
+    );
+    first.unmount();
+
+    const client = makeClient(items);
+    const order = await client.prepOrder({}, null, null);
+    let loaded: (value: typeof order) => void = () => {};
+    client.prepOrder.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)));
+    render(Prep, { client, takeFocus: true });
+    const filter = screen.getByRole('combobox', { name: 'Filter tracks' });
+    filter.focus();
+    loaded(order);
+    await waitFor(() => expect(document.querySelectorAll('.track-name')).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(filter);
+  });
+
   it('sorts by status with work first, then the other way', async () => {
     const items = [makeItem(0, 'done'), makeItem(1, 'not_searched'), makeItem(2)];
     const client = makeClient(items);

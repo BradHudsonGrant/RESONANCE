@@ -1398,6 +1398,51 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
   }
 });
 
+test('a search, a pick, a preview and a round trip through Prep need no mouse', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  await expect(table).toBeVisible({ timeout: 10_000 });
+  const search = page.getByRole('combobox', { name: 'Commands' });
+  const selectedRow = table.locator('[role="row"][aria-selected="true"]');
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('First Light');
+  await page.keyboard.press('Enter');
+  await expect(table).toBeFocused();
+  await expect(selectedRow).toContainText('First Light');
+
+  await page.keyboard.press('Space');
+  const player = page.getByRole('contentinfo', { name: 'Player' });
+  await expect(player).toContainText('First Light');
+  await page.keyboard.press('Space');
+
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-active="true"] .track-name')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const open = page.locator('[data-active="true"] .track-name');
+  const openName = await open.textContent();
+  await page.keyboard.press('1');
+  await expect(table).toBeFocused();
+  await expect(selectedRow).toContainText('First Light');
+  await page.keyboard.press('2');
+  await expect(open).toBeFocused();
+  await expect(open).toHaveText(openName ?? '');
+  await page.keyboard.press('1');
+  await expect(table).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Control+2');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('1');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+});
+
 test('a large rename in Activity pauses, holds its place, resumes and finishes', async ({
   page,
 }) => {

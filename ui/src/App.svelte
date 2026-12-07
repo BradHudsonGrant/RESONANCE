@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, tick } from 'svelte';
+  import { flushSync, tick, untrack } from 'svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
 
   import Sheet from './lib/design/Sheet.svelte';
@@ -282,6 +282,36 @@
   let sourcesRevision = $state(0);
   let mixPlaying = $state(false);
   let searchText = $state('');
+  let library = $state<Library>();
+  let prepTrackId = $state<number | null>(null);
+
+  // A space is rebuilt each time it opens, so its list is told to take focus, unless focus belongs
+  // in the search box.
+  let listTakesFocus = $state(false);
+  let shownSpace: SpaceName = 'Library';
+  let lastInSearch = false;
+  $effect.pre(() => {
+    const next = space;
+    untrack(() => {
+      if (next === shownSpace) return;
+      shownSpace = next;
+      const inSearch = document.activeElement?.id === commandInput;
+      const keepSearch =
+        next === 'Library' && searchText.trim() !== '' && (inSearch || lastInSearch);
+      listTakesFocus = !keepSearch;
+      if (keepSearch && !inSearch) {
+        void tick().then(() => document.getElementById(commandInput)?.focus());
+      }
+    });
+  });
+
+  /** Goes from the search box to what it found, once the newest text has been searched. */
+  async function enterResults() {
+    if (space !== 'Library') return;
+    await pages.settled();
+    await tick();
+    if (document.activeElement?.id === commandInput) library?.enterRows();
+  }
   let collections = $state<LibraryCollection[]>([]);
   let activeCollectionId = $state<number | null>(null);
   let activeViewId = $state<number | null>(null);
@@ -1007,7 +1037,13 @@
     {/if}
   </div>
 
-  <div class="workspace" class:tagging={space === 'Prep' && !prepPaletteOpen}>
+  <div
+    class="workspace"
+    class:tagging={space === 'Prep' && !prepPaletteOpen}
+    onfocusin={(event) => {
+      if (space === 'Library') lastInSearch = (event.target as Element).id === commandInput;
+    }}
+  >
     {#if shellStage >= 2 && (space !== 'Prep' || prepPaletteOpen)}
       <CommandBar
         {commands}
@@ -1015,6 +1051,7 @@
         search={space === 'Prep' ? '' : searchText}
         showExamples={space !== 'Prep'}
         onblur={() => (prepPaletteOpen = false)}
+        onresults={() => void enterResults()}
         parseFilter={(text) => filters.parse(text)}
         onsearch={(text) => {
           if (space === 'Prep' && text.trim()) space = 'Library';
@@ -1060,10 +1097,15 @@
               onrename={openRename}
               onpreview={previewTrack}
               onfocustrack={(item) => void preview.focus(item.id)}
+              resumeTrackId={prepTrackId}
+              takeFocus={listTakesFocus}
+              onactivechange={(id) => (prepTrackId = id)}
             />
           {/await}
         {:else}
           <Library
+            bind:this={library}
+            takeFocus={listTakesFocus}
             {pages}
             {overviews}
             {filters}
