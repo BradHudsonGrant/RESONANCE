@@ -428,6 +428,10 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(genre.getByRole('button', { name: 'Genre' })).toBeFocused();
 
   const width = table.getByRole('separator', { name: 'Width of Genre' });
+  const grab = (await width.boundingBox())!;
+  const edge = (await genre.boundingBox())!;
+  expect(edge.x + edge.width - grab.x).toBeGreaterThanOrEqual(4);
+  expect(grab.x + grab.width - (edge.x + edge.width)).toBeGreaterThanOrEqual(4);
   await expect(width).toHaveAttribute('aria-valuenow', '140');
   await width.focus();
   await page.keyboard.press('ArrowRight');
@@ -804,6 +808,13 @@ test('selecting, selecting all and clearing never move the table or the selectio
   await page.keyboard.press('Escape');
   await expect(selection).toBeHidden();
   expect(await tableBoxes()).toEqual(before);
+
+  // A click in the corner of the cell, off the drawn box, still ticks.
+  await rows.nth(2).click({ position: { x: 3, y: 2 } });
+  await expect(clickedTick).toBeChecked();
+  await rows.nth(2).click({ position: { x: 28, y: 30 } });
+  await expect(clickedTick).not.toBeChecked();
+  await expect(selection).toBeHidden();
 
   const place = { position: { x: 200, y: 10 } };
   await rows.nth(0).click(place);

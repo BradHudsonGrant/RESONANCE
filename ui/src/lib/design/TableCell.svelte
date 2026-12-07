@@ -58,7 +58,9 @@
   }
 
   .compact {
+    position: relative;
     display: flex;
+    align-self: stretch;
     align-items: center;
     justify-content: center;
     padding: 0 var(--space-1);

@@ -16,7 +16,7 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 
 | Column   | Width                     | Drawn as                                                            | Drops                                    | Built in                  |
 | -------- | ------------------------- | ------------------------------------------------------------------- | ---------------------------------------- | ------------------------- |
-| Tick box | 30 px                     | 16 px box, 3 px corners, control border                             | never                                    | #52                       |
+| Tick box | 30 px                     | 16 px box, 3 px corners, control border. The whole 30 px cell ticks, at the full row height                           | never                                    | #52                       |
 | Artwork  | 44 px                     | The cover at 24 px with 4 px corners (`--thumb-row-radius`), Surface 2 where there is none. The whole cell plays | never                                    | M6 |
 | Title    | `minmax(150px, 1.8fr)`    | 13 px sans 500, Text, cut with an ellipsis                          | never                                    | #52                       |
 | Waveform | 140 px                    | `Waveform mode="inline"`, from the overview kept by audio hash      | in the chooser under Audio, off by default | #52, overviews in M5      |
@@ -66,7 +66,7 @@ The menu takes focus on its first item, and `ArrowDown`, `ArrowUp`, `Home` and `
 
 A header can be dragged left or right to move its column, and a 2 px line in Text shows where it will land. With a header focused, `Alt+Left` and `Alt+Right` move it one place.
 
-Every column has a 6 px resize handle on its right edge, a `separator` in the tab order with its width as its value. Dragging it, or `ArrowLeft` and `ArrowRight` while it has focus (8 px a step, 1 px with `Shift`), sets the width between 40 and 640 px. A double click, or `Enter` on the handle, fits the column to its widest value in view. Title and Artist share the room the other columns leave until the user gives them a width.
+Every column has a 9 px resize handle over its right edge, 4 px either side of its line and the full height of the header. It covers only the padding between two labels, so the sort buttons keep their clicks. It is a `separator` in the tab order with its width as its value. Dragging it, or `ArrowLeft` and `ArrowRight` while it has focus (8 px a step, 1 px with `Shift`), sets the width between 40 and 640 px. A double click, or `Enter` on the handle, fits the column to its widest value in view. Title and Artist share the room the other columns leave until the user gives them a width.
 
 ### Column states
 
