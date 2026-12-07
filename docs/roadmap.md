@@ -170,7 +170,7 @@ First, the bugs and the measure:
 Then the fixes that need no new structure:
 
 - [ ] One plain name for each action ([#235](https://github.com/BradHudsonGrant/RESONANCE/issues/235))
-- [ ] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236))
+- [x] Sheets and popovers close on a click outside ([#236](https://github.com/BradHudsonGrant/RESONANCE/issues/236)). Evidence: merged in [#283](https://github.com/BradHudsonGrant/RESONANCE/pull/283); `sheet.test.ts` and the browser tests check clicks outside, Escape and typed text
 - [ ] The app's own context menus everywhere ([#237](https://github.com/BradHudsonGrant/RESONANCE/issues/237))
 - [ ] Artwork on by default, no Status or # column ([#238](https://github.com/BradHudsonGrant/RESONANCE/issues/238)), and fit columns ([#239](https://github.com/BradHudsonGrant/RESONANCE/issues/239))
 - [ ] The A to B dock leaves Library ([#240](https://github.com/BradHudsonGrant/RESONANCE/issues/240))
