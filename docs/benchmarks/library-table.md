@@ -471,3 +471,16 @@ Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Headless Edge at 2
 A trace of the always loaded table put a 64 ms task in the GPU process beside a 57 ms shader compile. The change: above 4 px a millisecond, about 120 rows a second, the rows leave their covers out, and they load 100 ms after the table slows down.
 
 Conclusion: the fling holds the budget with artwork in every row. Jumps miss it as they did before, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries.
+
+## 7 December 2026, larger click areas ([#273](https://github.com/BradHudsonGrant/RESONANCE/issues/273))
+
+The same machine, method and library as the artwork run above, 3 runs each.
+
+| Table | Pass | Median frame | 99th percentile | Longest frame | Missed frames |
+| --- | --- | --- | --- | --- | --- |
+| Before | Fling | 6.1 ms | 6.2 to 12.1 ms | 12.2 to 18.2 ms | 1 to 22 |
+| After | Fling | 6.1 ms | 6.2 to 6.4 ms | 6.3 to 12.2 ms | 0 to 5 |
+| Before | Jumps | 6.1 ms | 18.2 to 18.3 ms | 18.3 to 24.3 ms | 248 to 268 |
+| After | Jumps | 6.2 to 12.0 ms | 18.3 ms | 24.3 to 24.4 ms | 289 to 322 |
+
+Conclusion: the fling holds the budget. 1 of the 3 flings before the change had an 18.2 ms frame, the first after the core started. Jumps miss about 40 more of their 600 frames and still miss the budget, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries.

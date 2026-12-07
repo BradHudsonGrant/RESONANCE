@@ -603,7 +603,7 @@
       `:scope > [role='row'] > :nth-child(${at + 2})`,
     );
     const headerCell = head?.querySelector<HTMLElement>(`[data-column="${CSS.escape(column.id)}"]`);
-    let widest = headerCell?.parentElement?.scrollWidth ?? 0;
+    let widest = headerCell?.parentElement?.clientWidth ?? 0;
     for (const cell of cells) widest = Math.max(widest, cell.scrollWidth);
     void saveWidth(column, widest + 2);
   }
@@ -1559,6 +1559,13 @@
     cursor: pointer;
   }
 
+  /* The whole cell ticks, so a near miss never plays or selects the row. */
+  .tick::before {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
   .tick.filled {
     border-color: var(--color-text);
     background: var(--color-text);
@@ -1715,20 +1722,26 @@
     outline: var(--focus-ring-width) solid var(--color-focus);
   }
 
+  /* A resize handle reaches into the next column, so a header cell does not clip it. */
+  .head :global([role='columnheader']) {
+    overflow: visible;
+  }
+
   .resize {
     position: absolute;
-    top: var(--space-1-5);
-    right: calc(var(--space-2) * -1);
-    bottom: var(--space-1-5);
-    width: var(--space-1-5);
+    top: 0;
+    right: calc((var(--space-2) + var(--space-1)) * -1);
+    bottom: 0;
+    z-index: 1;
+    width: calc(2 * var(--space-1) + var(--border-width));
     cursor: col-resize;
   }
 
   .resize::after {
     position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    top: var(--space-1-5);
+    right: var(--space-1);
+    bottom: var(--space-1-5);
     width: var(--border-width);
     background: transparent;
     content: '';
