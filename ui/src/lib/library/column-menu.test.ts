@@ -76,6 +76,27 @@ describe('column chooser', () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 
+  it('fits the columns once, or keeps them fitted', async () => {
+    const onchange = vi.fn();
+    const onfit = vi.fn();
+    render(ColumnMenu, {
+      props: {
+        open: true,
+        anchor,
+        layout: DEFAULT_TABLE_LAYOUT,
+        onchange,
+        onfit,
+        onclose: vi.fn(),
+      },
+    });
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Fit columns' }));
+    expect(onfit).toHaveBeenCalledOnce();
+    const keep = screen.getByRole('menuitemcheckbox', { name: 'Keep columns fitted' });
+    expect(keep.getAttribute('aria-checked')).toBe('false');
+    await fireEvent.click(keep);
+    expect(onchange).toHaveBeenCalledExactlyOnceWith({ kind: 'set_keep_fitted', keep: true });
+  });
+
   it('narrows the list as the user types and sends each change', async () => {
     const onchange = vi.fn();
     render(ColumnMenu, {

@@ -1979,12 +1979,22 @@ pub struct LibraryTableLayout {
     /// Every column the chooser offers, shown or not, in chooser order.
     pub available: Vec<TableColumn>,
     pub wrap: bool,
+    /// Whether the table fits its columns again when its width or its columns change.
+    pub keep_fitted: bool,
     /// Primary sort first. Empty means library order.
     pub sort: Vec<TableSortKey>,
     /// Column ids in the order they give way on a narrow table.
     pub drop_order: Vec<String>,
     pub min_width_px: u16,
     pub max_width_px: u16,
+}
+
+/// The width a column's widest value in view takes, its header included.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MeasuredColumn {
+    pub column: String,
+    pub width_px: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -2006,6 +2016,13 @@ pub enum TableLayoutChange {
         #[serde(default)]
         #[ts(optional = nullable)]
         width_px: Option<u16>,
+    },
+    /// Sizes the columns to their widest values in view. Title and artist share the rest.
+    Fit {
+        widest: Vec<MeasuredColumn>,
+    },
+    SetKeepFitted {
+        keep: bool,
     },
     SetWrap {
         wrap: bool,

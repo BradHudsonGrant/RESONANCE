@@ -70,6 +70,13 @@ fn core_change(change: TableLayoutChange) -> Result<LayoutChange, ApiError> {
             column: column(&id)?,
             width_px,
         },
+        TableLayoutChange::Fit { widest } => LayoutChange::Fit(
+            widest
+                .into_iter()
+                .map(|measured| Ok((column(&measured.column)?, measured.width_px)))
+                .collect::<Result<_, ApiError>>()?,
+        ),
+        TableLayoutChange::SetKeepFitted { keep } => LayoutChange::SetKeepFitted(keep),
         TableLayoutChange::SetWrap { wrap } => LayoutChange::SetWrap(wrap),
         TableLayoutChange::Sort { column: id, add } => LayoutChange::Sort {
             column: SortColumn::from_id(&id).ok_or_else(|| {
@@ -130,6 +137,7 @@ fn describe(layout: &TableLayout, tags: Vec<TagField>) -> LibraryTableLayout {
             .collect(),
         available: offered.into_iter().map(entry).collect(),
         wrap: layout.wrap,
+        keep_fitted: layout.keep_fitted,
         sort: layout
             .sort
             .iter()

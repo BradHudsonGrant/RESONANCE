@@ -15,6 +15,10 @@ columns: Array<TableColumn>,
  */
 available: Array<TableColumn>, wrap: boolean, 
 /**
+ * Whether the table fits its columns again when its width or its columns change.
+ */
+keep_fitted: boolean, 
+/**
  * Primary sort first. Empty means library order.
  */
 sort: Array<TableSortKey>, 

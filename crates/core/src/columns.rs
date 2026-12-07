@@ -283,6 +283,13 @@ impl LibraryColumn {
         }
     }
 
+    fn fits_its_values(self) -> bool {
+        !matches!(
+            self,
+            Self::Title | Self::Artist | Self::Artwork | Self::Waveform
+        )
+    }
+
     /// The width a flexible column never drops below, and the room a fixed one needs.
     pub fn floor_width(self) -> u16 {
         match self {
@@ -443,6 +450,8 @@ pub struct SortKey {
 pub struct TableLayout {
     pub columns: Vec<ShownColumn>,
     pub wrap: bool,
+    /// Whether the table fits its columns again when its width or its columns change.
+    pub keep_fitted: bool,
     /// Empty means library order.
     pub sort: Vec<SortKey>,
 }
@@ -459,13 +468,14 @@ impl Default for TableLayout {
                 })
                 .collect(),
             wrap: false,
+            keep_fitted: false,
             sort: Vec::new(),
         }
     }
 }
 
 /// One change the user makes to the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutChange {
     /// Show a hidden column at the end, or hide a shown one.
     Toggle(LibraryColumn),
@@ -474,11 +484,15 @@ pub enum LayoutChange {
         column: LibraryColumn,
         to: usize,
     },
-    /// Set a column's width, or put back its default with `None`.
+    /// Set a column's width, or put back its default with `None`. The width is the user's own, so
+    /// the table stops fitting itself.
     Resize {
         column: LibraryColumn,
         width_px: Option<u16>,
     },
+    /// Size the columns to their widest values in view, as measured on screen.
+    Fit(Vec<(LibraryColumn, u16)>),
+    SetKeepFitted(bool),
     SetWrap(bool),
     /// A header click. `add` is a Shift click, which adds or changes the secondary sort.
     Sort {
@@ -491,10 +505,16 @@ pub enum LayoutChange {
 impl TableLayout {
     /// Builds a layout from stored parts, dropping anything this build does not know and
     /// putting back the title if it is missing.
-    pub fn from_stored(columns: Vec<ShownColumn>, wrap: bool, sort: Vec<SortKey>) -> Self {
+    pub fn from_stored(
+        columns: Vec<ShownColumn>,
+        wrap: bool,
+        keep_fitted: bool,
+        sort: Vec<SortKey>,
+    ) -> Self {
         let mut layout = Self {
             columns: Vec::new(),
             wrap,
+            keep_fitted,
             sort: Vec::new(),
         };
         for shown in columns {
@@ -562,13 +582,31 @@ impl TableLayout {
             LayoutChange::Resize { column, width_px } => {
                 if let Some(at) = self.position(column) {
                     self.columns[at].width_px = width_px.map(clamp_width);
+                    self.keep_fitted = false;
                 }
             }
+            LayoutChange::Fit(widest) => self.fit(&widest),
+            LayoutChange::SetKeepFitted(keep) => self.keep_fitted = keep,
             LayoutChange::SetWrap(wrap) => self.wrap = wrap,
             LayoutChange::Sort { column, add } => self.sort_by(column, add),
             LayoutChange::Reset => *self = Self::default(),
         }
         *self != before
+    }
+
+    /// Title and artist go back to sharing what the others leave, and a picture takes its default
+    /// width. A column the table is too narrow to show was not measured and keeps its width, so it
+    /// cannot come and go as the table fits itself.
+    fn fit(&mut self, widest: &[(LibraryColumn, u16)]) {
+        for shown in &mut self.columns {
+            if !shown.column.fits_its_values() {
+                shown.width_px = None;
+            } else if let Some((_, width)) =
+                widest.iter().find(|(column, _)| *column == shown.column)
+            {
+                shown.width_px = Some(clamp_width(*width));
+            }
+        }
     }
 
     /// The title stays: a table that cannot name its tracks is no use.
@@ -832,6 +870,51 @@ mod tests {
     }
 
     #[test]
+    fn fitting_sizes_the_text_columns_and_leaves_title_and_artist_to_share() {
+        let mut layout = TableLayout::default();
+        layout.apply(LayoutChange::Toggle(LibraryColumn::Genre));
+        layout.apply(LayoutChange::Toggle(LibraryColumn::Comment));
+        layout.apply(LayoutChange::Resize {
+            column: LibraryColumn::Title,
+            width_px: Some(500),
+        });
+        layout.apply(LayoutChange::Resize {
+            column: LibraryColumn::Comment,
+            width_px: Some(300),
+        });
+        layout.apply(LayoutChange::Fit(vec![
+            (LibraryColumn::Artwork, 90),
+            (LibraryColumn::Title, 220),
+            (LibraryColumn::Bpm, 12),
+            (LibraryColumn::Genre, 96),
+            (LibraryColumn::Album, 100),
+        ]));
+
+        let width = |column| layout.columns[layout.position(column).unwrap()].width_px;
+        assert_eq!(width(LibraryColumn::Artwork), None);
+        assert_eq!(width(LibraryColumn::Title), None);
+        assert_eq!(width(LibraryColumn::Bpm), Some(MIN_COLUMN_WIDTH_PX));
+        assert_eq!(width(LibraryColumn::Genre), Some(96));
+        assert_eq!(width(LibraryColumn::Comment), Some(300));
+        assert_eq!(layout.position(LibraryColumn::Album), None);
+    }
+
+    #[test]
+    fn a_width_set_by_hand_stops_the_table_fitting_itself() {
+        let mut layout = TableLayout::default();
+        assert!(!layout.keep_fitted);
+        layout.apply(LayoutChange::SetKeepFitted(true));
+        layout.apply(LayoutChange::Fit(vec![(LibraryColumn::Bpm, 60)]));
+        layout.apply(LayoutChange::Toggle(LibraryColumn::Genre));
+        assert!(layout.keep_fitted);
+        layout.apply(LayoutChange::Resize {
+            column: LibraryColumn::Bpm,
+            width_px: Some(80),
+        });
+        assert!(!layout.keep_fitted);
+    }
+
+    #[test]
     fn a_click_sorts_up_then_down_then_back_to_library_order() {
         let mut layout = TableLayout::default();
         let bpm = SortColumn::Column(LibraryColumn::Bpm);
@@ -977,6 +1060,7 @@ mod tests {
                 shown(LibraryColumn::Genre, 2),
             ],
             true,
+            false,
             vec![
                 SortKey {
                     column: SortColumn::Column(LibraryColumn::Genre),

@@ -428,6 +428,7 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
     }
   ],
   "wrap": false,
+  "keep_fitted": false,
   "sort": [],
   "drop_order": [],
   "min_width_px": 40,

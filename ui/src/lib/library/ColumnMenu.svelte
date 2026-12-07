@@ -20,6 +20,8 @@
     filterColumn?: FilterField | null;
     onfilter?: (column: string) => void;
     onchange: (change: TableLayoutChange) => void;
+    /** Sizes every column to its values in view. */
+    onfit?: () => void;
     /** Gets focus back when the menu closes. */
     returnFocus?: HTMLElement | null;
     opener?: HTMLElement | null;
@@ -34,6 +36,7 @@
     filterColumn = null,
     onfilter,
     onchange,
+    onfit,
     returnFocus = null,
     opener = null,
     onclose,
@@ -139,6 +142,25 @@
       {/each}
     </div>
     <div class="footer">
+      {#if onfit}
+        <button type="button" class="item" role="menuitem" tabindex={-1} onclick={onfit}>
+          <span class="box blank" aria-hidden="true"></span>
+          <span class="name">Fit columns</span>
+        </button>
+        <button
+          type="button"
+          class="item"
+          role="menuitemcheckbox"
+          aria-checked={layout.keep_fitted}
+          tabindex={-1}
+          onclick={() => onchange({ kind: 'set_keep_fitted', keep: !layout.keep_fitted })}
+        >
+          <span class={['box', { ticked: layout.keep_fitted }]} aria-hidden="true">
+            {#if layout.keep_fitted}<Icon name="check" size={11} />{/if}
+          </span>
+          <span class="name">Keep columns fitted</span>
+        </button>
+      {/if}
       <button
         type="button"
         class="item"
