@@ -165,6 +165,12 @@ export class TrackPages {
     for (const resolve of waiters) resolve();
   }
 
+  /** Resolves once the rows match the query, at once when they already do. */
+  settled(): Promise<void> {
+    if (this.#activeQueryLoop === null) return Promise.resolve();
+    return new Promise((resolve) => this.#queryWaiters.push(resolve));
+  }
+
   /**
    * Re-reads the pages currently held in memory without clearing rows or selection, so live source
    * updates and watcher events refresh the table in place.

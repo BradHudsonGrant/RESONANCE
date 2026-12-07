@@ -2,7 +2,7 @@
 
 The Mix space is the live two-deck screen: `Mix.svelte`, `Waveform.svelte` and `renderer.ts` in `ui/src/lib/mix/`, with `Deck.svelte` from [#51](https://github.com/BradHudsonGrant/RESONANCE/issues/51). [#52](https://github.com/BradHudsonGrant/RESONANCE/issues/52) restyles the M0 spike to the tokens and components. M7 adds the full decks and mixer, M8 the coach and M12 the stems.
 
-It uses the same `Deck` and `Waveform` as the dock. In the other spaces the dock shows the two decks as cards with the crossfade between them. In Mix the workspace holds the full decks and the dock folds away, so the scrolling waveforms aren't shown twice.
+It uses `Deck` and `Waveform`. The decks and their mixer show only here.
 
 ## Layout
 
@@ -33,7 +33,7 @@ Two lanes, each 110 px tall, stacked in a card with 10 px corners on Background 
 
 - Played bars are in Text and bars still to play in Text 2.
 - Beats are 1 px lines in Border, and every fourth bar's downbeat in control border.
-- The playhead stands still: a 1 px line in the accent with a 5 px square cap, as in the dock.
+- The playhead stands still: a 1 px line in the accent with a 5 px square cap.
 
 Nothing in the page changes per frame. Playhead and meter data arrive over the binary channel (`frames.ts`) up to 60 times a second and are extrapolated to the display rate. The budget is a 99th-percentile frame time of 8 ms or less at 120 Hz ([#46](https://github.com/BradHudsonGrant/RESONANCE/issues/46)). The dot wave pauses while Mix is playing.
 
@@ -41,7 +41,7 @@ Nothing in the page changes per frame. Playhead and meter data arrive over the b
 
 Each deck is `Deck variant="full"` in a card with 10 px corners, framed by focus brackets when it has the keyboard.
 
-- The header matches the dock card: a 34 px letter badge, 60 px artwork, the title in 20 px Space Grotesk 600 and the artist in 14 px Text 2.
+- The header: a 34 px letter badge, 60 px artwork, the title in 20 px Space Grotesk 600 and the artist in 14 px Text 2.
 - Four 22 px mono pills: tempo with its pitch change (`128.0 BPM`, `+0.0%`), key (`8A · A min`), loudness (`-7.4 LUFS`, from M5) and time left over total time.
 - Play, Cue, Sync and Keylock buttons, 34 px tall. Play is inverted while playing. Under them, an overview scrub bar.
 - From M7, a three-band EQ, a filter, crossfader assignment and two level meters made of 2 px segments in Text 2 and Text, with only the clip light in the accent.

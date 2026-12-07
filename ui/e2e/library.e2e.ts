@@ -26,9 +26,9 @@ test('a scanned folder fills the table, and a selected track fills the inspector
   await expect(page.getByRole('heading', { name: 'No tracks yet' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add a music folder' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+  const sheet = page.getByRole('dialog', { name: 'Add music folder' });
   await sheet.getByRole('textbox', { name: 'Music folder' }).fill(musicFolder);
-  await sheet.getByRole('button', { name: 'Scan folder' }).click();
+  await sheet.getByRole('button', { name: 'Add music folder' }).click();
   await expect(sheet.getByRole('status')).toContainText('5 files: 5 added, 0 changed, 0 unchanged');
   await sheet.getByRole('button', { name: 'Close' }).click();
 
@@ -159,11 +159,11 @@ test('a folder that is not there is reported, and the library stays as it was', 
     page.getByRole('grid', { name: 'Tracks' }).getByText('Ada Marsh - First Light'),
   ).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Commands' }).fill('scan');
-  await page.getByRole('option', { name: 'Scan a music folder' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+  await page.getByRole('combobox', { name: 'Commands' }).fill('add music');
+  await page.getByRole('option', { name: 'Add music folder' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add music folder' });
   await sheet.getByRole('textbox', { name: 'Music folder' }).fill(`${musicFolder}-missing`);
-  await sheet.getByRole('button', { name: 'Scan folder' }).click();
+  await sheet.getByRole('button', { name: 'Add music folder' }).click();
 
   await expect(sheet.getByRole('alert')).toContainText('-missing');
   await sheet.getByRole('button', { name: 'Close' }).click();
@@ -189,7 +189,7 @@ test('subfolder toggles update the library, and a watched source picks up new an
   await card.getByRole('checkbox', { name: 'Include Garage' }).click();
   await expect(card).toContainText('3 tracks');
   await expect(card).toContainText('1 off');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
 
   await expect(page.getByText('3 tracks', { exact: true })).toBeVisible();
   const table = page.getByRole('grid', { name: 'Tracks' });
@@ -207,7 +207,7 @@ test('subfolder toggles update the library, and a watched source picks up new an
     await page.getByRole('button', { name: 'Settings' }).click();
     await card.getByRole('checkbox', { name: 'Include Garage' }).click();
     await expect(card).toContainText('6 tracks');
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close' }).click();
 
     await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
     await expect(table.getByText('Kofi Bell - Third Rail')).toBeVisible();
@@ -274,13 +274,13 @@ test('instant search, filter drawer, favourites and column sorting filter the re
   await expect(table.getByText('Ada Marsh - Second Wind')).toBeVisible();
   await drawer.getByRole('button', { name: 'Clear' }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
-  await drawer.getByRole('button', { name: 'Done' }).click();
+  await drawer.getByRole('button', { name: 'Close' }).click();
   await expect(drawer).toBeHidden();
 
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await page.getByRole('button', { name: 'Settings' }).click();
   await settings.getByRole('tab', { name: 'Open Key' }).click();
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
   await page.reload();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Filters' }).click();
@@ -295,10 +295,10 @@ test('instant search, filter drawer, favourites and column sorting filter the re
   await expect(page.getByRole('heading', { name: 'No tracks match' })).toBeVisible();
   await drawer.getByRole('button', { name: 'Clear' }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
-  await drawer.getByRole('button', { name: 'Done' }).click();
+  await drawer.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   await settings.getByRole('tab', { name: 'Camelot' }).click();
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
   await expect(settings).toBeHidden();
 
   const titleHeader = table.getByRole('columnheader', { name: 'Title' });
@@ -502,7 +502,7 @@ test('missing-tag, header and command-bar filters, pinning and recommendation to
     await drawer.getByRole('button', { name: 'Add a condition' }).click();
     await drawer.getByRole('combobox', { name: 'Column' }).selectOption('genre');
     await drawer.getByRole('combobox', { name: 'Condition' }).selectOption('missing');
-    await drawer.getByRole('button', { name: 'Done' }).click();
+    await drawer.getByRole('button', { name: 'Close' }).click();
     await expect(drawer).toBeHidden();
 
     await expect(page.getByText('5 tracks', { exact: true })).toBeVisible();
@@ -525,7 +525,7 @@ test('missing-tag, header and command-bar filters, pinning and recommendation to
     // 3. Turning recommendations off hides recommended chips while keeping pinned ones.
     await page.getByRole('button', { name: 'Settings' }).click();
     await settings.getByRole('checkbox', { name: 'Recommend quick filters' }).uncheck();
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close' }).click();
     await expect(settings).toBeHidden();
 
     await expect(bar.getByRole('button', { name: /^No artwork.*recommended$/ })).toHaveCount(0);
@@ -538,7 +538,7 @@ test('missing-tag, header and command-bar filters, pinning and recommendation to
 
     await page.getByRole('button', { name: 'Settings' }).click();
     await settings.getByRole('checkbox', { name: 'Recommend quick filters' }).check();
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close' }).click();
     await expect(bar.getByRole('button', { name: /^No genre.*recommended$/ })).toBeVisible();
 
     // 4. Right-clicking a column header opens the builder on that column.
@@ -547,7 +547,7 @@ test('missing-tag, header and command-bar filters, pinning and recommendation to
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole('combobox', { name: 'Column' })).toHaveValue('title');
     await drawer.getByRole('textbox', { name: 'Title value' }).fill('First Light');
-    await drawer.getByRole('button', { name: 'Done' }).click();
+    await drawer.getByRole('button', { name: 'Close' }).click();
 
     await expect(page.getByText('1 track', { exact: true })).toBeVisible();
     await expect(table.getByText('Ada Marsh - First Light')).toBeVisible();
@@ -796,7 +796,7 @@ test('preview plays from row, Inspector, double-click and Spacebar with PlayerBa
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await expect(settings).toBeVisible();
   await page.keyboard.press('Space');
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
   await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
 
   await table.focus();
@@ -1051,11 +1051,11 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   );
   await expect(section.getByText('Grid confidence')).toHaveCount(0);
 
-  await section.getByRole('button', { name: 'Accept Drop 1' }).click();
-  await expect(section.getByRole('button', { name: 'Accept Drop 1' })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Save Drop 1' }).click();
+  await expect(section.getByRole('button', { name: 'Save Drop 1' })).toHaveCount(0);
   await section.getByRole('button', { name: 'Dismiss Mix-in' }).click();
   await expect(section.getByRole('button', { name: 'Dismiss Mix-in' })).toHaveCount(0);
-  await expect(section.getByRole('button', { name: 'Accept Loop' })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Save Loop' })).toBeVisible();
 
   // A weak estimate leads with the warning and draws its guesses muted.
   await table.getByText('Ada Marsh - Second Wind').click();
@@ -1165,7 +1165,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
     await expect(table.getByText('Kofi Bell - Third Rail')).toBeVisible();
     await expect(table.getByText('Ada Marsh - First Light')).toHaveCount(0);
     await drawer.getByRole('button', { name: 'Clear' }).click();
-    await drawer.getByRole('button', { name: 'Done' }).click();
+    await drawer.getByRole('button', { name: 'Close' }).click();
 
     // Reselect Kofi Bell - Third Rail after clearing filters and inspect a mismatched recording.
     await table.getByText('Kofi Bell - Third Rail').click();
@@ -1236,7 +1236,7 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
     await clearInitial.click();
   }
   await expect(activity.getByText('No recent jobs.')).toBeVisible();
-  await activity.getByRole('button', { name: 'Done' }).click();
+  await activity.getByRole('button', { name: 'Close' }).click();
   await expect(activity).toBeHidden();
 
   const activityFolder = join(musicFolder, '..', 'crate-batch');
@@ -1268,10 +1268,10 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
 
     const commandBox = page.getByRole('combobox', { name: 'Commands' });
     await commandBox.focus();
-    await page.getByRole('option', { name: 'Scan a music folder' }).click();
-    const scanSheet = page.getByRole('dialog', { name: 'Scan a music folder' });
+    await page.getByRole('option', { name: 'Add music folder' }).click();
+    const scanSheet = page.getByRole('dialog', { name: 'Add music folder' });
     await scanSheet.getByRole('textbox', { name: 'Music folder' }).fill(activityFolder);
-    await scanSheet.getByRole('button', { name: 'Scan folder' }).click();
+    await scanSheet.getByRole('button', { name: 'Add music folder' }).click();
     await expect(scanSheet.getByRole('status')).toContainText('1 files:');
     await scanSheet.getByRole('button', { name: 'Close' }).click();
 
@@ -1280,10 +1280,10 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
     await expect(activity.getByText('No active jobs.')).toBeVisible({ timeout: 10_000 });
 
     const recentList = activity.getByRole('list', { name: 'Recent jobs' });
-    await expect(recentList.getByRole('listitem', { name: 'Scan crate-batch' })).toContainText(
+    await expect(recentList.getByRole('listitem', { name: 'Reading crate-batch' })).toContainText(
       'Completed',
     );
-    await expect(recentList.getByRole('listitem', { name: 'Identify audio files' })).toContainText(
+    await expect(recentList.getByRole('listitem', { name: 'Reading new tracks' })).toContainText(
       'Completed',
     );
 
@@ -1294,12 +1294,12 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
 
     await activity.getByRole('button', { name: 'Clear finished' }).click();
     await expect(activity.getByText('No recent jobs.')).toBeVisible();
-    await activity.getByRole('button', { name: 'Done' }).click();
+    await activity.getByRole('button', { name: 'Close' }).click();
     await expect(activity).toBeHidden();
   } finally {
     await page.setViewportSize({ width: 1586, height: 992 });
     if (await activity.isVisible()) {
-      await activity.getByRole('button', { name: 'Done' }).click();
+      await activity.getByRole('button', { name: 'Close' }).click();
       await expect(activity).toBeHidden();
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -1309,7 +1309,7 @@ test('Activity drawer tracks scan and identity jobs from TopBar and clears finis
       await addedCard.getByRole('button', { name: /Remove/ }).click();
       await expect(addedCard).toHaveCount(0);
     }
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close' }).click();
     rmSync(activityFolder, { recursive: true, force: true });
   }
 });
@@ -1379,6 +1379,15 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
     await expect(rows).toContainText('No change');
     await field.fill('{artist} - {genre}');
     await expect(sheet.getByRole('alert')).toContainText('{genre} is not a token');
+
+    // Typed text survives a click outside, and Escape asks first.
+    await page.mouse.click(10, 500);
+    await expect(sheet).toBeVisible();
+    await field.press('Escape');
+    await expect(sheet.getByText('Discard what you typed?')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Keep editing' }).press('Enter');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('{artist} - {genre}');
     await field.fill('{artist} - {title} ({mix})');
 
     await sheet.getByRole('button', { name: 'Rename 1 file' }).click();
@@ -1396,6 +1405,51 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
     await search.fill('');
     await search.press('Escape');
   }
+});
+
+test('a search, a pick, a preview and a round trip through Prep need no mouse', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  await expect(table).toBeVisible({ timeout: 10_000 });
+  const search = page.getByRole('combobox', { name: 'Commands' });
+  const selectedRow = table.locator('[role="row"][aria-selected="true"]');
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('First Light');
+  await page.keyboard.press('Enter');
+  await expect(table).toBeFocused();
+  await expect(selectedRow).toContainText('First Light');
+
+  await page.keyboard.press('Space');
+  const player = page.getByRole('contentinfo', { name: 'Player' });
+  await expect(player).toContainText('First Light');
+  await page.keyboard.press('Space');
+
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-active="true"] .track-name')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const open = page.locator('[data-active="true"] .track-name');
+  const openName = await open.textContent();
+  await page.keyboard.press('1');
+  await expect(table).toBeFocused();
+  await expect(selectedRow).toContainText('First Light');
+  await page.keyboard.press('2');
+  await expect(open).toBeFocused();
+  await expect(open).toHaveText(openName ?? '');
+  await page.keyboard.press('1');
+  await expect(table).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Control+2');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('1');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
 });
 
 test('a large rename in Activity pauses, holds its place, resumes and finishes', async ({
@@ -1499,7 +1553,7 @@ test('a large rename in Activity pauses, holds its place, resumes and finishes',
     expect(existsSync(join(batchFolder, 'pausebatch 000.wav'))).toBe(false);
   } finally {
     if (await activity.isVisible()) {
-      await activity.getByRole('button', { name: 'Done' }).click();
+      await activity.getByRole('button', { name: 'Close' }).click();
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
@@ -1509,7 +1563,7 @@ test('a large rename in Activity pauses, holds its place, resumes and finishes',
       await batchCard.getByRole('button', { name: /Remove/ }).click();
       await expect(batchCard).toHaveCount(0);
     }
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close' }).click();
     rmSync(batchFolder, { recursive: true, force: true });
   }
 });
@@ -1641,7 +1695,7 @@ test('a batch of 50 mixed files goes from untagged to tagged in Prep using the k
         await firstTrack.press('Enter');
         await expect(prep.getByRole('button', { name: 'Back to tracks' })).toBeFocused();
       }
-      const acceptArtist = prep.getByRole('button', { name: 'Accept Artist' });
+      const acceptArtist = prep.getByRole('button', { name: 'Save Artist' });
       if (width === 760) {
         // A short window scrolls the review; Tab reaches the suggestion and brings it into view.
         for (
@@ -1893,7 +1947,7 @@ test('an M3U8 playlist mirrors as a collection, follows a replace through a back
       history.getByRole('listitem').filter({ hasText: 'Updated 1 playlist' }).first(),
     ).toContainText('Undone');
     expect(readFileSync(playlist, 'utf8')).toBe(original);
-    await activity.getByRole('button', { name: 'Done' }).click();
+    await activity.getByRole('button', { name: 'Close' }).click();
     await expect(update).toContainText('1');
     await update.click();
     await changesSheet.getByRole('button', { name: 'Update Friday' }).click();

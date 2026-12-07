@@ -1,6 +1,6 @@
 # Shell
 
-The shell is the frame around every space: the top bar, the sidebar, the command bar, the A to B dock and the player bar. It lives in `ui/src/App.svelte` and `ui/src/lib/shell/`, and [#51](https://github.com/BradHudsonGrant/RESONANCE/issues/51) builds it. Sizes below are at the reference window, 1586 by 992. How each region changes with the window is in [ux.md](ux.md#window-sizes). Where a part needs data the app doesn't have yet, the milestone that brings the data is named next to it.
+The shell is the frame around every space: the top bar, the sidebar, the command bar and the player bar. It lives in `ui/src/App.svelte` and `ui/src/lib/shell/`, and [#51](https://github.com/BradHudsonGrant/RESONANCE/issues/51) builds it. Sizes below are at the reference window, 1586 by 992. How each region changes with the window is in [ux.md](ux.md#window-sizes). Where a part needs data the app doesn't have yet, the milestone that brings the data is named next to it.
 
 ## Top bar
 
@@ -10,7 +10,7 @@ The shell is the frame around every space: the top bar, the sidebar, the command
 - Right, 20 px from the edge: three 28 px icon buttons with 18 px icons in Text 2, 30 px apart centre to centre.
   - Audio status. Opens the audio device and latency popover. Live in M7.
   - Activity. Opens the job queue and undo history as a sheet. Live in M2. Each active job has Pause (Resume once paused) and Cancel. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job also names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases) in 11 px Text 2, and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
-  - Settings. Opens settings as a sheet. #51 gives it the theme switch (Dark, Light, System). Sources arrive in M2, provider keys and the key notation (Camelot, Open Key, Musical; #126) in M3, the field analysed energy is proposed for (Off, Comment, Composer; #209) in M5, and audio and MIDI devices in M7.
+  - Settings. Opens settings as a sheet. #51 gives it the theme switch (Dark, Light, System). Music folders arrive in M2, provider keys and the key notation (Camelot, Open Key, Musical; #126) in M3, the field analysed energy is proposed for (Off, Comment, Composer; #209) in M5, and audio and MIDI devices in M7.
 
 Activity and Settings sit here, as `concept-dark.png` shows, and not at the foot of the sidebar ([ADR 0012](../adr/0012-concept-boards-as-design-target.md)).
 
@@ -40,15 +40,6 @@ At the top of the workspace, closed by a 1 px border under it.
 | `/ similar` | Find matching tracks | M6 |
 | `/ build set` | Generate 90m progression | M10 |
 
-## A to B dock
-
-160 px tall above the player bar, with a 1 px border above it.
-
-- A 52 px header, 20 px in from each side: "A → B" in 16 px Space Grotesk 600, "Transition" and an info icon, then the Mix point (for example "4:15 (60%)") and Blend (for example "Crossfade") as quiet selects. The controls work from M10.
-- Under it, three columns 12 px apart: deck A's card, the crossfade waveform and deck B's card. The cards are `Deck variant="dock"`: 340 by 87 with 10 px corners on Surface. The waveform is `Waveform mode="crossfade"`, 101 px tall, and takes the remaining width.
-
-Live decks and the crossfade arrive in M7 and M10. In Mix the dock folds away, so the scrolling waveforms aren't shown twice ([mix.md](mix.md)).
-
 ## Player bar
 
 A card, not a strip: 60 px tall, 12 px corners, on Surface with a 1 px border, inset 20 px at the sides and 17 px at the bottom. From left to right:
@@ -58,8 +49,5 @@ A card, not a strip: 60 px tall, 12 px corners, on Surface with a 1 px border, i
 - Elapsed and total time in 12 px mono, the elapsed part in Text and the total in Text 2.
 - The scrub bar, which takes the free width.
 - The Auto-preview toggle, an icon button that shows as active while it is on, then the preview's mute button and volume slider ([library.md](library.md#auto-preview)).
-- A Vol and B Vol, each a 12 px mono readout and an 86 px slider.
-- Curve and EQ selects, 26 px tall.
-- A 33 px vertical divider and the headphone cue button.
 
-Preview playback, the scrub bar and volume arrive in M2. The A and B volumes, curve, EQ and cue arrive in M7 and M10.
+Deck volumes, crossfader curve, EQ and headphone cue belong to Mix and arrive there with the decks in M7.

@@ -110,6 +110,11 @@
     onrename?: (scope: RenameScope, label: string) => void;
     onpreview?: (track: LibraryTrack) => void;
     onfocustrack?: (track: LibraryTrack) => void;
+    /** The track that was open when Prep was last left. */
+    resumeTrackId?: number | null;
+    /** Focus goes to the open track once the list has loaded. */
+    takeFocus?: boolean;
+    onactivechange?: (trackId: number) => void;
   }
   let {
     client,
@@ -126,6 +131,9 @@
     onrename,
     onpreview,
     onfocustrack,
+    resumeTrackId = null,
+    takeFocus = false,
+    onactivechange,
   }: Props = $props();
 
   const noCounts: PrepStageCounts = { review: 0, not_searched: 0, no_match: 0, done: 0 };
@@ -144,7 +152,10 @@
   const fetching = new Set<number>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const gone = new Set<number>();
-  let activeId = $state<number | null>(null);
+  let activeId = $state<number | null>(untrack(() => resumeTrackId));
+  $effect(() => {
+    if (activeId !== null) onactivechange?.(activeId);
+  });
   const selected = createSelectionSet();
   let selectionVersion = $state(0);
   let loading = $state(true);
@@ -303,6 +314,7 @@
     void scopeQuery;
 
     const newScope = key !== scopeKey;
+    const firstLoad = scopeKey === '';
     const newSort = sorting !== sortKey;
     const onlyRevisionChanged =
       !newScope && !newSort && currentRefresh === prevRefresh && currentRevision !== prevRevision;
@@ -325,7 +337,7 @@
         selectionVersion++;
         order = [];
         byId = {};
-        activeId = null;
+        if (!firstLoad) activeId = null;
         reviewing = false;
         chosenCoverByTrack = {};
         loading = true;
@@ -370,6 +382,7 @@
         settling = false;
         loading = false;
         void focusKeyboardRow();
+        if (firstLoad && takeFocus) void focusActiveRow();
       })
       .catch((err: unknown) => {
         if (request !== fetchGeneration) return;
@@ -427,7 +440,7 @@
     const searched = [...searchingIds];
     searchingIds = new Set();
     if (!searched.length) {
-      notice = 'Search finished';
+      notice = 'Look-up finished';
       return;
     }
     try {
@@ -484,6 +497,19 @@
     }
     return [...selected];
   }
+  // The list can take seconds to load, and focus the user has moved meanwhile stays put.
+  const focusedAtOpen = document.activeElement;
+
+  /** Focuses the open track without counting it as a move, so auto-preview stays quiet. */
+  async function focusActiveRow() {
+    await tick();
+    if (activeId !== null) list?.reveal(order.indexOf(activeId));
+    await tick();
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused !== focusedAtOpen) return;
+    workspace.querySelector<HTMLElement>('[data-active="true"] .track-name')?.focus();
+  }
+
   async function focusKeyboardRow() {
     const target = keyboardTarget;
     if (target == null || !(target in byId)) return;
@@ -608,7 +634,7 @@
     if (!target.length) return;
     searchingIds = new Set(target);
     searchSummary = null;
-    void run('Starting the search', async () => {
+    void run('Starting the look-up', async () => {
       const result = await client.identifyOnline(target, true);
       const done = result.recent.find((job) => job.kind === 'identify_online');
       const running = result.active.some((job) => job.kind === 'identify_online');
@@ -963,15 +989,11 @@
             variant="primary"
             size="sm"
             disabled={searchBusy || !!loadError}
-            title="Search online (F)"
+            title="Look up tags (F)"
             onclick={findMatches}
           >
             <Icon name="search" size="xs" />
-            {selectedCount
-              ? 'Find matches'
-              : findCount === 1
-                ? 'Find a match'
-                : 'Find matches for ' + findCount.toLocaleString('en-GB')}
+            Look up tags ({findCount.toLocaleString('en-GB')})
           </Button>
         {/if}
       {/if}
@@ -992,7 +1014,7 @@
     {@const all = activeOnlineJob.total_items}
     <div class="search-strip" role="status" aria-live="polite">
       <span class="search-text">
-        {activeOnlineJob.paused ? 'Search paused' : 'Searching online'}
+        {activeOnlineJob.paused ? 'Look-up paused' : 'Looking up tags'}
         {#if all != null}
           <span class="numeric"
             >{done.toLocaleString('en-GB')} of {all.toLocaleString('en-GB')} tracks</span
@@ -1013,7 +1035,7 @@
     {@const summary = searchSummary}
     <div class="search-strip done" role="status" aria-live="polite">
       <span class="search-text">
-        Search finished for <span class="numeric">{summary.searched.toLocaleString('en-GB')}</span>
+        Looked up tags for <span class="numeric">{summary.searched.toLocaleString('en-GB')}</span>
         {summary.searched === 1 ? 'track' : 'tracks'} ·
         <span class="numeric">{summary.review.toLocaleString('en-GB')}</span> to review ·
         <span class="numeric">{summary.noMatch.toLocaleString('en-GB')}</span> with no match

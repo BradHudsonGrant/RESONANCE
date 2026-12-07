@@ -282,11 +282,13 @@
                   <Icon name="more" size="sm" />
                 </Button>
               </Tooltip>
-              <Tooltip text="Hide the inspector" shortcut="I" side="left">
-                <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
-                  <Icon name="close" size="sm" />
-                </Button>
-              </Tooltip>
+              {#if !inSheet}
+                <Tooltip text="Hide the inspector" shortcut="I" side="left">
+                  <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
+                    <Icon name="close" size="sm" />
+                  </Button>
+                </Tooltip>
+              {/if}
             </div>
           </div>
           <p class={['artist', { unknown: !track.artist }]}>{track.artist ?? 'No artist tag'}</p>
@@ -309,7 +311,7 @@
               onclick={() => track && onidentifyonline(track)}
             >
               <Icon name="search" size="xs" />
-              {identifying ? 'Looking up…' : 'Look up online'}
+              {identifying ? 'Looking up…' : 'Look up tags'}
             </Button>
           {/if}
         </div>
@@ -549,11 +551,13 @@
     <div class="empty-wrap">
       <div class="empty-head">
         <MonoLabel text="Inspector" size="xs" tone="muted" />
-        <Tooltip text="Hide the inspector" shortcut="I" side="left">
-          <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
-            <Icon name="close" size="sm" />
-          </Button>
-        </Tooltip>
+        {#if !inSheet}
+          <Tooltip text="Hide the inspector" shortcut="I" side="left">
+            <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
+              <Icon name="close" size="sm" />
+            </Button>
+          </Tooltip>
+        {/if}
       </div>
       <p class="empty">
         Select a track in the table to read its tags, audio format and file location.

@@ -54,7 +54,11 @@
   }
 </script>
 
-<Sheet bind:open title={noBin === null ? `Move ${tracks} to the bin` : 'Delete for good'}>
+<Sheet
+  bind:open
+  busy={working}
+  title={noBin === null ? `Move ${tracks} to the bin` : 'Delete for good'}
+>
   <div class="delete-body">
     {#if noBin === null}
       <p class="note">

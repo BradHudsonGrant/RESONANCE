@@ -11,7 +11,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
 
-  import Button from '../design/Button.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
   import SegmentedTabs, { type SegmentedTabItem } from '../design/SegmentedTabs.svelte';
@@ -292,7 +291,7 @@
 
     <section class="section">
       <div class="section-head">
-        <MonoLabel text="Library sources" tone="secondary" />
+        <MonoLabel text="Music folders" tone="secondary" />
       </div>
       <SourcesSettings
         client={sourcesClient}
@@ -341,10 +340,6 @@
       <p class="note">Audio and MIDI device configuration arrives in M7.</p>
     </section>
   </div>
-
-  {#snippet actions()}
-    <Button variant="quiet" onclick={() => (open = false)}>Done</Button>
-  {/snippet}
 </Sheet>
 
 <style>

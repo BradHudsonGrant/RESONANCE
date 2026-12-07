@@ -38,6 +38,8 @@
   const live = new LivePreview(() => client, rowLimit);
 
   let template = $state(filenameTemplate.current);
+  /** The template as the sheet opened, or as files were last renamed with it. */
+  let usedTemplate = $state(filenameTemplate.current);
   let applying = $state(false);
   let outcome = $state<string | null>(null);
   let failure = $state<string | null>(null);
@@ -66,6 +68,7 @@
     if (!open) return;
     untrack(() => {
       template = filenameTemplate.current;
+      usedTemplate = template;
       outcome = null;
       failure = null;
       void loadLastRename();
@@ -98,6 +101,7 @@
     outcome = null;
     try {
       const report = await client.apply(scope, template);
+      usedTemplate = template;
       outcome = report.queued
         ? `Renaming ${files(preview?.total ?? 0)} in Activity. Undo it here once it has finished.`
         : renameSummary(report);
@@ -129,7 +133,7 @@
   }
 </script>
 
-<Sheet bind:open title="Rename files">
+<Sheet bind:open busy={applying} unsaved={template !== usedTemplate} title="Rename files">
   <div class="rename-body">
     <div class="scope">
       <MonoLabel text="Scope" tone="secondary" />

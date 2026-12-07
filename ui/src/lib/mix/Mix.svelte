@@ -269,7 +269,6 @@
       {#each decks as deck, index (deck.id)}
         <Deck
           deck={deck.letter}
-          variant="full"
           {tracks}
           loadedPath={loadedPaths[index]}
           playing={playing[index]}

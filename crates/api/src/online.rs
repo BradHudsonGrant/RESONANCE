@@ -346,9 +346,9 @@ impl Api {
                 JobTier::BackgroundCpu
             };
             let label = if n == 1 {
-                "Look up 1 track online".to_owned()
+                "Look up tags for 1 track".to_owned()
             } else {
-                format!("Look up {n} tracks online")
+                format!("Look up tags for {n} tracks")
             };
             (tier, label, Some(n as u64))
         } else {
@@ -357,7 +357,7 @@ impl Api {
             let pending = count_online_pending(&self.core.library).map_err(identify_error)?;
             (
                 JobTier::BackgroundCpu,
-                "Look up tracks online".to_owned(),
+                "Look up tags".to_owned(),
                 Some(pending),
             )
         };

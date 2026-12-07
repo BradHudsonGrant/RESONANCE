@@ -283,12 +283,12 @@ describe('Prep', () => {
     render(Prep, { client });
     await waitFor(() =>
       expect(document.querySelector('.summary')?.textContent).toBe(
-        '1 to review · 1 not searched · 1 with no match',
+        '1 to review · 1 not looked up · 1 with no match',
       ),
     );
     expect(screen.queryByRole('tab')).toBeNull();
     expect(document.querySelectorAll('.row')).toHaveLength(3);
-    expect(screen.getByText('Not searched online yet')).toBeTruthy();
+    expect(screen.getByText('Not looked up yet')).toBeTruthy();
   });
 
   it('shows copies and versions and keeps one copy only once confirmed', async () => {
@@ -319,14 +319,39 @@ describe('Prep', () => {
     render(Prep, { client });
     const titles = () =>
       [...document.querySelectorAll('.row .title')].map((node) => node.textContent);
-    await screen.findByText('Not searched online yet');
+    await screen.findByText('Not looked up yet');
     const before = titles();
     await fireEvent.click(document.querySelectorAll<HTMLButtonElement>('.track-name')[1]!);
     items[1] = { ...items[1]!, stage: 'done', fields: makeFields({}), pending_fields: 0 };
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept all' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save all' }));
     await waitFor(() => expect(client.acceptAndWrite).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Accept all' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save all' })).toBeNull());
     expect(titles()).toEqual(before);
+  });
+
+  it('focuses the open track once loaded, unless focus has moved meanwhile', async () => {
+    const items = [makeItem(0), makeItem(1)];
+    const first = render(Prep, {
+      client: makeClient(items),
+      takeFocus: true,
+      resumeTrackId: items[1]!.track.id,
+    });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelectorAll('.track-name')[1]),
+    );
+    first.unmount();
+
+    const client = makeClient(items);
+    const order = await client.prepOrder({}, null, null);
+    let loaded: (value: typeof order) => void = () => {};
+    client.prepOrder.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)));
+    render(Prep, { client, takeFocus: true });
+    const filter = screen.getByRole('combobox', { name: 'Filter tracks' });
+    filter.focus();
+    loaded(order);
+    await waitFor(() => expect(document.querySelectorAll('.track-name')).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(filter);
   });
 
   it('sorts by status with work first, then the other way', async () => {
@@ -348,7 +373,7 @@ describe('Prep', () => {
     const items = [makeItem(0, 'not_searched'), makeItem(1, 'not_searched'), makeItem(2, 'done')];
     const client = makeClient(items);
     render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Find matches for 2' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Look up tags (2)' }));
     await waitFor(() =>
       expect(client.identifyOnline).toHaveBeenCalledWith(
         [items[0]!.track.id, items[1]!.track.id],
@@ -358,7 +383,7 @@ describe('Prep', () => {
     expect(client.trackIds).toHaveBeenCalledWith(null, null, 'not_searched');
   });
 
-  it('finds matches for the ticked tracks only', async () => {
+  it('looks up tags for the ticked tracks only', async () => {
     const items = [makeItem(0, 'not_searched'), makeItem(1, 'not_searched')];
     const client = makeClient(items);
     render(Prep, { client });
@@ -366,7 +391,7 @@ describe('Prep', () => {
       await screen.findByRole('checkbox', { name: 'Tick ' + items[1]!.track.title }),
     );
     expect(screen.getByText('1 ticked')).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Find matches' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Look up tags (1)' }));
     await waitFor(() =>
       expect(client.identifyOnline).toHaveBeenCalledWith([items[1]!.track.id], true),
     );
@@ -376,7 +401,7 @@ describe('Prep', () => {
     const items = [makeItem(0), makeItem(1)];
     const client = makeClient(items);
     render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept Label' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save Label' }));
     await waitFor(() =>
       expect(client.acceptAndWrite).toHaveBeenCalledWith(
         [items[0]!.track.id],
@@ -409,21 +434,21 @@ describe('Prep', () => {
         }),
     );
     render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept all' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save all' }));
     expect(await screen.findByText('Saving ' + items[0]!.track.title)).toBeTruthy();
     finish();
     expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Accept all' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save all' })).toBeNull());
   });
 
   it('saves while another library change is still being read', async () => {
     const items = [makeItem(0)];
     const client = makeClient(items);
     const view = render(Prep, { client, revision: 0 });
-    await screen.findByRole('button', { name: 'Accept all' });
+    await screen.findByRole('button', { name: 'Save all' });
     client.prepOrder.mockImplementationOnce(() => new Promise(() => {}));
     await view.rerender({ client, revision: 1 });
-    await fireEvent.click(screen.getByRole('button', { name: 'Accept all' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
     expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
     expect(client.acceptAndWrite).toHaveBeenCalledOnce();
   });
@@ -432,7 +457,7 @@ describe('Prep', () => {
     const client = makeClient([makeItem(0)]);
     client.acceptAndWrite.mockRejectedValueOnce(new Error('The suggestions changed'));
     render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept all' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save all' }));
     expect(await screen.findByText('The suggestions changed')).toBeTruthy();
   });
 
@@ -445,15 +470,15 @@ describe('Prep', () => {
       mix_backoff_active: false,
     } as never);
     const view = render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Find a match' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Look up tags (1)' }));
     await waitFor(() => expect(client.identifyOnline).toHaveBeenCalled());
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept Label' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save Label' }));
     expect(await screen.findByText('Saved to 1 file')).toBeTruthy();
     await view.rerender({
       client,
       recentOnlineJob: { id: 12, kind: 'identify_online', status: 'completed' } as never,
     });
-    expect(await screen.findByText(/Search finished for/)).toBeTruthy();
+    expect(await screen.findByText(/Looked up tags for/)).toBeTruthy();
     expect(screen.getByText('Saved to 1 file')).toBeTruthy();
   });
 
@@ -508,8 +533,8 @@ describe('Prep', () => {
       mix_backoff_active: false,
     } as never);
     const view = render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Find matches for 2' }));
-    expect(await screen.findByText(/Search finished for/)).toBeTruthy();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Look up tags (2)' }));
+    expect(await screen.findByText(/Looked up tags for/)).toBeTruthy();
     expect(client.prepOrder).toHaveBeenCalledWith(
       null,
       [items[0]!.track.id, items[1]!.track.id],
@@ -531,7 +556,7 @@ describe('Prep', () => {
     const items = [makeItem(0)];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     await fireEvent.keyDown(window, { key: 'Enter' });
     await waitFor(() =>
       expect(client.acceptAndWrite).toHaveBeenCalledWith(
@@ -555,7 +580,7 @@ describe('Prep', () => {
       failed: [{ track_id: items[0]!.track.id, path: 'a.mp3', reason: 'File is read-only' }],
     });
     render(Prep, { client });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept Title' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save Title' }));
     expect(await screen.findByText('1 file needs attention')).toBeTruthy();
     expect(client.skipItems).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Undo save' })).toBeNull();
@@ -565,10 +590,10 @@ describe('Prep', () => {
     const items = [makeItem(0), makeItem(1)];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     await fireEvent.keyDown(window, { key: 's' });
     await waitFor(() => expect(client.skipItems).toHaveBeenCalledWith([items[0]!.track.id], []));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Accept 3 changes' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save 3 changes' }));
     await screen.findByText('Saved to 1 file');
     await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     await waitFor(() => expect(client.undoOperation).toHaveBeenCalledWith(45));
@@ -579,7 +604,7 @@ describe('Prep', () => {
     const items = [makeItem(0)];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     await fireEvent.keyDown(window, { key: '2' });
     await waitFor(() =>
       expect(client.selectCandidate).toHaveBeenCalledWith(
@@ -594,7 +619,7 @@ describe('Prep', () => {
     const items = [makeItem(0)];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     const link = 'https://someone.bandcamp.com/track/night-drive';
     const paste = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(paste, 'clipboardData', {
@@ -618,7 +643,7 @@ describe('Prep', () => {
     const items = [makeItem(0)];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     const link = 'https://soundcloud.com/someone/night-drive';
     const drop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', {
@@ -659,7 +684,7 @@ describe('Prep', () => {
     const items = [makeItem(0, 'not_searched')];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByText('Not searched online yet');
+    await screen.findByText('Not looked up yet');
     await fireEvent.keyDown(window, { key: 'Enter' });
     await waitFor(() =>
       expect(client.identifyOnline).toHaveBeenCalledWith([items[0]!.track.id], true),
@@ -705,7 +730,7 @@ describe('Prep', () => {
     const items = [{ ...makeItem(0), stage: 'not_searched' as const, candidates: [] }];
     const client = makeClient(items);
     render(Prep, { client });
-    await screen.findByRole('button', { name: 'Accept 3 changes' });
+    await screen.findByRole('button', { name: 'Save 3 changes' });
     await fireEvent.keyDown(window, { key: 'Enter' });
     await waitFor(() => expect(client.acceptAndWrite).toHaveBeenCalled());
     expect(client.identifyOnline).not.toHaveBeenCalled();
@@ -724,7 +749,7 @@ describe('Prep', () => {
     });
     render(Prep, { client });
     await fireEvent.click(await screen.findByRole('button', { name: 'Sort by status' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Find matches for 2' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Look up tags (2)' }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Show them first' }));
     await waitFor(() =>
       expect(document.querySelector('.row .title')?.textContent).toBe(items[1]!.track.title),
@@ -769,7 +794,7 @@ describe('prep view', () => {
   it('sums up where the tracks stand, leaving out empty stages', () => {
     expect(stageSummary({ review: 36, not_searched: 1395, no_match: 0, done: 2 })).toEqual([
       { number: '36', words: 'to review' },
-      { number: '1,395', words: 'not searched' },
+      { number: '1,395', words: 'not looked up' },
       { number: '2', words: 'done' },
     ]);
     expect(stageSummary({ review: 0, not_searched: 0, no_match: 0, done: 0 })).toEqual([]);
@@ -780,7 +805,7 @@ describe('prep view', () => {
       primary: 'Audio match',
       secondary: [
         { number: '94%', words: '' },
-        { number: '3', words: 'to accept' },
+        { number: '3', words: 'to save' },
       ],
     });
     const base = makeItem(1);
@@ -791,12 +816,12 @@ describe('prep view', () => {
       fields: base.fields.map((field) => ({ ...field, provider: field.provider && 'filename' })),
     };
     expect(rowStatus({ ...local, stage: 'not_searched', online_checked: false })).toEqual({
-      primary: 'Not searched',
+      primary: 'Not looked up',
       secondary: [{ number: '3', words: 'fixes from filename' }],
     });
     expect(rowStatus({ ...makeItem(2, 'no_match'), needs_url: true })).toEqual({
       primary: 'No match',
-      secondary: [{ words: 'Paste a release link' }],
+      secondary: [{ words: 'Use a release link' }],
     });
     const lockedOnly = { ...makeItem(3), candidates: [], fields: makeFields({}) };
     expect(rowStatus(lockedOnly)).toEqual({ primary: 'Matched online', secondary: [] });

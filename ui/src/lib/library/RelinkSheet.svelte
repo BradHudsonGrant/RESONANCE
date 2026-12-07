@@ -39,6 +39,9 @@
   let preview = $state<RelinkPreview | null>(null);
   let confirmMismatch = $state(false);
   let applying = $state(false);
+  const unsaved = $derived(
+    (!preview && manualPath.trim() !== '') || searchFolder.trim() !== (searchedFolder ?? ''),
+  );
   let errorMsg = $state<string | null>(null);
 
   let activeSession = 0;
@@ -208,7 +211,7 @@
   }
 </script>
 
-<Sheet bind:open title="Relink missing file">
+<Sheet bind:open busy={applying} {unsaved} title="Relink missing file">
   {#if track}
     <div class="relink-body">
       <div class="target-summary">
@@ -292,8 +295,8 @@
 
       <ModularDivider />
 
-      <section class="section" aria-label="Locate file">
-        <MonoLabel text="Locate file" tone="secondary" />
+      <section class="section" aria-label="Choose a file">
+        <MonoLabel text="Choose a file" tone="secondary" />
         <p class="section-copy">
           Choose a replacement audio file directly if it moved outside your watched folders or was
           re-encoded.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import Button from '../design/Button.svelte';
   import FilterPill from '../design/FilterPill.svelte';
@@ -26,6 +26,8 @@
 
   interface Props {
     pages: TrackPages;
+    /** The table takes focus when the space opens. */
+    takeFocus?: boolean;
     overviews?: TrackOverviews;
     selected?: number | null;
     previewTrackId?: number | null;
@@ -78,6 +80,7 @@
 
   let {
     pages,
+    takeFocus = false,
     overviews,
     selected = $bindable(null),
     previewTrackId = null,
@@ -109,6 +112,15 @@
   }: Props = $props();
 
   let table: TrackTable | undefined = $state();
+
+  onMount(() => {
+    if (takeFocus) void tick().then(() => table?.focusGrid());
+  });
+
+  export function enterRows() {
+    table?.enterRows();
+  }
+
   const progressiveStartup = untrack(() => pages.state.kind !== 'ready');
 
   $effect(() => {
@@ -177,6 +189,7 @@
   let startColumn = $state<string | null>(null);
   let saveOpen = $state(false);
   let saveMounted = $state(false);
+  let suggestedName = $state('');
   let saveName = $state('');
   let saveError = $state<string | null>(null);
 
@@ -227,6 +240,7 @@
       .filter(Boolean)
       .join(', ')
       .slice(0, 60);
+    suggestedName = saveName;
     saveError = null;
     saveMounted = true;
     saveOpen = true;
@@ -305,7 +319,7 @@
       </div>
       {#if pages.state.kind === 'ready' && pages.libraryTotal > 0}
         <div class="actions">
-          <Button variant="quiet" onclick={onscan}>Scan folder</Button>
+          <Button variant="quiet" onclick={onscan}>Add music folder</Button>
           {#if onrename}
             <Button
               variant="quiet"
@@ -428,7 +442,7 @@
               disabled={!actionable}
               onclick={() => onidentifyonline(selection.ids())}
             >
-              Look up online
+              Look up tags
             </Button>
           {/if}
           {#if onbatchtag}
@@ -494,7 +508,7 @@
       {#if activeCollection?.mirror && !hasFiltersInView}
         <div class="state">
           <h2>No tracks from this playlist are in your library</h2>
-          <p>Scan the folders its files are in, then read the playlist again.</p>
+          <p>Add the music folders its files are in, then read the playlist again.</p>
           <Button onclick={() => onclearcollection?.()}>Show all tracks</Button>
         </div>
       {:else if activeCollection && !hasFiltersInView}
@@ -560,7 +574,7 @@
 {/if}
 
 {#if saveMounted}
-  <Sheet bind:open={saveOpen} title="Save as smart view">
+  <Sheet bind:open={saveOpen} unsaved={saveName !== suggestedName} title="Save as smart view">
     <form id="save-view" class="save-form" onsubmit={save}>
       <label class="save-label" for="save-view-name">Name</label>
       <input id="save-view-name" class="save-input" type="text" bind:value={saveName} />
