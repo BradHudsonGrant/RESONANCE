@@ -11,6 +11,7 @@
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
   import { audioSummary, duration, tempo, trackSeed } from '../library/format';
   import { keyDetail } from '../library/key-notation.svelte';
+  import { pressed } from '../shell/shortcuts';
 
   interface Props {
     deck: 'A' | 'B';
@@ -67,7 +68,7 @@
   );
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.key !== ' ' || !loadedPath) return;
+    if (!pressed(event, 'playDeck') || !loadedPath) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, select, input')) return;
     event.preventDefault();

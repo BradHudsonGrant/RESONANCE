@@ -49,6 +49,8 @@
   import CommandBar, { type Command } from './lib/shell/CommandBar.svelte';
   import PlayerBar from './lib/shell/PlayerBar.svelte';
   import { PreviewPlayer } from './lib/shell/preview.svelte';
+  import { keyFor, pressed, type ShortcutGroup, type ShortcutId } from './lib/shell/shortcuts';
+  import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte';
   import SettingsSheet, { type AnalysisTagsClient } from './lib/shell/SettingsSheet.svelte';
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
   import Sidebar, { spaces, type SpaceName } from './lib/shell/Sidebar.svelte';
@@ -245,6 +247,8 @@
   });
   let settingsOpen = $state(false);
   let settingsMounted = $state(false);
+  let shortcutsOpen = $state(false);
+  let shortcutsMounted = $state(false);
   let scanOpen = $state(false);
   let scanMounted = $state(false);
   let relinkOpen = $state(false);
@@ -897,22 +901,23 @@
   const commands: Command[] = $derived([
     ...spaces
       .filter(({ name }) => name !== space)
-      .map(({ name, key, command }) => ({
+      .map(({ name, shortcut, command }) => ({
         name: command,
-        shortcut: key,
+        shortcut: keyFor(shortcut),
         run: () => (space = name),
       })),
     { name: 'Add music folder', run: openScan },
     { name: 'Manage music folders', run: openSettings },
     { name: 'Open activity', run: openActivity },
-    { name: 'Show or hide the inspector', shortcut: 'I', run: toggleInspector },
+    { name: 'Show or hide the inspector', shortcut: keyFor('inspector'), run: toggleInspector },
     {
       name: preview.settings.auto_preview ? 'Turn auto-preview off' : 'Turn auto-preview on',
-      shortcut: 'P',
+      shortcut: keyFor('autoPreview'),
       run: toggleAutoPreview,
     },
-    { name: 'Collapse or expand the sidebar', shortcut: '[', run: toggleSidebar },
+    { name: 'Collapse or expand the sidebar', shortcut: keyFor('sidebar'), run: toggleSidebar },
     { name: 'Open settings', run: openSettings },
+    { name: 'Show keyboard shortcuts', shortcut: keyFor('shortcuts'), run: openShortcuts },
     { name: 'Go to the first track', shortcut: 'Home', run: () => goTo(0) },
     { name: 'Go to the last track', shortcut: 'End', run: () => goTo(pages.total - 1) },
     { name: 'Reload the library', run: reload },
@@ -963,45 +968,46 @@
     );
   }
 
-  const keys: Record<string, () => void> = {
-    '/': () => {
-      if (space === 'Prep') prepPaletteOpen = true;
-      void tick().then(() => document.getElementById(commandInput)?.focus());
-    },
-    i: toggleInspector,
-    p: toggleAutoPreview,
-    '[': toggleSidebar,
-    ...Object.fromEntries(spaces.map(({ name, key }) => [key, () => (space = name)])),
-  };
+  function focusSearch() {
+    if (space === 'Prep') prepPaletteOpen = true;
+    void tick().then(() => document.getElementById(commandInput)?.focus());
+  }
+
+  function openShortcuts() {
+    shortcutsMounted = true;
+    shortcutsOpen = true;
+  }
+
+  const shellKeys: [ShortcutId, () => void][] = [
+    ['search', focusSearch],
+    ...spaces.map(({ name, shortcut }): [ShortcutId, () => void] => [
+      shortcut,
+      () => (space = name),
+    ]),
+    ['inspector', toggleInspector],
+    ['sidebar', toggleSidebar],
+    ['autoPreview', toggleAutoPreview],
+    ['shortcuts', openShortcuts],
+  ];
+  // Mix and its keys are only there when the space is.
+  const shortcutGroups: ShortcutGroup[] = [
+    'Everywhere',
+    'Library',
+    'Beat grid',
+    'Prep',
+    ...(spaces.some(({ name }) => name === 'Mix') ? (['Mix'] as const) : []),
+  ];
 
   function onkeydown(event: KeyboardEvent) {
     // An open sheet or menu owns the keyboard, so nothing changes behind it.
-    if (event.altKey || document.querySelector('dialog[open], [role="menu"]')) return;
-    const key = event.key.toLowerCase();
-    const command = event.ctrlKey || event.metaKey;
+    if (document.querySelector('dialog[open], [role="menu"]')) return;
 
-    if (command && key === 'k') {
-      event.preventDefault();
-      if (space === 'Prep') prepPaletteOpen = true;
-      void tick().then(() => document.getElementById(commandInput)?.focus());
-    } else if (
-      command &&
-      key === 'z' &&
-      !event.shiftKey &&
-      space === 'Library' &&
-      !editingText(event.target)
-    ) {
+    if (pressed(event, 'undoLibrary') && space === 'Library' && !editingText(event.target)) {
       event.preventDefault();
       undoLatestChange();
-    } else if (command && (key === '1' || key === '2' || key === '4')) {
-      event.preventDefault();
-      keys[key]?.();
-    } else if (
-      event.key === ' ' &&
-      space === 'Library' &&
-      !command &&
-      !interactiveControl(event.target)
-    ) {
+      return;
+    }
+    if (pressed(event, 'playPreview') && space === 'Library' && !interactiveControl(event.target)) {
       if (preview.trackId !== null) {
         event.preventDefault();
         void preview.togglePlay();
@@ -1009,10 +1015,14 @@
         event.preventDefault();
         void preview.loadAndPlay(track.id);
       }
-    } else if (!command && !typing(event.target) && keys[key]) {
-      event.preventDefault();
-      keys[key]();
+      return;
     }
+    // A plain key in a text field is text.
+    if (!(event.ctrlKey || event.metaKey) && typing(event.target)) return;
+    const action = shellKeys.find(([id]) => pressed(event, id))?.[1];
+    if (!action) return;
+    event.preventDefault();
+    action();
   }
 
   pages.load();
@@ -1410,6 +1420,10 @@
       void refreshPlaylistChanges();
     }}
   />
+{/if}
+
+{#if shortcutsMounted}
+  <ShortcutsSheet bind:open={shortcutsOpen} groups={shortcutGroups} />
 {/if}
 
 {#if settingsMounted}

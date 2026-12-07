@@ -16,6 +16,7 @@
   import type { TrackArtwork } from '../ipc/bindings/TrackArtwork';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import type { TrackQuality } from '../ipc/bindings/TrackQuality';
+  import { keyFor } from '../shell/shortcuts';
   import AnalysisSection, { type AnalysisClient } from './AnalysisSection.svelte';
   import CollectionMenu from './CollectionMenu.svelte';
   import CopiesAndVersions from './CopiesAndVersions.svelte';
@@ -319,7 +320,7 @@
                 </Button>
               </Tooltip>
               {#if !inSheet}
-                <Tooltip text="Hide the inspector" shortcut="I" side="left">
+                <Tooltip text="Hide the inspector" shortcut={keyFor('inspector')} side="left">
                   <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
                     <Icon name="close" size="sm" />
                   </Button>
@@ -588,7 +589,7 @@
       <div class="empty-head">
         <MonoLabel text="Inspector" size="xs" tone="muted" />
         {#if !inSheet}
-          <Tooltip text="Hide the inspector" shortcut="I" side="left">
+          <Tooltip text="Hide the inspector" shortcut={keyFor('inspector')} side="left">
             <Button variant="icon" aria-label="Hide the inspector" onclick={onclose}>
               <Icon name="close" size="sm" />
             </Button>

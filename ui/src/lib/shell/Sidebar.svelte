@@ -1,13 +1,14 @@
 <script lang="ts" module>
   import type { IconName } from '../design/Icon.svelte';
+  import type { ShortcutId } from './shortcuts';
 
   export type SpaceName = 'Library' | 'Prep' | 'Mix';
 
   export interface Space {
     name: SpaceName;
     icon: IconName;
-    /** The number key that opens it, on its own or with Ctrl. */
-    key: string;
+    /** Opens it from the keyboard. */
+    shortcut: ShortcutId;
     /** What the command bar calls opening it. */
     command: string;
   }
@@ -17,10 +18,10 @@
    * read this list. Mix is still the spike, so only development builds have it until M7.
    */
   export const spaces: Space[] = [
-    { name: 'Library', icon: 'library', key: '1', command: 'Go to the library' },
-    { name: 'Prep', icon: 'prep', key: '2', command: 'Go to Prep' },
+    { name: 'Library', icon: 'library', shortcut: 'openLibrary', command: 'Go to the library' },
+    { name: 'Prep', icon: 'prep', shortcut: 'openPrep', command: 'Go to Prep' },
     ...(import.meta.env.DEV
-      ? [{ name: 'Mix', icon: 'mix', key: '4', command: 'Go to Mix' } as const]
+      ? [{ name: 'Mix', icon: 'mix', shortcut: 'openMix', command: 'Go to Mix' } as const]
       : []),
   ];
 </script>
@@ -38,6 +39,7 @@
   import Tooltip from '../design/Tooltip.svelte';
   import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
   import type { SmartView } from '../ipc/bindings/SmartView';
+  import { keyFor } from './shortcuts';
   import Wave from '../wave/Wave.svelte';
 
   interface Props {
@@ -314,7 +316,7 @@
         ? `Prep · ${prepCount.toLocaleString('en-GB')} pending`
         : space.name}
   {@const subActive = space.name === 'Library' && activeCollectionId != null}
-  <Tooltip text={tooltipText} shortcut={space.key} side="right">
+  <Tooltip text={tooltipText} shortcut={keyFor(space.shortcut)} side="right">
     <button
       type="button"
       class={['space', { 'sub-active': subActive }]}
@@ -341,14 +343,14 @@
     <span class="tagline"><MonoLabel text="Music intelligence&#10;for DJs" tone="secondary" /></span
     >
     <span class="collapse">
-      <Tooltip text="Collapse the sidebar" shortcut="[" side="right">
+      <Tooltip text="Collapse the sidebar" shortcut={keyFor('sidebar')} side="right">
         <Button variant="icon" aria-label="Collapse the sidebar" onclick={() => onCollapse(true)}>
           <Icon name="sidebar-collapse" size="sm" />
         </Button>
       </Tooltip>
     </span>
     <span class="expand">
-      <Tooltip text="Expand the sidebar" shortcut="[" side="right">
+      <Tooltip text="Expand the sidebar" shortcut={keyFor('sidebar')} side="right">
         <Button variant="icon" aria-label="Expand the sidebar" onclick={() => onCollapse(false)}>
           <Icon name="sidebar-collapse" size="sm" />
         </Button>
