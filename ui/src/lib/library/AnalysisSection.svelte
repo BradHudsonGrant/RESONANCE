@@ -251,8 +251,8 @@
               <Button
                 size="sm"
                 disabled={busy !== null}
-                aria-label="Accept {cue.label}"
-                onclick={() => settle(cue.id, true)}>Accept</Button
+                aria-label="Save {cue.label}"
+                onclick={() => settle(cue.id, true)}>Save</Button
               >
               <Button
                 size="sm"

@@ -193,7 +193,7 @@
               {/each}
               <span class="status" data-stage={isSearching ? 'searching' : item.stage}>
                 {#if isSearching && item.stage === 'not_searched'}
-                  <span class="status-main">Searching</span>
+                  <span class="status-main">Looking up</span>
                 {:else}
                   <span class="status-main">{status.primary}</span>
                   {#if status.secondary.length}<span class="status-sub"

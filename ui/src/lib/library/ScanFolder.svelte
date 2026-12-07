@@ -34,7 +34,7 @@
   }
 </script>
 
-<Sheet bind:open title="Scan a music folder">
+<Sheet bind:open title="Add music folder">
   <form id={formId} onsubmit={submit}>
     <p class="intro">
       Paste the path to a music folder. Its subfolders are included. Nothing in it is changed.
@@ -66,7 +66,7 @@
   {#snippet actions()}
     <Button variant="quiet" onclick={() => (open = false)}>{running ? 'Hide' : 'Close'}</Button>
     <Button variant="primary" type="submit" form={formId} disabled={running || !folder.trim()}>
-      {running ? 'Scanning…' : 'Scan folder'}
+      {running ? 'Reading…' : 'Add music folder'}
     </Button>
   {/snippet}
 </Sheet>

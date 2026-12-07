@@ -1140,7 +1140,7 @@ fn only_selected_online_lookup_pre_fingerprints_reidentifies_scoped_prep_queue_a
         .chain(started.recent.iter())
         .find(|j| j.kind == "identify_online")
         .expect("online job present");
-    assert_eq!(job.label, "Look up 1 track online");
+    assert_eq!(job.label, "Look up tags for 1 track");
     assert_eq!(job.tier, ActivityJobTier::OnDemand);
     assert_eq!(job.total_items, Some(1));
 

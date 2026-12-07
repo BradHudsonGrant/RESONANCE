@@ -178,9 +178,9 @@ describe('AnalysisSection', () => {
     );
     expect(onaudition).toHaveBeenCalledWith(30.5);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Accept Drop 1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save Drop 1' }));
     expect(client.accept).toHaveBeenCalledWith(1, 5);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Accept Drop 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save Drop 1' })).toBeNull());
 
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss Mix-in' }));
     expect(client.dismiss).toHaveBeenCalledWith(1, 4);

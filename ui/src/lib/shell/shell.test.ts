@@ -113,7 +113,7 @@ describe('ActivitySheet', () => {
           kind: 'scan_source',
           tier: 'interactive' as const,
           status: 'running' as const,
-          label: 'Scan Warehouse',
+          label: 'Reading Warehouse',
           done_items: 400,
           total_items: 1_000,
           error_message: null,
@@ -129,7 +129,7 @@ describe('ActivitySheet', () => {
           kind: 'identify_library',
           tier: 'metadata' as const,
           status: 'queued' as const,
-          label: 'Identify audio files',
+          label: 'Reading new tracks',
           done_items: 0,
           total_items: 1_000,
           error_message: null,
@@ -163,7 +163,7 @@ describe('ActivitySheet', () => {
           kind: 'scan_source',
           tier: 'interactive' as const,
           status: 'failed' as const,
-          label: 'Scan UnpluggedDrive',
+          label: 'Reading UnpluggedDrive',
           done_items: 0,
           total_items: null,
           error_message: 'The folder could not be scanned.',
@@ -179,7 +179,7 @@ describe('ActivitySheet', () => {
           kind: 'identify_library',
           tier: 'metadata' as const,
           status: 'completed' as const,
-          label: 'Identify audio files',
+          label: 'Reading new tracks',
           done_items: 48,
           total_items: 48,
           error_message: null,
@@ -210,28 +210,28 @@ describe('ActivitySheet', () => {
     const dialog = screen.getByRole('dialog', { name: 'Activity' });
 
     expect(
-      within(dialog).getByText(
-        'Background audio identification is paused while a Mix deck is playing.',
-      ),
+      within(dialog).getByText('Reading new tracks is paused while a Mix deck is playing.'),
     ).toBeTruthy();
 
     const activeList = within(dialog).getByRole('list', { name: 'Active jobs' });
     const recentList = within(dialog).getByRole('list', { name: 'Recent jobs' });
 
-    const scanCard = within(activeList).getByRole('listitem', { name: 'Scan Warehouse' });
+    const scanCard = within(activeList).getByRole('listitem', { name: 'Reading Warehouse' });
     expect(within(scanCard).getByText('Running')).toBeTruthy();
     expect(within(scanCard).getByText('400 / 1,000')).toBeTruthy();
-    const bar = within(scanCard).getByRole('progressbar', { name: 'Scan Warehouse progress' });
+    const bar = within(scanCard).getByRole('progressbar', { name: 'Reading Warehouse progress' });
     expect(bar.getAttribute('aria-valuenow')).toBe('400');
     expect(bar.getAttribute('aria-valuemax')).toBe('1000');
 
-    const idCard = within(activeList).getByRole('listitem', { name: 'Identify audio files' });
+    const idCard = within(activeList).getByRole('listitem', { name: 'Reading new tracks' });
     expect(within(idCard).getByText('Paused · Mix live')).toBeTruthy();
 
     await fireEvent.click(within(scanCard).getByRole('button', { name: 'Cancel' }));
     expect(client.cancel).toHaveBeenCalledWith(11);
 
-    await fireEvent.click(within(scanCard).getByRole('button', { name: 'Pause Scan Warehouse' }));
+    await fireEvent.click(
+      within(scanCard).getByRole('button', { name: 'Pause Reading Warehouse' }),
+    );
     expect(client.pause).toHaveBeenCalledWith(11);
 
     const renameCard = within(activeList).getByRole('listitem', { name: 'Rename 1,240 files' });
@@ -241,7 +241,7 @@ describe('ActivitySheet', () => {
     );
     expect(client.resume).toHaveBeenCalledWith(13);
 
-    const failedCard = within(recentList).getByRole('listitem', { name: 'Scan UnpluggedDrive' });
+    const failedCard = within(recentList).getByRole('listitem', { name: 'Reading UnpluggedDrive' });
     expect(within(failedCard).getByText('Failed')).toBeTruthy();
     expect(within(failedCard).getByText('The folder could not be scanned.')).toBeTruthy();
     await fireEvent.click(within(failedCard).getByRole('button', { name: 'Retry' }));
@@ -515,13 +515,13 @@ describe('CommandBar', () => {
   it('runs the command chosen from the list', async () => {
     const scan = vi.fn();
     const commands: Command[] = [
-      { name: 'Scan a music folder', run: scan },
+      { name: 'Add music folder', run: scan },
       { name: 'Find similar tracks', arrives: 'M6' },
     ];
     render(CommandBar, { commands, inputId: 'commands' });
 
     await fireEvent.focus(screen.getByRole('combobox', { name: 'Commands' }));
-    await fireEvent.mouseDown(screen.getByRole('option', { name: 'Scan a music folder' }));
+    await fireEvent.mouseDown(screen.getByRole('option', { name: 'Add music folder' }));
     expect(scan).toHaveBeenCalledOnce();
   });
 });
@@ -604,10 +604,10 @@ describe('SettingsSheet', () => {
     for (const name of ['Dark', 'Light', 'System']) {
       expect(within(dialog).getByRole('tab', { name })).toBeTruthy();
     }
-    expect(within(dialog).getByText('Library sources')).toBeTruthy();
+    expect(within(dialog).getByText('Music folders')).toBeTruthy();
     expect(
       within(dialog).getByText(
-        'No music folders added yet. Files on disk are never changed by a scan.',
+        'No music folders added yet. Reading a folder never changes its files.',
       ),
     ).toBeTruthy();
     expect(within(dialog).getByText('Ignored folder names')).toBeTruthy();

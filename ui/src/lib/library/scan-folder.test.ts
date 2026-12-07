@@ -20,7 +20,7 @@ describe('ScanFolder', () => {
   it('requires a folder before offering to scan', async () => {
     const scan = vi.fn<(folder: string) => Promise<ScanReport>>();
     render(ScanFolder, { open: true, scan, onscanned: vi.fn() });
-    const submit = screen.getByRole('button', { name: 'Scan folder' }) as HTMLButtonElement;
+    const submit = screen.getByRole('button', { name: 'Add music folder' }) as HTMLButtonElement;
 
     expect(submit.disabled).toBe(true);
     await fireEvent.input(screen.getByRole('textbox', { name: 'Music folder' }), {
@@ -49,7 +49,7 @@ describe('ScanFolder', () => {
 
     expect(scan).toHaveBeenCalledExactlyOnceWith(`  ${report.source_folder}  `);
     expect(folder.disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Scanning…' }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole('button', { name: 'Reading…' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     expect(screen.getByRole('status').textContent).toContain('Reading the folder');
@@ -63,7 +63,7 @@ describe('ScanFolder', () => {
     );
     expect(folder.disabled).toBe(false);
     expect(
-      (screen.getByRole('button', { name: 'Scan folder' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: 'Add music folder' }) as HTMLButtonElement).disabled,
     ).toBe(false);
   });
 

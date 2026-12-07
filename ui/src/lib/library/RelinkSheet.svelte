@@ -292,8 +292,8 @@
 
       <ModularDivider />
 
-      <section class="section" aria-label="Locate file">
-        <MonoLabel text="Locate file" tone="secondary" />
+      <section class="section" aria-label="Choose a file">
+        <MonoLabel text="Choose a file" tone="secondary" />
         <p class="section-copy">
           Choose a replacement audio file directly if it moved outside your watched folders or was
           re-encoded.

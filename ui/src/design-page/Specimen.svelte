@@ -221,7 +221,7 @@
 
     <GridDots spacing={16}>
       <FocusBrackets active>
-        <span class="secondary">Drop folder to scan</span>
+        <span class="secondary">Drop a music folder to add it</span>
       </FocusBrackets>
     </GridDots>
   </section>
@@ -229,7 +229,7 @@
   <section aria-label="Buttons" class="block">
     <div class="line">
       <Button variant="primary"><Icon name="prep" />Replace</Button>
-      <Button>Identify</Button>
+      <Button>Look up tags</Button>
       <Button active>Active</Button>
       <Button variant="danger">Delete</Button>
       <Button variant="quiet">Cancel</Button>
