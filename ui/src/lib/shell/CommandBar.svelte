@@ -78,6 +78,8 @@
   });
   let parsing = false;
   let parseWaiting: string | null = null;
+  /** Enter came before the core had read this text, so it runs once the answer is here. */
+  let enterWaiting: string | null = null;
 
   async function readFilter(text: string) {
     if (!parseFilter) return;
@@ -103,6 +105,10 @@
       next = parseWaiting;
     }
     parsing = false;
+    if (enterWaiting !== null && enterWaiting === parsed.text && open) {
+      enterWaiting = null;
+      choose(matching[nextRunnable(0, 1)]);
+    }
   }
 
   /** Fewer letters than this are a search, so Enter on a short name never runs a command. */
@@ -168,6 +174,7 @@
   }
 
   function reset() {
+    enterWaiting = null;
     focused = true;
     dismissed = false;
     active = nextRunnable(0, 1);
@@ -236,6 +243,9 @@
       if (open && active >= 0) {
         event.preventDefault();
         choose(matching[active]);
+      } else if (open && slashMode && parsed.text !== slashText) {
+        event.preventDefault();
+        enterWaiting = slashText;
       } else if (!slashMode && query.trim() !== '' && onresults) {
         event.preventDefault();
         onresults();

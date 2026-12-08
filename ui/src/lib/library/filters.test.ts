@@ -288,4 +288,33 @@ describe('Command bar filters', () => {
     await fireEvent.keyDown(input, { key: 'Enter' });
     expect(onfilter).toHaveBeenCalledWith(described(MISSING_GENRE));
   });
+
+  it('keeps an Enter pressed before the core has read the filter, unless the text changes', async () => {
+    let answer = () => {};
+    const parseFilter = () =>
+      new Promise<ReturnType<typeof described>>((resolve) => {
+        answer = () => resolve(described(MISSING_GENRE));
+      });
+    const onfilter = vi.fn();
+    render(CommandBar, { commands: [], inputId: 'commands', parseFilter, onfilter });
+    const input = screen.getByRole('combobox', { name: 'Commands' });
+    await fireEvent.focus(input);
+
+    await fireEvent.input(input, { target: { value: '/missing genre' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onfilter).not.toHaveBeenCalled();
+    answer();
+    await settled();
+    expect(onfilter).toHaveBeenCalledExactlyOnceWith(described(MISSING_GENRE));
+
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: '/missing label' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await fireEvent.input(input, { target: { value: '/missing labels' } });
+    answer();
+    await settled();
+    answer();
+    await settled();
+    expect(onfilter).toHaveBeenCalledOnce();
+  });
 });
