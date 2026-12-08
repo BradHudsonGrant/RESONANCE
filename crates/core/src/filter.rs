@@ -10,6 +10,7 @@ use crate::columns::{LibraryColumn, generic_tag_fields, tag_label, tag_sort_valu
 use crate::key::Key;
 use crate::library::AudioFormat;
 use crate::quality::QualityKind;
+use crate::ready::ReadyStatus;
 
 /// The most filters one "any of" group holds.
 pub const MAX_GROUP: usize = 8;
@@ -184,7 +185,7 @@ impl LibraryColumn {
             | Self::Channels
             | Self::FileSize => FieldKind::Number,
             Self::Added | Self::Modified => FieldKind::Date,
-            Self::Key | Self::Format | Self::Quality => FieldKind::Choice,
+            Self::Key | Self::Format | Self::Quality | Self::Ready => FieldKind::Choice,
             Self::Artwork | Self::Waveform | Self::Energy => FieldKind::Picture,
             Self::Path | Self::Folder => FieldKind::Location,
         }
@@ -195,6 +196,7 @@ impl LibraryColumn {
         !matches!(
             self,
             Self::Format
+                | Self::Ready
                 | Self::FileSize
                 | Self::Added
                 | Self::Modified
@@ -232,6 +234,7 @@ impl LibraryColumn {
             Self::Tag(field) => tag_label(field).to_owned(),
             Self::Added => "date added".to_owned(),
             Self::Quality => "quality flags".to_owned(),
+            Self::Ready => "status".to_owned(),
             Self::Modified => "date modified".to_owned(),
             other => other.label(),
         };
@@ -306,6 +309,11 @@ impl FieldFilter {
         let column = self.column;
         let name = column.filter_label();
         let shown = |value: &String| shown_value(column, value);
+        if column == LibraryColumn::Ready
+            && let Some(label) = ready_label(&self.condition)
+        {
+            return label;
+        }
         match &self.condition {
             Condition::Missing => format!("No {}", column.noun()),
             Condition::Present => format!("Has {}", column.noun()),
@@ -550,6 +558,15 @@ pub fn clean_terms(terms: Vec<FilterTerm>) -> Result<Vec<FilterTerm>, FilterErro
 pub fn parse_command(text: &str) -> Result<FilterTerm, FilterError> {
     let text = text.trim().trim_start_matches('/').trim();
     let lower = text.to_lowercase();
+
+    let ready = if lower == "not ready" {
+        Some(Condition::NoneOf(vec![ReadyStatus::Ready.name().into()]))
+    } else {
+        ready_status(&lower).map(|status| Condition::AnyOf(vec![status.name().into()]))
+    };
+    if let Some(condition) = ready {
+        return FieldFilter::new(LibraryColumn::Ready, condition).map(FilterTerm::one);
+    }
 
     for (words, missing) in [
         ("missing ", true),
@@ -813,6 +830,10 @@ fn clean_values(column: LibraryColumn, values: &[String]) -> Result<Vec<String>,
                 .ok_or_else(|| FilterError::BadValue(trimmed.to_owned()))?
                 .name()
                 .to_owned(),
+            LibraryColumn::Ready => ready_status(trimmed)
+                .ok_or_else(|| FilterError::BadValue(trimmed.to_owned()))?
+                .name()
+                .to_owned(),
             _ => trimmed.to_owned(),
         };
         if !kept
@@ -837,6 +858,33 @@ fn quality_kind(text: &str) -> Option<QualityKind> {
     QualityKind::ALL
         .into_iter()
         .find(|kind| kind.name() == lower || kind.label().to_lowercase() == lower)
+}
+
+/// A status says what it is on its own, so a filter on it leaves the column's name out.
+fn ready_label(condition: &Condition) -> Option<String> {
+    let labels = |values: &[String], word: &str| {
+        let shown = values
+            .iter()
+            .map(|value| shown_value(LibraryColumn::Ready, value));
+        spoken_list(shown, word)
+    };
+    match condition {
+        Condition::AnyOf(values) => Some(labels(values, "or")),
+        Condition::NoneOf(values)
+            if values.len() == 1 && values[0] == ReadyStatus::Ready.name() =>
+        {
+            Some("Not ready".to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// A Ready status by its stored name or the label the app shows.
+fn ready_status(text: &str) -> Option<ReadyStatus> {
+    let lower = text.to_lowercase();
+    ReadyStatus::ALL
+        .into_iter()
+        .find(|status| status.name() == lower || status.label().to_lowercase() == lower)
 }
 
 fn finite(value: Option<f64>) -> Result<Option<f64>, FilterError> {
@@ -873,6 +921,9 @@ fn shown_value(column: LibraryColumn, value: &str) -> String {
         LibraryColumn::Key => value.to_owned(),
         LibraryColumn::Quality => {
             quality_kind(value).map_or_else(|| quoted(value), |kind| kind.label().to_lowercase())
+        }
+        LibraryColumn::Ready => {
+            ready_status(value).map_or_else(|| quoted(value), |status| status.label().to_owned())
         }
         _ => quoted(value),
     }

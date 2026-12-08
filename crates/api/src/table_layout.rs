@@ -198,6 +198,7 @@ pub(crate) fn core_sort_field(field: TrackSortField) -> CoreField {
         TrackSortField::Channels => CoreField::Channels,
         TrackSortField::FileSize => CoreField::FileSize,
         TrackSortField::Modified => CoreField::Modified,
+        TrackSortField::Ready => CoreField::Ready,
         TrackSortField::Path => CoreField::Path,
         TrackSortField::Tag(name) => CoreField::Tag(tag_field(name)),
     }
@@ -228,6 +229,7 @@ fn api_sort_field(field: CoreField) -> TrackSortField {
         CoreField::Channels => TrackSortField::Channels,
         CoreField::FileSize => TrackSortField::FileSize,
         CoreField::Modified => TrackSortField::Modified,
+        CoreField::Ready => TrackSortField::Ready,
         CoreField::Path => TrackSortField::Path,
         CoreField::Tag(field) => TrackSortField::Tag(tag_name(field)),
     }

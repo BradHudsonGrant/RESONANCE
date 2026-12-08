@@ -3,6 +3,7 @@
 
 use crate::columns::LibraryColumn;
 use crate::filter::{Condition, FieldFilter, FilterTerm};
+use crate::ready::ReadyStatus;
 
 /// Recommended filters shown at most, so the bar never crowds the table.
 pub const MAX_RECOMMENDED: usize = 5;
@@ -26,6 +27,10 @@ pub struct FilterUse {
 pub fn starter_filters() -> Vec<FilterTerm> {
     let one = |column, condition| FieldFilter::new(column, condition).map(FilterTerm::one);
     [
+        one(
+            LibraryColumn::Ready,
+            Condition::NoneOf(vec![ReadyStatus::Ready.name().into()]),
+        ),
         one(LibraryColumn::Genre, Condition::Missing),
         one(LibraryColumn::Artwork, Condition::Missing),
         one(
@@ -33,7 +38,6 @@ pub fn starter_filters() -> Vec<FilterTerm> {
             Condition::AnyOf(vec!["wav".into(), "flac".into(), "aiff".into()]),
         ),
         one(LibraryColumn::Bitrate, Condition::Below(320.0)),
-        one(LibraryColumn::Quality, Condition::Present),
     ]
     .into_iter()
     .flatten()

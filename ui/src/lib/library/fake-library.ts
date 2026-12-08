@@ -52,6 +52,10 @@ export function fakeTrack(index: number): LibraryTrack {
     bpm_source: 'file',
     key_source: 'file',
     analysed: index % 2 === 0,
+    ready:
+      index % 2 === 0
+        ? { status: 'ready', label: 'Ready' }
+        : { status: 'needs_analysis', label: 'Needs analysis' },
     energy_level: index % 2 === 0 ? (index % 5) + 1 : null,
   };
 }
@@ -99,6 +103,7 @@ const defaultFields: Record<string, TrackSortField> = {
   bpm: 'bpm',
   key: 'key',
   time: 'duration',
+  ready: 'ready',
 };
 
 /**

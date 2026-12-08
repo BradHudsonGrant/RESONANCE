@@ -187,7 +187,7 @@ Then the fixes that need no new structure:
 
 Then the structure, starting with a browser prototype of the modes tried on the task script:
 
-- [ ] Ready, the one status a track has ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252))
+- [x] Ready, the one status a track has ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252)). Evidence: merged in [#298](https://github.com/BradHudsonGrant/RESONANCE/pull/298); core and database tests cover each status and how it clears, a browser test filters on Not ready and opens a fix, and 100,000 tracks sort by it in under 5 ms
 - [ ] The inspector's header and tabs ([#242](https://github.com/BradHudsonGrant/RESONANCE/issues/242)), and resizing it ([#243](https://github.com/BradHudsonGrant/RESONANCE/issues/243))
 - [ ] Tag and Analyse modes ([#244](https://github.com/BradHudsonGrant/RESONANCE/issues/244)), Tag mode in place of Prep ([#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245)) and the Tags tab in working order ([#246](https://github.com/BradHudsonGrant/RESONANCE/issues/246))
 - [ ] A home for duplicates and missing files ([#257](https://github.com/BradHudsonGrant/RESONANCE/issues/257))

@@ -53,6 +53,8 @@
     onplay?: (track: LibraryTrack) => void;
     onfocustrack?: (track: LibraryTrack) => void;
     onrelink?: (track: LibraryTrack) => void;
+    /** Opens what fixes the track's Ready status. */
+    onfix?: (track: LibraryTrack) => void;
     onreplace?: (track: LibraryTrack) => void;
     /** Opens the Rename sheet for `scope`, named `label`. */
     onrename?: (scope: RenameScope, label: string) => void;
@@ -104,6 +106,7 @@
     onplay,
     onfocustrack,
     onrelink,
+    onfix,
     onreplace,
     onrename,
     ondelete,
@@ -546,6 +549,7 @@
         {onplay}
         {onfocustrack}
         {onrelink}
+        {onfix}
         {onreplace}
         {onopeninprep}
         {onanalyse}

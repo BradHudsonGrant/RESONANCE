@@ -15,6 +15,7 @@ mod prep;
 mod prep_writes;
 mod preview_settings;
 mod quality;
+mod ready;
 mod renames;
 mod replace;
 mod search;
@@ -33,7 +34,9 @@ use std::sync::atomic::AtomicU64;
 
 use resonance_core::analysis_display::energy_level;
 use resonance_core::key::Key;
+use resonance_core::prep::PrepStage;
 use resonance_core::quality::QualityFlag;
+use resonance_core::ready::ReadyStatus;
 
 pub use analysis::{AnalysisCandidate, EffectiveBeatGrid};
 pub use artwork::{
@@ -56,7 +59,7 @@ pub use identity::{
 };
 pub use operations::{AssetFile, StoredOperation, StoredStep};
 pub use phrases::TrackCueProposal;
-pub use prep::{BatchTagOperation, PrepStageFacts};
+pub use prep::BatchTagOperation;
 pub use prep_writes::{FileDecision, FileRevision};
 pub use quality::StoredQuality;
 pub use renames::{RenameTarget, StoredRename};
@@ -84,7 +87,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 34] = [
+const MIGRATIONS: [&str; 35] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -119,6 +122,7 @@ const MIGRATIONS: [&str; 34] = [
     include_str!("../migrations/0032_analysed_pills.sql"),
     include_str!("../migrations/0033_analysed_bpm_and_key.sql"),
     include_str!("../migrations/0034_no_index_header.sql"),
+    include_str!("../migrations/0035_ready.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -263,6 +267,9 @@ pub struct TrackRow {
     pub analysed_bpm: Option<f64>,
     /// The recording's estimated key, shown where its tags have none.
     pub analysed_key: Option<Key>,
+    pub ready: ReadyStatus,
+    /// Where the look-up of its tags stands.
+    pub tag_stage: PrepStage,
 }
 
 /// The connection that writes. Readers open their own.
@@ -349,11 +356,13 @@ impl Database {
         // WAL lets the UI read while a scan writes. It returns the mode it ended up in.
         connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
         migrate(&mut connection)?;
-        Ok(Self {
+        let database = Self {
             connection,
             artwork: None,
             settled_operations: Arc::default(),
-        })
+        };
+        database.settled()?;
+        Ok(database)
     }
 
     pub fn schema_version(&self) -> Result<u32, DbError> {
@@ -606,7 +615,7 @@ impl Database {
                 .push((tag_field(row.get(1)?)?, row.get(2)?));
         }
 
-        let mut statement = self.connection.prepare(TRACKS_IN_ORDER)?;
+        let mut statement = self.settled()?.prepare(TRACKS_IN_ORDER)?;
         let mut rows = statement.query([])?;
         let mut tracks = Vec::new();
         while let Some(row) = rows.next()? {
@@ -625,7 +634,7 @@ impl Database {
     /// dozen rows of a large library asks for the part in view.
     pub fn tracks_page(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>, DbError> {
         let mut statement = self
-            .connection
+            .settled()?
             .prepare(&format!("{TRACKS_IN_ORDER} LIMIT ?1 OFFSET ?2"))?;
         let mut tags_of = self
             .connection
@@ -671,7 +680,7 @@ impl Database {
         let Some(asset_id) = asset_id else {
             return Ok(None);
         };
-        Ok(search::load_tracks_by_ids(&self.connection, &[asset_id])?
+        Ok(search::load_tracks_by_ids(self.settled()?, &[asset_id])?
             .into_iter()
             .next())
     }
@@ -690,7 +699,7 @@ const TRACKS_IN_ORDER: &str = concat!(
     quality::worst_flag_sql!(),
     ", ",
     analysis::analysis_columns_sql!(),
-    "
+    ", asset.ready, asset.tag_stage
      FROM source
      CROSS JOIN asset ON asset.source_id = source.id
      JOIN track ON track.id = asset.track_id
@@ -732,6 +741,12 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
     let energy: Option<f64> = row.get(18)?;
     let analysed_bpm: Option<f64> = row.get(19)?;
     let analysed_key: Option<String> = row.get(20)?;
+    let ready: u8 = row.get(21)?;
+    let ready = ReadyStatus::from_rank(ready).ok_or_else(|| DbError::UnknownName {
+        column: "asset.ready",
+        name: ready.to_string(),
+    })?;
+    let tag_stage = ready::parse_stage(row.get(22)?)?;
     let track = TrackRow {
         track_id: row.get(1)?,
         source_folder: row.get(2)?,
@@ -754,6 +769,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
         energy_level: energy.map(|value| energy_level(value as f32)),
         analysed_bpm,
         analysed_key: analysed_key.and_then(|code| code.parse().ok()),
+        ready,
+        tag_stage,
     };
     Ok((row.get(0)?, track))
 }
@@ -820,7 +837,11 @@ mod tests {
             .collect();
         assert_eq!(
             columns,
-            [("genre".to_owned(), Some(200)), ("title".to_owned(), None)]
+            [
+                ("genre".to_owned(), Some(200)),
+                ("title".to_owned(), None),
+                ("ready".to_owned(), None),
+            ]
         );
         assert!(layout.sort.is_empty());
         Ok(())

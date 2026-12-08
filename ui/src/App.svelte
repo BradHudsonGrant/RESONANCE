@@ -7,6 +7,7 @@
   import type { ActivitySnapshot } from './lib/ipc/bindings/ActivitySnapshot';
   import type { LibraryCollection } from './lib/ipc/bindings/LibraryCollection';
   import type { LibraryTrack } from './lib/ipc/bindings/LibraryTrack';
+  import type { ReadyStatusName } from './lib/ipc/bindings/ReadyStatusName';
   import type { RenameScope } from './lib/ipc/bindings/RenameScope';
   import type { SmartView } from './lib/ipc/bindings/SmartView';
   import type { TrackArtwork } from './lib/ipc/bindings/TrackArtwork';
@@ -105,10 +106,22 @@
     save: (settings) => core.call('set_analysis_tag_settings', { settings }),
   };
   const desktop = isTauri();
+  /**
+   * Shows a track's new BPM and status in its row, and leaves the row where it is. Reading the
+   * view again would take a track out of Not ready halfway through editing its grid.
+   */
+  async function readRow(trackId: number) {
+    const kept = await core.call('tracks_keeping', { track_id: trackId, limit: 1, query: {} });
+    const updated = kept.page.tracks.find((item) => item.id === trackId);
+    if (updated) pages.replaceLocalTrack(updated);
+  }
+
   const gridClient: GridClient = {
     load: (trackId) => core.call('beat_grid', { track_id: trackId }),
-    edit: (trackId, edit) => core.call('edit_beat_grid', { track_id: trackId, edit }),
-    reset: (trackId) => core.call('reset_beat_grid', { track_id: trackId }),
+    edit: (trackId, edit) =>
+      core.call('edit_beat_grid', { track_id: trackId, edit }).finally(() => readRow(trackId)),
+    reset: (trackId) =>
+      core.call('reset_beat_grid', { track_id: trackId }).finally(() => readRow(trackId)),
     metronome: (trackId, on) => core.call('preview_metronome', { track_id: trackId, on }),
   };
   const analysisClient: AnalysisClient = {
@@ -582,6 +595,18 @@
     relinkOpen = true;
   }
 
+  /** The status whose fix was asked for, and the track it was asked on. */
+  let fixAsked = $state.raw<{ trackId: number; status: ReadyStatusName } | null>(null);
+
+  function fixTrack(item: LibraryTrack) {
+    if (item.ready.status === 'missing_file') {
+      openRelink(item);
+      return;
+    }
+    showInspector();
+    fixAsked = { trackId: item.id, status: item.ready.status };
+  }
+
   function openRename(scope: RenameScope, label: string) {
     renameScope = scope;
     renameLabel = label;
@@ -728,6 +753,7 @@
   }
 
   const track = $derived(pages.selectedTrack);
+  const fixing = $derived(fixAsked && fixAsked.trackId === track?.id ? fixAsked : null);
 
   let trackArtwork = $state<TrackArtwork | null>(null);
   let artworkError = $state<string | null>(null);
@@ -1201,6 +1227,7 @@
             onplay={playTrack}
             onfocustrack={(item) => void preview.focus(item.id)}
             onrelink={openRelink}
+            onfix={fixTrack}
             onreplace={(item) => openReplace(item)}
             onrename={openRename}
             ondelete={openDelete}
@@ -1234,6 +1261,8 @@
         onclose={() => (inspectorHidden = true)}
         onpreview={previewTrack}
         onrelink={openRelink}
+        onfix={fixTrack}
+        {fixing}
         onreplace={(item) => openReplace(item)}
         identifying={identifyingOnline}
         onopeninprep={(item) => openTracksInPrep([item.id])}
@@ -1301,6 +1330,8 @@
       onclose={() => (sheetOpen = false)}
       onpreview={previewTrack}
       onrelink={openRelink}
+      onfix={fixTrack}
+      {fixing}
       onreplace={(item) => {
         sheetOpen = false;
         openReplace(item);

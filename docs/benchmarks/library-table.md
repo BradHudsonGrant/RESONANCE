@@ -504,3 +504,16 @@ Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Release build of t
 Asking for the first page, the track's row and then its page took 230 ms at the median for `a`, because each read sorted the matches again. The core now reads the order once and sends only the page the track is on.
 
 Conclusion: every sort takes under 20 ms, and searches for a word stay inside the 50 ms budget. A search for one common letter goes over it with a track selected, which [#295](https://github.com/BradHudsonGrant/RESONANCE/issues/295) carries. `s` by title was over it before this change.
+
+## 8 December 2026, the Ready column ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252))
+
+Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Release build over the synthetic library of 100,000 tracks, calling the database directly for 200 rows and the total.
+
+| Query | Time |
+| --- | --- |
+| Sorted by Ready, first page | 3.0 ms, reversed 1.4 ms |
+| Sorted by Ready, last page | 4.0 ms, reversed 3.2 ms |
+| `not ready`, 100,000 matches | 14.1 ms median of 20, slowest 15.2 ms |
+| `needs tags`, no matches | 6.5 ms median of 20, slowest 7.4 ms |
+
+Conclusion: both are inside the 50 ms budget.

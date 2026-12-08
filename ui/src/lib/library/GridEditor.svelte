@@ -571,6 +571,11 @@
       <Tooltip text="Pin the nearest beat at the playhead (W)">
         <Button size="sm" disabled={!grid} onclick={addWarpMarker}>Warp marker</Button>
       </Tooltip>
+      {#if grid && !grid.confirmed}
+        <Tooltip text="Keep this grid as your own, so it needs no check">
+          <Button size="sm" onclick={() => edit({ kind: 'confirm' })}>Grid is right</Button>
+        </Tooltip>
+      {/if}
       {#if grid?.confirmed && loaded?.has_auto}
         <Button size="sm" variant="quiet" onclick={reset}>Use analysed grid</Button>
       {/if}

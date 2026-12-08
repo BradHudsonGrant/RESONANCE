@@ -1172,6 +1172,28 @@ pub struct TrackCopies {
     pub removed: u32,
 }
 
+/// What a track still needs, worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ReadyStatusName {
+    MissingFile,
+    QualityProblem,
+    NeedsTags,
+    NeedsAnalysis,
+    CheckGrid,
+    Duplicate,
+    Ready,
+}
+
+/// A track's one status, with the words the app shows for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct TrackReady {
+    pub status: ReadyStatusName,
+    pub label: String,
+}
+
 /// What a quality flag says is wrong.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -1230,6 +1252,8 @@ pub struct TrackQuality {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export)]
 pub enum BeatGridEdit {
+    /// Keeps the grid shown as the user's own.
+    Confirm,
     /// Moves every beat; positive is later.
     Shift {
         delta_ms: f64,
@@ -1637,6 +1661,7 @@ pub enum TrackSortField {
     Channels,
     FileSize,
     Modified,
+    Ready,
     Path,
     /// A tag with no column of its own.
     Tag(TagName),
@@ -1775,6 +1800,7 @@ pub struct LibraryTrack {
     pub key_source: TagProvenance,
     /// Every analyser has been through the track's recording.
     pub analysed: bool,
+    pub ready: TrackReady,
     /// The analysed energy as a meter level from 1 to 5.
     pub energy_level: Option<u8>,
 }

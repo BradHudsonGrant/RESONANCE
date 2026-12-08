@@ -456,11 +456,7 @@ fn build_prep_items(
             steps,
             has_unwritten,
             online_checked,
-            stage: stage_name(PrepStage::of(
-                pending_fields > 0,
-                online_checked,
-                has_online_match,
-            )),
+            stage: stage_name(row.tag_stage),
         });
     }
 
@@ -487,11 +483,11 @@ impl Api {
             ids.retain(|id| selected.contains(id));
         }
         if let Some(stage) = stage {
-            let facts = library
-                .prep_stage_facts()
+            let stages = library
+                .prep_stages()
                 .map_err(ApiError::library_unreadable)?;
             let wanted = core_stage(stage);
-            ids.retain(|&id| facts.stage(id) == wanted);
+            ids.retain(|id| stages.get(id) == Some(&wanted));
         }
         Ok(ids)
     }
@@ -566,13 +562,15 @@ impl Api {
             }
         }
 
-        let facts = self
+        let stage_of = self
             .locked_library()
-            .prep_stage_facts()
+            .prep_stages()
             .map_err(ApiError::library_unreadable)?;
+        // A track that left the library since the order was read has nothing left to do.
+        let stage_of = |id: i64| stage_of.get(&id).copied().unwrap_or(PrepStage::Done);
         let mut stages = PrepStageCounts::default();
         for &id in &ids {
-            match facts.stage(id) {
+            match stage_of(id) {
                 PrepStage::Review => stages.review += 1,
                 PrepStage::NotSearched => stages.not_searched += 1,
                 PrepStage::NoMatch => stages.no_match += 1,
@@ -580,7 +578,7 @@ impl Api {
             }
         }
         if let Some(direction) = by_stage {
-            order_by_stage(&mut ids, |id| facts.stage(id), core_direction(direction));
+            order_by_stage(&mut ids, stage_of, core_direction(direction));
         }
         Ok(PrepOrderSnapshot { ids, stages })
     }

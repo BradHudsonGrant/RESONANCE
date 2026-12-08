@@ -1,7 +1,8 @@
 //! Which columns the library table shows, in what order and width, whether long values wrap, and
 //! how the table is sorted.
 //!
-//! The default table is the one a new DJ sees: artwork, title, artist, BPM, key, energy and time.
+//! The default table is the one a new DJ sees: artwork, title, artist, BPM, key, energy, time
+//! and Ready.
 //! Everything else is one step away in the column chooser and never shown until it is picked.
 
 use std::fmt;
@@ -35,6 +36,8 @@ pub enum LibraryColumn {
     Time,
     /// The track's analysed energy, as a meter.
     Energy,
+    /// What the track still needs, its one status.
+    Ready,
     Composer,
     Remixer,
     Mix,
@@ -63,13 +66,14 @@ pub enum LibraryColumn {
     Tag(TagField),
 }
 
-const FIXED: [LibraryColumn; 28] = [
+const FIXED: [LibraryColumn; 29] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
     LibraryColumn::Time,
     LibraryColumn::Energy,
+    LibraryColumn::Ready,
     LibraryColumn::Composer,
     LibraryColumn::Remixer,
     LibraryColumn::Mix,
@@ -95,7 +99,7 @@ const FIXED: [LibraryColumn; 28] = [
 ];
 
 /// The table a new library opens with.
-pub const DEFAULT_COLUMNS: [LibraryColumn; 7] = [
+pub const DEFAULT_COLUMNS: [LibraryColumn; 8] = [
     LibraryColumn::Artwork,
     LibraryColumn::Title,
     LibraryColumn::Artist,
@@ -103,6 +107,7 @@ pub const DEFAULT_COLUMNS: [LibraryColumn; 7] = [
     LibraryColumn::Key,
     LibraryColumn::Energy,
     LibraryColumn::Time,
+    LibraryColumn::Ready,
 ];
 
 const TAG_PREFIX: &str = "tag:";
@@ -149,6 +154,7 @@ impl LibraryColumn {
             Self::Key => "key",
             Self::Time => "time",
             Self::Energy => "energy",
+            Self::Ready => "ready",
             Self::Composer => "composer",
             Self::Remixer => "remixer",
             Self::Mix => "mix",
@@ -201,6 +207,7 @@ impl LibraryColumn {
             Self::Key => "Key",
             Self::Time => "Time",
             Self::Energy => "Energy",
+            Self::Ready => "Ready",
             Self::Composer => "Composer",
             Self::Remixer => "Remixer",
             Self::Mix => "Mix",
@@ -235,6 +242,7 @@ impl LibraryColumn {
             | Self::Key
             | Self::Time
             | Self::Energy
+            | Self::Ready
             | Self::Composer
             | Self::Remixer
             | Self::Mix
@@ -270,7 +278,7 @@ impl LibraryColumn {
             Self::Format | Self::Year => Some(64),
             Self::Bitrate | Self::SampleRate | Self::FileSize => Some(84),
             Self::Added | Self::Modified => Some(96),
-            Self::CatNo | Self::Quality => Some(112),
+            Self::CatNo | Self::Quality | Self::Ready => Some(112),
             Self::Path => Some(280),
             Self::Comment | Self::Folder => Some(180),
             Self::Composer
@@ -324,6 +332,7 @@ impl LibraryColumn {
             Self::Bpm => TrackSortField::Bpm,
             Self::Key => TrackSortField::Key,
             Self::Time => TrackSortField::Duration,
+            Self::Ready => TrackSortField::Ready,
             Self::Composer => TrackSortField::Composer,
             Self::Remixer => TrackSortField::Remixer,
             Self::Mix => TrackSortField::Mix,
@@ -755,7 +764,9 @@ mod tests {
         let layout = TableLayout::default();
         assert_eq!(
             ids(&layout),
-            ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
+            [
+                "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready"
+            ]
         );
         assert!(!layout.wrap);
         assert!(layout.query_sort().is_empty());
@@ -804,18 +815,19 @@ mod tests {
         assert_eq!(
             ids(&layout),
             [
-                "artwork", "title", "artist", "bpm", "key", "energy", "time", "genre", "bitrate"
+                "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready", "genre",
+                "bitrate"
             ]
         );
-        assert_eq!(layout.columns[7].chosen, 1);
-        assert_eq!(layout.columns[8].chosen, 2);
+        assert_eq!(layout.columns[8].chosen, 1);
+        assert_eq!(layout.columns[9].chosen, 2);
 
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Artist)));
         assert!(!layout.apply(LayoutChange::Toggle(LibraryColumn::Title)));
         assert_eq!(
             ids(&layout),
             [
-                "artwork", "title", "bpm", "key", "energy", "time", "genre", "bitrate"
+                "artwork", "title", "bpm", "key", "energy", "time", "ready", "genre", "bitrate"
             ]
         );
     }
@@ -841,7 +853,9 @@ mod tests {
         }));
         assert_eq!(
             ids(&layout),
-            ["time", "artwork", "title", "artist", "bpm", "key", "energy"]
+            [
+                "time", "artwork", "title", "artist", "bpm", "key", "energy", "ready"
+            ]
         );
         layout.apply(LayoutChange::Move {
             column: LibraryColumn::Time,
@@ -849,7 +863,9 @@ mod tests {
         });
         assert_eq!(
             ids(&layout),
-            ["artwork", "title", "artist", "bpm", "key", "energy", "time"]
+            [
+                "artwork", "title", "artist", "bpm", "key", "energy", "ready", "time"
+            ]
         );
 
         layout.apply(LayoutChange::Resize {

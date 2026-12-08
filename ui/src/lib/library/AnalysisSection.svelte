@@ -15,7 +15,6 @@
 
 <script lang="ts">
   import Button from '../design/Button.svelte';
-  import DataTag from '../design/DataTag.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
   import PhraseStrip, { type PhraseSegment } from '../design/PhraseStrip.svelte';
@@ -176,9 +175,9 @@
           >{analysis.grid.bpm.toFixed(2)} BPM</span
         >
       </Provenance>
-      <span class="dot-sep" aria-hidden="true">·</span>
     {/if}
     {#if analysis?.key}
+      {#if analysis.grid}<span class="dot-sep" aria-hidden="true">·</span>{/if}
       <Provenance origin={origin(analysis.key.source, 'key analysis')}>
         <span class="figure numeric" data-provenance={analysis.key.source.kind}
           >{keyCode(analysis.key.key)}</span
@@ -187,17 +186,14 @@
       {#if analysis.key.tuning_hint}
         <span class="hint numeric">{analysis.key.tuning_hint}</span>
       {/if}
-      <span class="dot-sep" aria-hidden="true">·</span>
     {/if}
-    {#if track.analysed}
-      <DataTag label="Analysed" leadingIcon="check" />
-    {:else}
-      <DataTag label="Unanalysed" leadingIcon="unanalysed" />
+    {#if !track.analysed}
       {#if analysis?.progress.kind === 'analysing'}
         <span class="hint" role="status">Analysing · {analysis.progress.label}</span>
       {:else if queued || analysis?.progress.kind === 'queued'}
         <span class="hint" role="status">Waiting to be analysed</span>
       {:else if track.missing_since == null}
+        <span class="hint">Not analysed yet</span>
         <Button size="sm" onclick={analyse}>Analyse</Button>
       {/if}
     {/if}

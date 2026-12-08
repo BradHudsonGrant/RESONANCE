@@ -34,7 +34,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
 
   await expect(page.getByText('5 tracks')).toBeVisible();
   const table = page.getByRole('grid', { name: 'Tracks' });
-  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time']) {
+  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time', 'Ready']) {
     await expect(table.getByRole('columnheader', { name: header })).toBeVisible();
   }
   for (const title of [
@@ -417,14 +417,14 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   expect(await firstRow.boundingBox()).toEqual(rowBox);
   await expect
     .poll(order)
-    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time', 'genre']);
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'ready', 'genre']);
 
   const genre = table.getByRole('columnheader', { name: 'Genre' });
   await genre.getByRole('button', { name: 'Genre' }).focus();
   await page.keyboard.press('Alt+ArrowLeft');
   await expect
     .poll(order)
-    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'genre', 'ready']);
   await expect(genre.getByRole('button', { name: 'Genre' })).toBeFocused();
 
   const width = table.getByRole('separator', { name: 'Width of Genre' });
@@ -467,7 +467,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect
     .poll(order)
-    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'genre', 'time']);
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'genre', 'ready']);
   await expect(bpm).toHaveAttribute('aria-sort', 'ascending');
   await expect(width).toHaveAttribute('aria-valuenow', '148');
   await expect
@@ -477,7 +477,9 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await chooser.click();
   await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
   await page.keyboard.press('Escape');
-  await expect.poll(order).toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time']);
+  await expect
+    .poll(order)
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time', 'ready']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
@@ -1152,6 +1154,20 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   await filters.getByRole('button', { name: 'Unanalysed', exact: true }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
 
+  // Not ready holds every track that still needs something. Clicking a status opens its fix.
+  const ready = (title: string) =>
+    table.getByRole('row').filter({ hasText: title }).locator('.value[data-column="ready"]');
+  await expect(ready('Ada Marsh - Second Wind')).toHaveText('Needs tags');
+  const commands = page.getByRole('combobox', { name: 'Commands' });
+  await commands.fill('/not ready');
+  await commands.press('Enter');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: 'Remove filter Not ready' }).click();
+  await ready('Ada Marsh - Second Wind').click();
+  await expect(inspector.getByRole('heading', { name: 'Ada Marsh - Second Wind' })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Needs tags' })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Look up tags' })).toBeInViewport();
+
   // Third Rail's file has no BPM or key tag, so the table shows the analysed ones as estimates.
   const thirdRail = table.getByRole('row').filter({ hasText: 'Kofi Bell - Third Rail' });
   const thirdRailBpm = thirdRail.locator('.value[data-column="bpm"]');
@@ -1170,7 +1186,6 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
     section.getByRole('img', { name: 'Estimated by Beat This!, 92% confident' }),
   ).toBeVisible();
   await expect(section.getByText('+15 cents')).toBeVisible();
-  await expect(section.getByText('Analysed', { exact: true })).toBeVisible();
   const strip = section.getByRole('group', { name: 'Phrases' });
   const segments = strip.getByRole('button');
   await expect(segments).toHaveCount(3);
@@ -1200,7 +1215,7 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
 
   // A weak estimate leads with the warning and draws its guesses muted.
   await table.getByText('Ada Marsh - Second Wind').click();
-  await expect(notes.first()).toHaveText('Low grid confidence — check in Prep');
+  await expect(notes.first()).toHaveText('Low grid confidence, check the grid');
   await expect(segments.first()).toHaveClass(/low/);
 
   // The grid the user tapped wins over the analysed one and shows as confirmed.

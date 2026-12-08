@@ -124,7 +124,7 @@ pub fn analysis_notes(facts: &NoteFacts) -> Vec<AnalysisNote> {
     let mut notes = Vec::new();
     let mut note = |text: String, warning: bool| notes.push(AnalysisNote { text, warning });
     if facts.grid_needs_check {
-        note("Low grid confidence — check in Prep".to_owned(), true);
+        note("Low grid confidence, check the grid".to_owned(), true);
     }
     if let Some(drift) = facts
         .tempo_drift_bpm
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(
             texts,
             [
-                "Low grid confidence — check in Prep",
+                "Low grid confidence, check the grid",
                 "Drifting tempo (+0.8 BPM)",
                 "Beatless intro"
             ]

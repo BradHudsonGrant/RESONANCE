@@ -9,6 +9,7 @@ use resonance_core::key::Key;
 use resonance_core::library::AudioFormat;
 use resonance_core::quality::QualityKind;
 use resonance_core::quick_filters::{QuickFilterBar, QuickFilterChange as CoreChange};
+use resonance_core::ready::ReadyStatus;
 use resonance_core::search::FilterPill;
 use resonance_db::{Database, DbError, now_unix_ms};
 
@@ -229,6 +230,13 @@ fn filter_field(column: LibraryColumn) -> FilterField {
             .map(|kind| FilterChoice {
                 value: kind.name().to_owned(),
                 label: kind.label().to_owned(),
+            })
+            .collect(),
+        LibraryColumn::Ready => ReadyStatus::ALL
+            .into_iter()
+            .map(|status| FilterChoice {
+                value: status.name().to_owned(),
+                label: status.label().to_owned(),
             })
             .collect(),
         _ => Vec::new(),

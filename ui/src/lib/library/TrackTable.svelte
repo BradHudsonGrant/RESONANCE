@@ -60,6 +60,8 @@
     /** The user moved to a row with a plain click or a key, for auto-preview. */
     onfocustrack?: (track: LibraryTrack) => void;
     onrelink?: (track: LibraryTrack) => void;
+    /** Opens what fixes the track's Ready status. */
+    onfix?: (track: LibraryTrack) => void;
     onreplace?: (track: LibraryTrack) => void;
     onopeninprep?: (trackIds: number[]) => void;
     onidentifyonline?: (trackIds: number[]) => void;
@@ -101,6 +103,7 @@
     onplay,
     onfocustrack,
     onrelink,
+    onfix,
     onreplace,
     onopeninprep,
     onidentifyonline,
@@ -1377,6 +1380,7 @@
                   mono={look.mono}
                   tone={look.tone}
                   weight={look.weight}
+                  class={column.id === 'ready' ? 'ready-cell' : undefined}
                 >
                   {#if column.id === 'bpm' || column.id === 'key'}
                     {@const source = value
@@ -1408,6 +1412,27 @@
                           : undefined}>{value}</span
                       >
                     </span>
+                  {:else if column.id === 'ready'}
+                    {@const isReady = !track || track.ready.status === 'ready'}
+                    <button
+                      type="button"
+                      class={['ready', { done: isReady }]}
+                      aria-label={track && !isReady ? `${value}: fix ${track.title}` : undefined}
+                      disabled={isReady}
+                      tabindex={-1}
+                      onclick={(event) => {
+                        event.stopPropagation();
+                        if (!track) return;
+                        select(index);
+                        onfix?.(track);
+                      }}
+                      ondblclick={(event) => event.stopPropagation()}
+                      ><span
+                        class="value"
+                        data-column={column.id}
+                        title={!wrap && value ? value : undefined}>{value}</span
+                      ></button
+                    >
                   {:else}
                     {#if column.id === 'title' && !showsArtwork}
                       <span
@@ -1649,6 +1674,46 @@
   .energy {
     display: inline-flex;
     align-items: center;
+  }
+
+  .rows :global(.ready-cell) {
+    position: relative;
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+  }
+
+  .ready {
+    max-width: 100%;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-2);
+    cursor: pointer;
+    font: inherit;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: inherit;
+  }
+
+  .ready:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: var(--space-0-5);
+  }
+
+  /* The whole cell opens the fix, so a near miss never selects the row alone. */
+  .ready::before {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  /* Nothing to fix, so a click goes to the row. */
+  .ready.done {
+    color: var(--color-muted);
+    pointer-events: none;
   }
 
   /* The tick sits in the gutter left of a right-aligned value, so a narrow column keeps the

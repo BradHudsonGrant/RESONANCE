@@ -30,6 +30,8 @@ pub enum TempoFactor {
 /// One correction. Times are in track seconds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GridEdit {
+    /// Keeps the grid as it is, as the user's own, because they checked it and it is right.
+    Confirm,
     /// Moves every beat by the same amount; positive is later.
     Shift {
         delta_ms: f64,
@@ -102,6 +104,7 @@ pub fn apply(
     let grid = grid.ok_or(GridEditError::NoGrid)?;
     let downbeat = i64::from(grid.first_downbeat);
     let (beats, downbeat) = match *edit {
+        GridEdit::Confirm => return Ok(grid.clone()),
         GridEdit::Shift { delta_ms } => {
             let delta = delta_ms / 1000.0;
             (
@@ -374,6 +377,16 @@ mod tests {
                 .beats_s
                 .iter()
                 .all(|beat| (0.0..DURATION).contains(beat))
+        );
+    }
+
+    #[test]
+    fn confirming_keeps_the_grid_as_it_is() {
+        let grid = constant(128.0, 0.1, 0);
+        assert_eq!(apply(Some(&grid), &GridEdit::Confirm, DURATION), Ok(grid));
+        assert_eq!(
+            apply(None, &GridEdit::Confirm, DURATION),
+            Err(GridEditError::NoGrid)
         );
     }
 

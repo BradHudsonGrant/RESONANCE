@@ -26,6 +26,7 @@ pub mod preview;
 pub mod providers;
 pub mod quality;
 pub mod quick_filters;
+pub mod ready;
 pub mod replace;
 pub mod search;
 pub mod staging;
