@@ -7,12 +7,27 @@ The shell is the frame around every space: the top bar, the sidebar, the command
 50 px tall, full width, on Surface with a 1 px border under it.
 
 - Left, 20 px from the edge: the mark (19 by 21) and the RESONANCE wordmark (16 px), 18 px apart.
-- Right, 20 px from the edge: three 28 px icon buttons with 18 px icons in Text 2, 30 px apart centre to centre.
+- Middle: the [activity line](#activity-line).
+- Right, 20 px from the edge: two 28 px icon buttons with 18 px icons in Text 2, 30 px apart centre to centre.
   - Audio status. Opens the audio device and latency popover. Live in M7.
-  - Activity. Opens the job queue and undo history as a sheet. Live in M2. Each active job has Pause (Resume once paused) and Cancel. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job also names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases) in 11 px Text 2, and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
   - Settings. Opens settings as a sheet. #51 gives it the theme switch (Dark, Light, System). Music folders arrive in M2, provider keys and the key notation (Camelot, Open Key, Musical; #126) in M3, the field analysed energy is proposed for (Off, Comment, Composer; #209) in M5, and audio and MIDI devices in M7.
 
-Activity and Settings sit here, as `concept-dark.png` shows, and not at the foot of the sidebar ([ADR 0012](../adr/0012-concept-boards-as-design-target.md)).
+Settings sits here, as `concept-dark.png` shows, and not at the foot of the sidebar ([ADR 0012](../adr/0012-concept-boards-as-design-target.md)).
+
+### Activity line
+
+One line of 13 px text in Text 2, centred between the wordmark and the tools, cut with an ellipsis when it doesn't fit. It shows the first of these that there is:
+
+1. How the last action ended, such as `Renamed 3 files`, for 6 seconds, or for as long as the pointer or the keyboard is on the line. A change to files has Undo beside it.
+2. An error, with an icon and a dismiss button. It stays until it is dismissed.
+3. The running job in words with its progress, such as `Analysing 12 of 340 · Finding beats`, and `+1` for each other job. Counts are tracks or files, each counted once. Pause (Resume once paused) and Cancel show on hover and whenever the keyboard is on the line, and keep their place when hidden.
+4. Nothing. The place still opens the history: it says History on hover and on focus, and Open history is a command in the search box.
+
+- The words for jobs come from `crates/core/src/jobs.rs`, and the words for a change to files from its operation. The snapshot carries both, and the core tells the page when either changes. The line says nothing about what ended before the app opened, or about a folder check that went well, because those also run each time a file changes.
+- `Ctrl+Z` undoes the newest change to files and the line says what was undone. Pressed again during an undo, it waits its turn.
+- The result and the name of the running job are a polite live region, without the counts, which change many times a second. An error is an alert.
+
+Clicking the line opens History, a sheet with the running jobs, the changes to files with their undo, and the finished jobs. It closes on a click outside. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases), and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
 
 ## Sidebar
 

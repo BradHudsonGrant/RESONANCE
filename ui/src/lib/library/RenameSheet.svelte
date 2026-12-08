@@ -103,7 +103,7 @@
       const report = await client.apply(scope, template);
       usedTemplate = template;
       outcome = report.queued
-        ? `Renaming ${files(preview?.total ?? 0)} in Activity. Undo it here once it has finished.`
+        ? `Renaming ${files(preview?.total ?? 0)}. Undo it here once it has finished.`
         : renameSummary(report);
       onrenamed?.();
       live.request(scope, template);

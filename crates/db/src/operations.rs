@@ -1,6 +1,9 @@
 //! The operation journal. The steps are stored as JSON the crate that runs them writes, so this
 //! module never needs to know what a step is.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use resonance_core::journal::{OperationKind, OperationState, StepState};
 use resonance_core::library::is_asset_path_included;
 use rusqlite::{OptionalExtension, Row, params};
@@ -158,7 +161,29 @@ impl Database {
         state: OperationState,
         summary: &str,
     ) -> Result<(), DbError> {
-        set_operation_state(&self.connection, id, state, summary)
+        set_operation_state(&self.connection, id, state, summary)?;
+        self.operation_settled();
+        Ok(())
+    }
+
+    /// A count that goes up each time an operation is applied, undone or fails. It is shared, so
+    /// it can be read without the database.
+    pub fn settled_operations(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.settled_operations)
+    }
+
+    pub(crate) fn operation_settled(&self) {
+        self.settled_operations.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The operation applied or undone last.
+    pub fn last_change(&self) -> Result<Option<StoredOperation>, DbError> {
+        let mut statement = self.connection.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM operation WHERE state IN ('applied', 'undone')
+             ORDER BY max(ifnull(applied_ns, 0), ifnull(undone_ns, 0)) DESC, id DESC LIMIT 1"
+        ))?;
+        let mut rows = statement.query([])?;
+        rows.next()?.map(operation_from).transpose()
     }
 
     /// Journals an operation and its whole plan, each step with what puts it back, in one
@@ -402,6 +427,26 @@ mod tests {
         assert_eq!(recent[0].state, OperationState::Undone);
         assert!(recent[0].undone_ns.is_some());
         assert_eq!(recent[0].applied_ns, applied.applied_ns);
+        Ok(())
+    }
+
+    #[test]
+    fn the_last_change_is_the_one_applied_or_undone_last() -> Result<(), DbError> {
+        let mut database = Database::open_in_memory()?;
+        let settled = database.settled_operations();
+        assert_eq!(database.last_change()?, None);
+        let first = database.begin_operation(OperationKind::WriteTags, "One", "{}", "[]")?;
+        let second = database.begin_operation(OperationKind::WriteTags, "Two", "{}", "[]")?;
+        assert_eq!(database.last_change()?, None);
+        assert_eq!(settled.load(Ordering::Acquire), 0);
+
+        database.finish_operation(first, OperationState::Applied, "One")?;
+        database.finish_operation(second, OperationState::Applied, "Two")?;
+        let last = |database: &Database| database.last_change().map(|found| found.map(|o| o.id));
+        assert_eq!(last(&database)?, Some(second));
+        database.finish_operation(first, OperationState::Undone, "One")?;
+        assert_eq!(last(&database)?, Some(first));
+        assert_eq!(settled.load(Ordering::Acquire), 3);
         Ok(())
     }
 

@@ -28,6 +28,8 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use resonance_core::analysis_display::energy_level;
 use resonance_core::key::Key;
@@ -267,6 +269,8 @@ pub struct TrackRow {
 pub struct Database {
     connection: Connection,
     artwork: Option<ArtworkStore>,
+    /// Goes up each time an operation is applied, undone or fails.
+    settled_operations: Arc<AtomicU64>,
 }
 
 fn broken_references(connection: &Connection) -> Result<u64, DbError> {
@@ -348,6 +352,7 @@ impl Database {
         Ok(Self {
             connection,
             artwork: None,
+            settled_operations: Arc::default(),
         })
     }
 
@@ -896,6 +901,7 @@ mod tests {
         let db = Database {
             connection: v1,
             artwork: None,
+            settled_operations: Arc::default(),
         };
 
         let sources = db.sources().expect("sources read");
@@ -968,6 +974,7 @@ mod tests {
         let db = Database {
             connection: v3,
             artwork: None,
+            settled_operations: Arc::default(),
         };
 
         // FTS folds diacritics and uses stem title fallback when title tag is absent.
@@ -1042,6 +1049,7 @@ mod tests {
         let db = Database {
             connection: v4,
             artwork: None,
+            settled_operations: Arc::default(),
         };
         assert_eq!(
             db.query_track_count(&TrackQuery {
@@ -1079,6 +1087,7 @@ mod tests {
         let mut db = Database {
             connection: v5,
             artwork: None,
+            settled_operations: Arc::default(),
         };
         let col = db.create_collection("Warm Up").expect("collection creates");
         db.add_tracks_to_collection(col.id, &[1])
@@ -1159,6 +1168,7 @@ mod tests {
         let mut db = Database {
             connection: v6,
             artwork: None,
+            settled_operations: Arc::default(),
         };
         assert_eq!(db.tracks().expect("tracks read")[0].missing_since, None);
 
@@ -1206,6 +1216,7 @@ mod tests {
         let mut db = Database {
             connection: v7,
             artwork: None,
+            settled_operations: Arc::default(),
         };
         assert_eq!(db.schema_version().expect("schema version"), SCHEMA_VERSION);
         assert_eq!(db.track_count().expect("tracks preserved"), 1);
@@ -1317,6 +1328,7 @@ mod tests {
         let db = Database {
             connection: conn,
             artwork: None,
+            settled_operations: Arc::default(),
         };
         let pending = db
             .paths_without_isrc_read(SourceId(1))

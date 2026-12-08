@@ -3,7 +3,11 @@ import type { ActivityJobStatus } from "./ActivityJobStatus";
 import type { ActivityJobTier } from "./ActivityJobTier";
 import type { ActivityStep } from "./ActivityStep";
 
-export type ActivityJob = { id: number, kind: string, tier: ActivityJobTier, status: ActivityJobStatus, label: string, done_items: number, total_items: number | null, error_message: string | null, 
+export type ActivityJob = { id: number, kind: string, tier: ActivityJobTier, status: ActivityJobStatus, label: string, 
+/**
+ * What the activity line says about the job: how far it is, or how it ended.
+ */
+line: string, done_items: number, total_items: number | null, error_message: string | null, 
 /**
  * True when this job is waiting or paused because a Mix deck is playing.
  */

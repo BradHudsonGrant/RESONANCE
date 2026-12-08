@@ -6,7 +6,7 @@ The two concept boards are the design target, with `concept-dark.png` leading ([
 
 The v0.7.0 overhaul replaces this section and the layout below with [journey.md](journey.md) ([ADR 0036](../adr/0036-one-library-with-modes.md)). Each part changes here as its issue lands.
 
-The sidebar shows the spaces that work: Library and Prep today. Mix, Replay and Sets join it when their milestones build them. Activity and Settings sit at the top right of the top bar.
+The sidebar shows the spaces that work: Library and Prep today. Mix, Replay and Sets join it when their milestones build them. The activity line is in the middle of the top bar and Settings at its right.
 
 Each space is a job with a beginning and an end. Analysis, history and "intelligence" are properties of tracks and sessions, so they are shown where the track or session is shown and have no page of their own.
 
@@ -30,11 +30,11 @@ Until its milestone, a space is not in the sidebar, its key does nothing and the
 | Build and generate sets | Sets |
 | Decks, coach, recording | Mix |
 | Recorded mixes, scores, progress | Replay |
-| Background work and undo history | Activity |
+| Background work and undo history | The activity line and History |
 | Organise folders | Library > Organise (a tool that opens a plan) |
 | Other DJ libraries, controllers, models, audio device | Settings |
 
-Always present: the command bar (Ctrl+K: search, commands, natural language), the inspector on the right (I toggles it), the player bar at the bottom, and Activity in the top bar. Activity and Settings open as sheets over the current space.
+Always present: the command bar (Ctrl+K: search, commands, natural language), the inspector on the right (I toggles it), the player bar at the bottom, and the activity line in the top bar. History and Settings open as sheets over the current space.
 
 Selecting one track fills the inspector. Selecting many shows batch actions.
 
@@ -42,7 +42,7 @@ Selecting one track fills the inspector. Selecting many shows batch actions.
 
 ```
 +--------------------------------------------------------------------------+
-| mark  RESONANCE                                 audio  Activity  Settings |
+| mark  RESONANCE          activity line                    audio  Settings |
 +-------------+----------------------------------------+-------------------+
 | sidebar     | command bar and slash chips            | inspector         |
 |             +----------------------------------------+                   |
@@ -121,7 +121,7 @@ Focus shows as a 2 px outline in the control border colour, and in the system te
 ## Interaction rules
 
 - No chains of modals. Anything that changes files uses one confirm sheet that shows the diff.
-- Ctrl+Z works for every journaled operation. Activity lists past operations with an undo on each.
+- Ctrl+Z works for every journaled operation. The activity line says what was undone, and History lists past operations with an undo on each.
 - Background work never blocks. A job that needs the user becomes a Prep item.
 - Every view has designed empty, loading and error states. An error says what happened and what to do next.
 - Dense by default: 33 px rows and tabular numerals. Don't swap tables for decorative cards.
@@ -138,7 +138,7 @@ One component does this, `Provenance.svelte`. Every data field uses it.
 
 ## Names
 
-Use plain words: Library, Prep, Sets, Mix, Replay, Activity, Settings, Collections, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
+Use plain words: Library, Prep, Sets, Mix, Replay, History, Settings, Collections, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
 
 Prep replaces the brief's Inbox and Replay replaces its Review ([#49](https://github.com/BradHudsonGrant/RESONANCE/issues/49)). The boards' own navigation names, such as Discover, Transitions, Set Builder, Practice, Listen and Explore, are not used.
 

@@ -23,18 +23,15 @@
     onsnapshot?: (next: ActivitySnapshot) => void;
     /** Lists the journal of changes to files, each with its undo. */
     historyClient?: HistoryClient;
-    /** Each new value undoes the newest change to files, as Ctrl+Z asks. */
-    undoRequest?: number;
     onundone?: () => void;
   }
 
   let {
     open = $bindable(false),
-    snapshot = { active: [], recent: [], mix_backoff_active: false },
+    snapshot = { active: [], recent: [], mix_backoff_active: false, last_change: null },
     client,
     onsnapshot,
     historyClient,
-    undoRequest = 0,
     onundone,
   }: Props = $props();
 
@@ -153,8 +150,8 @@
   }
 </script>
 
-<Sheet bind:open variant="drawer" title="Activity">
-  <div class="activity-content">
+<Sheet bind:open variant="drawer" title="History">
+  <div class="history-content">
     {#if actionError}
       <p class="alert" role="alert">{actionError}</p>
     {/if}
@@ -233,7 +230,7 @@
 
     {#if historyClient}
       <ModularDivider />
-      <OperationHistory {open} client={historyClient} {undoRequest} {onundone} />
+      <OperationHistory {open} client={historyClient} {onundone} />
     {/if}
 
     <ModularDivider />
@@ -285,7 +282,7 @@
 </Sheet>
 
 <style>
-  .activity-content {
+  .history-content {
     display: grid;
     gap: var(--space-4);
   }

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{PoisonError, Weak};
@@ -6,7 +7,8 @@ use std::time::{Duration, Instant};
 use resonance_core::analysis_stage::{AnalysisStep, job_fraction};
 use resonance_core::jobs::{
     JOB_KIND_ANALYSE_LIBRARY, JOB_KIND_IDENTIFY_LIBRARY, JOB_KIND_IDENTIFY_ONLINE,
-    JOB_KIND_RENAME_FILES, JOB_KIND_SCAN_SOURCE, Job, JobStatus, JobTier, NewJob,
+    JOB_KIND_RENAME_FILES, JOB_KIND_SCAN_SOURCE, Job, JobHold, JobStatus, JobTier, NewJob,
+    finished_line, running_line,
 };
 use resonance_jobs::{JobError, JobExecution, JobInterrupt, JobOutcome, JobRunner};
 use resonance_library::identity::{
@@ -22,6 +24,7 @@ use crate::command::{
 };
 use crate::error::ApiError;
 use crate::identity::IDENTIFY_BATCH_SIZE;
+use crate::tag_writes::journal_operation;
 use crate::{Api, LibraryCore, REPORTED_UNREADABLE_FILES, reconcile_watchers_for};
 
 const LIBRARY_PROGRESS_PUSH_INTERVAL: Duration = Duration::from_millis(100);
@@ -215,7 +218,10 @@ fn execute_identify_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutco
     }
 
     let mut after_asset_id = 0i64;
-    let mut wrapped_once = false;
+    // A file that can't be read stays pending, so a pass over the queue ends with some left. It is
+    // gone over again for files that joined it behind the pass, but only while it gets shorter.
+    let mut left_by_last_pass: Option<u64> = None;
+    let mut tried: HashSet<i64> = HashSet::new();
 
     loop {
         match exec.wait_if_paused() {
@@ -258,9 +264,9 @@ fn execute_identify_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutco
         remaining = refreshed_remaining;
 
         let Some(last) = batch.last() else {
-            if !wrapped_once && remaining > 0 {
+            if remaining > 0 && left_by_last_pass.is_none_or(|left| remaining < left) {
+                left_by_last_pass = Some(remaining);
                 after_asset_id = 0;
-                wrapped_once = true;
                 continue;
             }
             return JobOutcome::Completed {
@@ -268,9 +274,10 @@ fn execute_identify_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutco
                 total_items: Some(total.max(done)),
             };
         };
-        wrapped_once = false;
         after_asset_id = last.asset_id;
-        total = total.max(done.saturating_add(remaining));
+        if left_by_last_pass.is_none() {
+            total = total.max(done.saturating_add(remaining));
+        }
         remaining = remaining.saturating_sub(batch.len() as u64);
 
         let computed = compute_batch(&batch, Some(exec.abort_flag()));
@@ -285,7 +292,8 @@ fn execute_identify_job(exec: &JobExecution<'_>, core: &LibraryCore) -> JobOutco
             Err(error) => return JobOutcome::Failed(ApiError::library_unreadable(error).message),
         };
 
-        done = done.saturating_add(batch.len() as u64);
+        tried.extend(batch.iter().map(|asset| asset.asset_id));
+        done = tried.len() as u64;
         total = total.max(done);
         let _ = exec.report_progress(done, Some(total));
         if batch_report.reconciled_moves > 0 {
@@ -348,6 +356,7 @@ fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> Acti
         && !job.paused
         && job.tier.backs_off_for_mix()
         && matches!(job.status, JobStatus::Queued | JobStatus::Running);
+    let stage = step.map(|step| step.stage);
     let step = step.map(|step| ActivityStep {
         track_id: step.track_id,
         label: step.stage.label().to_owned(),
@@ -357,7 +366,20 @@ fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> Acti
             Some(step.stage),
         ),
     });
+    let hold = if job.paused {
+        Some(JobHold::Paused)
+    } else if paused_for_mix {
+        Some(JobHold::Mix)
+    } else {
+        (job.status == JobStatus::Queued).then_some(JobHold::Queued)
+    };
+    let line = if job.status.is_active() {
+        running_line(&job, stage, hold)
+    } else {
+        finished_line(&job)
+    };
     ActivityJob {
+        line,
         id: job.id,
         kind: job.kind,
         tier: match job.tier {
@@ -423,7 +445,13 @@ impl Api {
     pub(crate) fn jobs_snapshot(&self) -> Result<ActivitySnapshot, ApiError> {
         let mix_live = self.jobs.is_mix_live();
         let snapshot = self.jobs.snapshot().map_err(job_api_error)?;
+        let last_change = self
+            .locked_library()
+            .last_change()
+            .map_err(ApiError::library_unreadable)?
+            .map(journal_operation);
         Ok(ActivitySnapshot {
+            last_change,
             active: snapshot
                 .active
                 .into_iter()
@@ -464,5 +492,58 @@ impl Api {
     pub(crate) fn clear_finished_jobs(&self) -> Result<ActivitySnapshot, ApiError> {
         self.jobs.clear_finished().map_err(job_api_error)?;
         self.jobs_snapshot()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use resonance_core::journal::{OperationKind, OperationState};
+    use resonance_core::library::{AudioFormat, ScannedFile};
+    use resonance_db::Database;
+
+    use super::*;
+
+    #[test]
+    fn files_that_cannot_be_read_are_counted_once_and_the_job_ends() {
+        let mut library = Database::open_in_memory().unwrap();
+        let source = library.source("D:/Not There").unwrap();
+        let files: Vec<_> = (0..40)
+            .map(|index| ScannedFile {
+                path: format!("{index}.mp3"),
+                size_bytes: 1,
+                modified_ns: 0,
+                format: AudioFormat::Mp3,
+                audio: None,
+                tags: Vec::new(),
+            })
+            .collect();
+        library.record_scan(source, &files).unwrap();
+        let api = Api::new_silent(library);
+        let (_, finished) = api
+            .jobs
+            .enqueue_coalesced_with_waiter(&identify_library_job(Some(40)))
+            .unwrap();
+
+        let job = finished.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(job.status, JobStatus::Completed);
+        assert_eq!((job.done_items, job.total_items), (40, Some(40)));
+    }
+
+    #[test]
+    fn the_snapshot_has_the_last_change_to_files() {
+        let api = Api::new_silent(Database::open_in_memory().unwrap());
+        assert_eq!(api.jobs_snapshot().unwrap().last_change, None);
+        {
+            let mut library = api.locked_library();
+            let id = library
+                .begin_operation(OperationKind::RenameFiles, "Renaming 1 file", "{}", "[]")
+                .unwrap();
+            library
+                .finish_operation(id, OperationState::Applied, "Renamed 1 file")
+                .unwrap();
+        }
+        let change = api.jobs_snapshot().unwrap().last_change.unwrap();
+        assert_eq!(change.summary, "Renamed 1 file");
+        assert!(change.can_undo);
     }
 }

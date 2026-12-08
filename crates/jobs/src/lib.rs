@@ -388,6 +388,11 @@ impl JobRunner {
         })
     }
 
+    /// Tells whoever follows the revisions that something outside the queue changed.
+    pub fn announce(&self) {
+        self.shared.bump_revision();
+    }
+
     pub fn revisions(&self) -> watch::Receiver<u64> {
         let mut receiver = self.shared.revisions.subscribe();
         receiver.mark_unchanged();

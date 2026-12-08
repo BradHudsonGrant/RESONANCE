@@ -32,7 +32,7 @@ mod tag_writes;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
@@ -92,6 +92,8 @@ pub(crate) struct LibraryCore {
 
 /// Everything the commands act on. The Tauri shell and the local socket each hold one.
 pub struct Api {
+    /// Counts changes to files, so `handle` can say when a command made one.
+    settled_operations: Arc<AtomicU64>,
     pub(crate) watcher: Arc<SourceWatcher>,
     pub(crate) jobs: Arc<JobRunner>,
     mix: Arc<Mix>,
@@ -123,6 +125,7 @@ impl Api {
         // and before identification can fetch a cover.
         let _ = library.remove_unused_artwork();
         let (watch_revisions, _) = watch::channel(0u64);
+        let settled_operations = library.settled_operations();
         let database = Arc::new(Mutex::new(library));
         let credentials = providers::default_credential_store();
         let http: Arc<dyn HttpClient> = Arc::new(NetworkClient::new());
@@ -192,6 +195,7 @@ impl Api {
         let _ = core.jobs.set(Arc::downgrade(&jobs));
 
         let api = Self {
+            settled_operations,
             watcher,
             jobs,
             mix,
@@ -288,6 +292,15 @@ impl Api {
     }
 
     pub fn handle(&self, request: Request) -> Result<Response, ApiError> {
+        let before = self.settled_operations.load(Ordering::Acquire);
+        let reply = self.answer(request);
+        if self.settled_operations.load(Ordering::Acquire) != before {
+            self.jobs.announce();
+        }
+        reply
+    }
+
+    fn answer(&self, request: Request) -> Result<Response, ApiError> {
         match request {
             Request::AppInfo => Ok(Response::AppInfo(AppInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),

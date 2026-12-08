@@ -9,7 +9,7 @@ import { fakeTrack } from '../library/fake-library';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
-import ActivitySheet, { type ActivityClient } from './ActivitySheet.svelte';
+import HistorySheet, { type ActivityClient } from './HistorySheet.svelte';
 import CommandBar, { type Command } from './CommandBar.svelte';
 import PlayerBar from './PlayerBar.svelte';
 import SettingsSheet from './SettingsSheet.svelte';
@@ -57,33 +57,15 @@ describe('theme', () => {
 });
 
 describe('TopBar', () => {
-  it('has live Activity and Settings buttons, and names M7 for audio engine status', async () => {
-    const onactivity = vi.fn();
-    render(TopBar, { onsettings: vi.fn(), onactivity });
+  it('names M7 for audio engine status', () => {
+    render(TopBar, { onsettings: vi.fn() });
 
     expect(screen.getByLabelText('Resonance')).toBeTruthy();
     const audio = screen.getByRole('button', { name: 'Audio engine status' });
-    const activity = screen.getByRole('button', { name: 'Activity' });
     expect(audio.getAttribute('aria-disabled')).toBe('true');
-    expect(activity.getAttribute('aria-disabled')).toBeNull();
-    expect(activity.tabIndex).toBe(0);
-    expect(activity.querySelector('.activity-dot')).toBeNull();
-
-    const tooltips = tooltipTexts();
-    expect(tooltips.some((text) => text?.includes('Audio engine status arrives in M7'))).toBe(true);
-    expect(tooltips.some((text) => text?.trim() === 'Activity')).toBe(true);
-
-    await fireEvent.click(activity);
-    expect(onactivity).toHaveBeenCalledOnce();
-  });
-
-  it('shows the active-job indicator dot and count tooltip while jobs are active', () => {
-    render(TopBar, { onsettings: vi.fn(), activeJobCount: 2, activityOpen: true });
-
-    const activity = screen.getByRole('button', { name: 'Activity' });
-    expect(activity.getAttribute('aria-pressed')).toBe('true');
-    expect(activity.querySelector('.activity-dot')).toBeTruthy();
-    expect(tooltipTexts().some((text) => text?.includes('Activity · 2 active'))).toBe(true);
+    expect(tooltipTexts().some((text) => text?.includes('Audio engine status arrives in M7'))).toBe(
+      true,
+    );
   });
 
   it('opens Settings', async () => {
@@ -95,10 +77,10 @@ describe('TopBar', () => {
   });
 });
 
-describe('ActivitySheet', () => {
+describe('HistorySheet', () => {
   it('renders empty active and recent states when idle', () => {
-    render(ActivitySheet, { open: true });
-    const dialog = screen.getByRole('dialog', { name: 'Activity' });
+    render(HistorySheet, { open: true });
+    const dialog = screen.getByRole('dialog', { name: 'History' });
 
     expect(within(dialog).getByText('No active jobs.')).toBeTruthy();
     expect(within(dialog).getByText('No recent jobs.')).toBeTruthy();
@@ -107,6 +89,7 @@ describe('ActivitySheet', () => {
   it('displays active progress, Mix backoff state, errors, and wires Cancel, Retry and Clear finished', async () => {
     let snapshot = {
       mix_backoff_active: true,
+      last_change: null,
       active: [
         {
           id: 11,
@@ -114,6 +97,7 @@ describe('ActivitySheet', () => {
           tier: 'interactive' as const,
           status: 'running' as const,
           label: 'Reading Warehouse',
+          line: '',
           done_items: 400,
           total_items: 1_000,
           error_message: null,
@@ -130,6 +114,7 @@ describe('ActivitySheet', () => {
           tier: 'metadata' as const,
           status: 'queued' as const,
           label: 'Reading new tracks',
+          line: '',
           done_items: 0,
           total_items: 1_000,
           error_message: null,
@@ -146,6 +131,7 @@ describe('ActivitySheet', () => {
           tier: 'metadata' as const,
           status: 'running' as const,
           label: 'Rename 1,240 files',
+          line: '',
           done_items: 300,
           total_items: 1_240,
           error_message: null,
@@ -164,6 +150,7 @@ describe('ActivitySheet', () => {
           tier: 'interactive' as const,
           status: 'failed' as const,
           label: 'Reading UnpluggedDrive',
+          line: '',
           done_items: 0,
           total_items: null,
           error_message: 'The folder could not be scanned.',
@@ -180,6 +167,7 @@ describe('ActivitySheet', () => {
           tier: 'metadata' as const,
           status: 'completed' as const,
           label: 'Reading new tracks',
+          line: '',
           done_items: 48,
           total_items: 48,
           error_message: null,
@@ -206,8 +194,8 @@ describe('ActivitySheet', () => {
     };
     const onsnapshot = vi.fn();
 
-    render(ActivitySheet, { open: true, snapshot, client, onsnapshot });
-    const dialog = screen.getByRole('dialog', { name: 'Activity' });
+    render(HistorySheet, { open: true, snapshot, client, onsnapshot });
+    const dialog = screen.getByRole('dialog', { name: 'History' });
 
     expect(
       within(dialog).getByText('Reading new tracks is paused while a Mix deck is playing.'),
@@ -259,6 +247,7 @@ describe('ActivitySheet', () => {
       tier: 'analysis' as const,
       status: 'running' as const,
       label: 'Analyse 1 track',
+      line: '',
       done_items: 0,
       total_items: 1,
       error_message: null,
@@ -269,9 +258,9 @@ describe('ActivitySheet', () => {
       finished_ms: null,
       step: { track_id: 4, label: 'Finding beats', fraction: 0.02 },
     };
-    const view = render(ActivitySheet, {
+    const view = render(HistorySheet, {
       open: true,
-      snapshot: { mix_backoff_active: false, active: [job], recent: [] },
+      snapshot: { mix_backoff_active: false, last_change: null, active: [job], recent: [] },
     });
     const card = screen.getByRole('listitem', { name: 'Analyse 1 track' });
     expect(within(card).getByText('Finding beats')).toBeTruthy();
@@ -284,6 +273,7 @@ describe('ActivitySheet', () => {
     await view.rerender({
       snapshot: {
         mix_backoff_active: false,
+        last_change: null,
         active: [{ ...job, step: { track_id: 4, label: 'Measuring bars', fraction: 0.65 } }],
         recent: [],
       },
