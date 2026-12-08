@@ -115,6 +115,52 @@ test('the sidebar and inspector follow their buttons and shortcuts', async ({ pa
   await expect(inspector).toBeHidden();
 });
 
+test('the inspector edge drags, moves from the keyboard, resets and is kept', async ({ page }) => {
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  const edge = page.getByRole('separator', { name: 'Width of the inspector' });
+  const shown = async () => Math.round((await inspector.boundingBox())?.width ?? 0);
+  const dragTo = async (x: number) => {
+    const box = (await edge.boundingBox())!;
+    await page.mouse.move(box.x + 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(x + 2, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+  };
+
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  await expect.poll(shown).toBe(440);
+  await dragTo(2560 - 600);
+  await expect.poll(shown).toBe(600);
+  await dragTo(200);
+  await expect.poll(shown).toBe(720);
+  await expect(edge).toHaveAttribute('aria-valuenow', '720');
+
+  // A smaller window holds it to half, and a wider sidebar leaves the table its room.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(shown).toBe(640);
+  await expect(edge).toHaveAttribute('aria-valuemax', '640');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  await page.keyboard.press('[');
+  await expect.poll(shown).toBe(504);
+  await page.keyboard.press('[');
+
+  await dragTo(1280 - 100);
+  await expect.poll(shown).toBe(340);
+  await edge.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(shown).toBe(348);
+
+  await page.reload();
+  await expect.poll(shown).toBe(348);
+
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await edge.dblclick();
+  await expect.poll(shown).toBe(440);
+  await page.reload();
+  await expect.poll(shown).toBe(440);
+});
+
 test('below 1280 wide the inspector is a sheet that opens only when asked', async ({ page }) => {
   await open(page, 1100, 700);
   await expect(page.getByRole('dialog')).toHaveCount(0);

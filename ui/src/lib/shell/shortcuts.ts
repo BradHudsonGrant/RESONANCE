@@ -79,6 +79,22 @@ const table = {
     keys: ['Enter'],
   },
 
+  resizeInspector: {
+    group: 'Library',
+    does: 'Size the inspector by 8 px while its edge has focus',
+    keys: ['Left', 'Right'],
+  },
+  resizeInspectorFine: {
+    group: 'Library',
+    does: 'Size the inspector by 1 px',
+    keys: ['Shift+Left', 'Shift+Right'],
+  },
+  resetInspector: {
+    group: 'Library',
+    does: 'Put back the width of the inspector while its edge has focus',
+    keys: ['Enter'],
+  },
+
   moveInPrep: { group: 'Prep', does: 'Move between tracks', keys: ['Up', 'Down'] },
   extendInPrep: {
     group: 'Prep',

@@ -8,6 +8,7 @@ mod filters;
 mod identification;
 mod identification_settings;
 mod identity;
+mod inspector;
 mod jobs;
 mod operations;
 mod phrases;
