@@ -126,3 +126,17 @@ Accuracy:
 Only the tags the files already carry serve as references, so the sample is small: 9 BPM tags and 24 key tags, whose source is not known. No downbeat references exist on the fixtures, so downbeat accuracy is not reported. The CLI has no switch for the median split or the tuning correction, so the key was measured as shipped only, with both on.
 
 Tempo is reliable on this material. Key is not yet: 42% exact and 0.575 weighted, and all 4 parallel answers are on minor references. [ADR 0031](../adr/0031-key-profiles-and-tuning.md) names this measurement as the reason to look again at the profiles. Measuring against references of known source and trying other profiles or a permissively licensed key model is [#223](https://github.com/BradHudsonGrant/RESONANCE/issues/223).
+
+## 8 December 2026, selecting a track while the library is analysed ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260))
+
+Machine as above, with the beat model on the CPU. Release core, the UI from the dev server in Edge.
+
+Method: 10 MP3s of 4 to 8 minutes, none analysed, with a job analysing them all. Each run waits until the job starts a track, lets it work for 3 s, then clicks a track near the end of the table. The time runs from the click until the Analysis tab shows the result.
+
+| Run | The job reaches it after | Shown after |
+| --- | --- | --- |
+| 1 | 13.2 s | 30.3 s |
+| 2 | 14.3 s | 28.1 s |
+| 3 | 16.1 s | 27.0 s |
+
+The selected track was always the next one taken, and only one job ran. The wait is the rest of the track the job is on plus the analysis of the selected one. Before, it was the analysis of every track ahead of it. Stopping the track in progress would save up to 16 s of that and throw its work away, so the job finishes it.

@@ -351,13 +351,16 @@ fn ns_to_ms(nanos: i64) -> i64 {
     nanos / 1_000_000
 }
 
-fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> ActivityJob {
+/// `step` is where an analysis is, with the title of the track it is on.
+fn to_activity_job(job: Job, mix_live: bool, step: Option<(AnalysisStep, String)>) -> ActivityJob {
     let paused_for_mix = mix_live
         && !job.paused
         && job.tier.backs_off_for_mix()
         && matches!(job.status, JobStatus::Queued | JobStatus::Running);
-    let stage = step.map(|step| step.stage);
-    let step = step.map(|step| ActivityStep {
+    let analysing = step
+        .as_ref()
+        .map(|(step, title)| (title.as_str(), step.stage));
+    let shown_step = step.as_ref().map(|(step, _)| ActivityStep {
         track_id: step.track_id,
         label: step.stage.label().to_owned(),
         fraction: job_fraction(
@@ -374,7 +377,7 @@ fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> Acti
         (job.status == JobStatus::Queued).then_some(JobHold::Queued)
     };
     let line = if job.status.is_active() {
-        running_line(&job, stage, hold)
+        running_line(&job, analysing, hold)
     } else {
         finished_line(&job)
     };
@@ -404,7 +407,7 @@ fn to_activity_job(job: Job, mix_live: bool, step: Option<AnalysisStep>) -> Acti
         created_ms: ns_to_ms(job.created_ns),
         started_ms: job.started_ns.map(ns_to_ms),
         finished_ms: job.finished_ns.map(ns_to_ms),
-        step,
+        step: shown_step,
     }
 }
 
@@ -456,10 +459,18 @@ impl Api {
                 .active
                 .into_iter()
                 .map(|job| {
-                    let step = self.core.analysis_step(job.id);
-                    to_activity_job(job, mix_live, step)
+                    let step = self
+                        .core
+                        .analysis_step(job.id)
+                        .map(|step| {
+                            self.shown_title(step.track_id)
+                                .map(|title| Some((step, title?)))
+                        })
+                        .transpose()?
+                        .flatten();
+                    Ok(to_activity_job(job, mix_live, step))
                 })
-                .collect(),
+                .collect::<Result<_, ApiError>>()?,
             recent: snapshot
                 .recent
                 .into_iter()
@@ -467,6 +478,15 @@ impl Api {
                 .collect(),
             mix_backoff_active: mix_live,
         })
+    }
+
+    /// The title the table shows, while the track is in the library.
+    fn shown_title(&self, track_id: i64) -> Result<Option<String>, ApiError> {
+        let row = self
+            .locked_library()
+            .track_by_id(track_id)
+            .map_err(ApiError::library_unreadable)?;
+        Ok(row.map(|row| crate::shown_file(&row).title().to_owned()))
     }
 
     pub(crate) fn cancel_job(&self, job_id: i64) -> Result<ActivitySnapshot, ApiError> {

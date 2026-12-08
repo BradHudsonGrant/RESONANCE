@@ -14,7 +14,7 @@ const analysis: ActivityJob = {
   tier: 'analysis',
   status: 'running',
   label: 'Analyse 340 tracks',
-  line: 'Analysing 12 of 340 · Finding beats',
+  line: 'Analysing 12 of 340 · Night Drive · Finding beats',
   done_items: 11,
   total_items: 340,
   error_message: null,
@@ -137,7 +137,7 @@ describe('ActivityLine', () => {
     render(ActivityLine, { line, jobs, ...actions });
 
     const open = screen.getByRole('button', {
-      name: 'Analysing 12 of 340 · Finding beats, +1, open history',
+      name: 'Analysing 12 of 340 · Night Drive · Finding beats, +1, open history',
     });
     await fireEvent.click(open);
     expect(actions.onopen).toHaveBeenCalledOnce();

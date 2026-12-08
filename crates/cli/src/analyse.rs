@@ -44,6 +44,7 @@ pub fn run(data_folder: Option<&Path>) -> Result<(), AnalyseCommandError> {
         .analyse_library(
             &library,
             None,
+            &Mutex::default(),
             &AtomicBool::new(false),
             |report, total, step| {
                 let now = Instant::now();

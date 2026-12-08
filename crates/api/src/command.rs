@@ -167,6 +167,16 @@ pub enum Request {
         track_id: i64,
         site: StoreSiteKind,
     },
+    /// Says what the user is looking at, which analysis takes first: the selected track, the open
+    /// collection, then the tracks in view. It starts no job.
+    FocusAnalysis {
+        #[ts(type = "number | null")]
+        selected: Option<i64>,
+        #[ts(type = "number | null")]
+        collection_id: Option<i64>,
+        #[ts(type = "Array<number>")]
+        in_view: Vec<i64>,
+    },
     /// Runs beats, key, bar features and phrases as one Activity job: on the given tracks, or on
     /// every track when `track_ids` is empty. A recording analysed before by the same analysers
     /// is skipped.
@@ -690,6 +700,7 @@ pub enum Response {
     IdentifyOnline(ActivitySnapshot),
     IdentifyWithUrl(TrackIdentification),
     StoreSearchPage(Option<String>),
+    FocusAnalysis(()),
     Analyse(ActivitySnapshot),
     TrackAnalysis(TrackAnalysis),
     AcceptProposedCue(TrackAnalysis),

@@ -22,6 +22,7 @@
   import { CoreError } from './lib/ipc/client';
   import { core } from './lib/ipc/core';
   import { audioPaths, onFileDrop } from './lib/ipc/file-drop';
+  import { reportFocus } from './lib/library/analysis-focus';
   import { FilterState } from './lib/library/filters.svelte';
   import type { AnalysisClient } from './lib/library/AnalysisSection.svelte';
   import type { GridClient } from './lib/library/GridEditor.svelte';
@@ -845,6 +846,18 @@
     const shown = track;
     if (untrack(() => trackCopies?.track_id) !== shown?.id) trackCopies = null;
     if (shown) void loadCopies(shown.id);
+  });
+
+  // Analysis takes the selected track first, then the open collection and the rows in view.
+  const analysing = $derived(analysisActivity !== '');
+  $effect(() => {
+    if (!analysing || space !== 'Library') return;
+    const selected = track?.id ?? null;
+    const collection_id = activeCollectionId;
+    return reportFocus(
+      () => ({ selected, collection_id, in_view: untrack(() => pages.idsInView()) }),
+      (focus) => core.call('focus_analysis', focus),
+    );
   });
 
   let keepingCopy = $state(false);

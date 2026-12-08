@@ -27,7 +27,7 @@ This page is the target for the v0.7.0 overhaul ([ADR 0036](../adr/0036-one-libr
 | 6. Mix | Mix this playlist, play, record | Mix |
 | 7. Replay | Listen back, see what to practise | Replay |
 
-Steps 2 to 4 can run on their own: the first run asks once whether to look up tags and analyse new tracks automatically, on by default. Analysis takes about 15 s a track, so it works on what the DJ is looking at first: the selected track, then the open playlist, then the tracks in view, then the rest ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260)).
+Steps 2 to 4 can run on their own: the first run asks once whether to look up tags and analyse new tracks automatically, on by default. Analysis takes about 15 s a track, so it works on what the DJ is looking at first: the selected track, then the open playlist, then the tracks in view, then the rest from the newest to the oldest. A change of selection counts from the next track the job takes ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260)).
 
 A DJ who already has a library in rekordbox, Serato or Engine DJ can bring its playlists, folders, ratings, colours and cues in at step 1, read only ([#263](https://github.com/BradHudsonGrant/RESONANCE/issues/263), v0.8.0).
 
@@ -130,7 +130,7 @@ Save writes into the file at once by default, and the activity line says so with
 
 The Activity button goes. The middle of the top bar shows:
 
-- The running job in words with its progress, such as `Analysing 12 of 340 · Finding beats`, with pause and cancel on hover. More than one job shows the first and `+1`.
+- The running job in words with its progress, such as `Analysing 12 of 340 · Night Drive · Finding beats`, with pause and cancel on hover. More than one job shows the first and `+1`.
 - When an action ends, what happened, such as `Saved tags on 3 tracks`, with Undo where it applies, for a few seconds. An error stays until dismissed.
 - Nothing, when nothing is happening.
 

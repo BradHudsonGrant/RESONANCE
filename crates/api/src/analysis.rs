@@ -21,6 +21,7 @@ use resonance_core::analysis_display::{
     NoteFacts, analysis_notes, bar_at, cue_time_label, is_low_confidence, phrase_label, span_label,
     tempo_drift_bpm, tuning_hint,
 };
+use resonance_core::analysis_order::{AnalysisFocus, AnalysisQueue};
 use resonance_core::analysis_stage::{
     AnalysisStage, AnalysisStep, PendingAnalysis, TrackAnalysisState, track_analysis_state,
 };
@@ -30,6 +31,7 @@ use resonance_core::identity::ContentHash;
 use resonance_core::jobs::{JOB_KIND_ANALYSE_LIBRARY, JobTier, NewJob};
 use resonance_core::phrase::{CueProposalKind, PhraseEdges};
 use resonance_core::replace::CueKind;
+use resonance_core::search::TrackQuery;
 use resonance_db::{AnalysisCandidate, Database, DbError};
 use resonance_jobs::{JobExecution, JobInterrupt, JobOutcome};
 use resonance_library::identity::{DecodedFile, decode_file, full_asset_path};
@@ -142,13 +144,15 @@ impl LibraryAnalyser {
 
     /// Analyses the primary file of every track, or only of `track_ids` when given. A recording
     /// is decoded once even when several tracks share it, and one every analyser has run on
-    /// before with its current version and settings is skipped. `progress` hears how many
+    /// before with its current version and settings is skipped. `focus` says which go first and
+    /// is read again before each track. `progress` hears how many
     /// candidates are done out of how many, and the track and stage reached as each stage
     /// starts. `abort` stops between recordings, and an interrupt from `progress` between stages.
     pub fn analyse_library(
         &mut self,
         library: &Mutex<Database>,
         track_ids: Option<&[i64]>,
+        focus: &Mutex<AnalysisFocus>,
         abort: &AtomicBool,
         mut progress: impl FnMut(&AnalysisReport, u64, Option<AnalysisStep>) -> Result<(), JobInterrupt>,
     ) -> Result<Result<AnalysisReport, JobInterrupt>, LibraryAnalysisError> {
@@ -157,13 +161,23 @@ impl LibraryAnalyser {
         let keys = current_keys();
         let mut report = AnalysisReport::default();
         let mut seen: HashSet<ContentHash> = HashSet::new();
-        for candidate in &candidates {
+        let added: Vec<(i64, i64)> = candidates
+            .iter()
+            .map(|candidate| (candidate.track_id, candidate.added_ns))
+            .collect();
+        let mut queue = AnalysisQueue::new(&added);
+        loop {
             if abort.load(Ordering::Acquire) {
                 return Ok(Err(JobInterrupt::Cancelled));
             }
             if let Err(interrupt) = progress(&report, total, None) {
                 return Ok(Err(interrupt));
             }
+            // Taken after the wait above, which a paused job can spend hours in.
+            let next = queue.take(&focus.lock().unwrap_or_else(PoisonError::into_inner));
+            let Some(candidate) = next.map(|place| &candidates[place]) else {
+                return Ok(Ok(report));
+            };
             let first_time = seen.insert(candidate.audio_hash);
             if !first_time || all_cached(&lock(library), &candidate.audio_hash, &keys)? {
                 report.cached += 1;
@@ -189,10 +203,6 @@ impl LibraryAnalyser {
                 Outcome::Interrupted(interrupt) => return Ok(Err(interrupt)),
             }
         }
-        if let Err(interrupt) = progress(&report, total, None) {
-            return Ok(Err(interrupt));
-        }
-        Ok(Ok(report))
     }
 
     /// Decodes one file, reads its spectrum once, and runs beats, key, bar features and phrases
@@ -373,6 +383,7 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
     let result = analyser.analyse_library(
         &core.library,
         track_ids,
+        &core.analysis_focus,
         exec.abort_flag(),
         |report, total, step| {
             let _ = exec.report_progress(report.done(), Some(total));
@@ -419,6 +430,38 @@ impl Api {
             .enqueue_coalesced(&job)
             .map_err(crate::jobs::job_api_error)?;
         self.jobs_snapshot()
+    }
+
+    /// Says what the user is looking at, so a running analysis takes those tracks first.
+    pub(crate) fn focus_analysis(
+        &self,
+        selected: Option<i64>,
+        collection_id: Option<i64>,
+        in_view: Vec<i64>,
+    ) -> Result<(), ApiError> {
+        let playlist = match collection_id {
+            Some(_) => lock(&self.core.library)
+                .query_track_ids(
+                    &TrackQuery {
+                        collection_id,
+                        ..TrackQuery::default()
+                    },
+                    0,
+                    None,
+                )
+                .map_err(ApiError::library_unreadable)?,
+            None => Vec::new(),
+        };
+        *self
+            .core
+            .analysis_focus
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = AnalysisFocus {
+            selected,
+            playlist,
+            in_view,
+        };
+        Ok(())
     }
 
     pub(crate) fn track_analysis(&self, track_id: i64) -> Result<TrackAnalysis, ApiError> {
