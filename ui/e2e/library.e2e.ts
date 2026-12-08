@@ -1308,8 +1308,11 @@ test('missing files stay in the library and collections, warn on mismatched audi
     await drawer.getByRole('button', { name: 'Clear' }).click();
     await drawer.getByRole('button', { name: 'Close' }).click();
 
-    // Reselect Kofi Bell - Third Rail after clearing filters and inspect a mismatched recording.
-    await table.getByText('Kofi Bell - Third Rail').click();
+    // The track stays selected through the filter and after it clears.
+    await expect(table.getByText('Ada Marsh - First Light')).toBeVisible();
+    await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(
+      'Kofi Bell - Third Rail',
+    );
     await inspector.getByRole('button', { name: 'Relink…' }).click();
     const relinkDialog = page.getByRole('dialog', { name: 'Relink missing file' });
     await expect(relinkDialog).toBeVisible();
