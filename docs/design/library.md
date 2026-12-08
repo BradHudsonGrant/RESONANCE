@@ -37,6 +37,8 @@ A selected row sits on Raised inside a 1 px control border frame with 6 px corne
 
 The selected row is the one with focus, where the arrow keys move from. When several rows are ticked, the others sit on Surface 2 with a 2 px mark in the control border colour, so the focused row still reads apart from the ticked ones. The row being heard shows sound lines over its artwork. In forced colours the focused row's frame and mark are Highlight and a ticked row's mark is CanvasText.
 
+The selected track stays selected through a sort, and through any search or filter that still finds it. The table then scrolls so its row sits in the middle of the view, with its new neighbours on both sides. The inspector and the preview carry on as they were, because the track is the same one. When the new rows don't have it, the selection clears and the table starts at the top, and so it does when another collection opens. The core finds the track and sends the page it is on (`tracks_keeping`), so it is found wherever it has gone.
+
 ## Auto-preview
 
 Auto-preview plays each track as the user moves through the table, so a crate can be heard by holding the down arrow. It is off by default. The Auto-preview button in the player bar or `P` turns it on and off, and the choice is kept in the library database, so it is the same after a restart. Turning it on plays the row the user is on.

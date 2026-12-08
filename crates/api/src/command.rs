@@ -25,6 +25,16 @@ pub enum Request {
         #[ts(optional = nullable)]
         query: Option<TrackQuery>,
     },
+    /// The page of a query that `track_id` is on, so a track stays selected when the rows change,
+    /// or the first page when the query leaves it out.
+    TracksKeeping {
+        #[ts(type = "number")]
+        track_id: i64,
+        limit: u32,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        query: Option<TrackQuery>,
+    },
     /// Marks or unmarks a track as a favourite.
     SetTrackFavourite {
         #[ts(type = "number")]
@@ -642,6 +652,7 @@ pub enum Response {
     AppInfo(AppInfo),
     Tracks(TrackPage),
     TrackIds(#[ts(type = "Array<number>")] Vec<i64>),
+    TracksKeeping(KeptTrackPage),
     SetTrackFavourite(FavouriteState),
     Collections(Vec<LibraryCollection>),
     CreateCollection(LibraryCollection),
@@ -1698,6 +1709,16 @@ pub struct TrackPage {
     pub library_total: u32,
     pub offset: u32,
     pub tracks: Vec<LibraryTrack>,
+}
+
+/// The page of a query that holds one track.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct KeptTrackPage {
+    /// The first page when the query leaves the track out.
+    pub page: TrackPage,
+    /// The track's row in the whole query.
+    pub row: Option<u32>,
 }
 
 /// One track as the library table and the inspector show it.

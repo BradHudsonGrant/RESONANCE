@@ -27,6 +27,17 @@ pub struct LibraryFacets {
     pub missing_count: u32,
 }
 
+/// The page of a query that holds one track.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptTrackRows {
+    /// The first page when the query leaves the track out.
+    pub rows: Vec<TrackRow>,
+    pub offset: u32,
+    pub total: u32,
+    /// The track's first row in the whole query.
+    pub row: Option<u32>,
+}
+
 pub(crate) struct AssetSearchMeta<'a> {
     pub title: &'a str,
     /// Whether a tag gave the title, rather than the file name.
@@ -470,6 +481,40 @@ impl Database {
             .query_map(params_from_iter(params), |row| row.get(0))?
             .collect::<Result<_, _>>()?;
         Ok(ids)
+    }
+
+    /// The page of `query` that holds `track_id`. The files are read in order once for the row, the
+    /// page and the total, so a search over a large library sorts its matches once.
+    pub fn query_tracks_keeping(
+        &self,
+        query: &TrackQuery,
+        track_id: i64,
+        limit: u32,
+    ) -> Result<KeptTrackRows, DbError> {
+        let ids: Vec<i64> = if let Some(sort) = TagSort::of(query) {
+            sort.ids(&self.connection, false, 0, None)?
+        } else {
+            let (sql, params) = build_query_sql(query, QueryRows::Assets, false);
+            self.connection
+                .prepare(&sql)?
+                .query_map(params_from_iter(params), |row| row.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        let files: Vec<i64> = self
+            .connection
+            .prepare_cached("SELECT id FROM asset WHERE track_id = ?1 AND included = 1")?
+            .query_map([track_id], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        let limit = limit.max(1) as usize;
+        let row = ids.iter().position(|id| files.contains(id));
+        let offset = row.map_or(0, |row| row - row % limit);
+        let end = ids.len().min(offset + limit);
+        Ok(KeptTrackRows {
+            rows: load_tracks_by_ids(&self.connection, &ids[offset..end])?,
+            offset: offset as u32,
+            total: ids.len() as u32,
+            row: row.map(|row| row as u32),
+        })
     }
 
     /// The file Prep shows for each included track, in the view's display order.

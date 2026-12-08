@@ -65,7 +65,7 @@ use resonance_core::library::{
 };
 use resonance_core::staging::effective_tags;
 use rusqlite::{Connection, OptionalExtension, Row, params};
-pub use search::{LibraryFacets, now_unix_ms};
+pub use search::{KeptTrackRows, LibraryFacets, now_unix_ms};
 pub use sources::{SourceAssetPresence, SourceConfig};
 pub use tags::{AcceptReport, StagingQueueEntry, TagLayers, TagWriteTarget};
 

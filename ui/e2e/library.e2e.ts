@@ -1308,8 +1308,11 @@ test('missing files stay in the library and collections, warn on mismatched audi
     await drawer.getByRole('button', { name: 'Clear' }).click();
     await drawer.getByRole('button', { name: 'Close' }).click();
 
-    // Reselect Kofi Bell - Third Rail after clearing filters and inspect a mismatched recording.
-    await table.getByText('Kofi Bell - Third Rail').click();
+    // The track stays selected through the filter and after it clears.
+    await expect(table.getByText('Ada Marsh - First Light')).toBeVisible();
+    await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(
+      'Kofi Bell - Third Rail',
+    );
     await inspector.getByRole('button', { name: 'Relink…' }).click();
     const relinkDialog = page.getByRole('dialog', { name: 'Relink missing file' });
     await expect(relinkDialog).toBeVisible();
@@ -1591,6 +1594,50 @@ test('a search, a pick, a preview and a round trip through Prep need no mouse', 
   await expect(search).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
+});
+
+test('the selected track stays through a sort and a search, and is not read again', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framesent', ({ payload }) => {
+      // The dev server's own socket sends frames too, without a request.
+      const { request } = JSON.parse(String(payload)) as { request?: { command: string } };
+      if (request) asked.push(request.command);
+    }),
+  );
+  const reads = () =>
+    asked.filter((name) => ['track_quality', 'track_copies', 'track_artwork'].includes(name));
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const search = page.getByRole('combobox', { name: 'Commands' });
+  const selectedRow = table.locator('[role="row"][aria-selected="true"]');
+  const title = table.getByRole('columnheader', { name: 'Title' });
+  await table.getByText('Third Rail').click();
+  await expect.poll(() => new Set(reads()).size).toBe(3);
+
+  const before = reads().length;
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'ascending');
+  await expect(selectedRow).toContainText('Third Rail');
+  await search.fill('third');
+  await expect(table.getByText('First Light')).toHaveCount(0);
+  await expect(selectedRow).toContainText('Third Rail');
+  expect(reads()).toHaveLength(before);
+
+  await search.fill('first');
+  await expect(table.getByText('First Light')).toBeVisible();
+  await expect(selectedRow).toHaveCount(0);
+
+  await search.fill('');
+  await search.press('Escape');
+  await expect(table.getByText('Third Rail')).toBeVisible();
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'descending');
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'none');
 });
 
 test('a large rename in Activity pauses, holds its place, resumes and finishes', async ({
