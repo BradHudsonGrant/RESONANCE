@@ -263,6 +263,9 @@ fn use_pins_moves_and_the_setting_shape_the_bar() {
     assert!(start.recommend);
     assert!(start.pinned.is_empty());
     assert_eq!(start.recommended[0].label, "Not ready");
+    assert_eq!(start.recommended[0].count, Some(3));
+    assert_eq!(start.recommended[1].label, "No genre");
+    assert_eq!(start.recommended[1].count, None);
 
     let techno = parse(&api, "genre is techno").term;
     let used = bar(call(

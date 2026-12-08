@@ -8,9 +8,11 @@ use resonance_core::filter::{
 use resonance_core::key::Key;
 use resonance_core::library::AudioFormat;
 use resonance_core::quality::QualityKind;
-use resonance_core::quick_filters::{QuickFilterBar, QuickFilterChange as CoreChange};
+use resonance_core::quick_filters::{
+    QuickFilterBar, QuickFilterChange as CoreChange, STARTER_STATUSES, status_filter,
+};
 use resonance_core::ready::ReadyStatus;
-use resonance_core::search::FilterPill;
+use resonance_core::search::{FilterPill, TrackQuery as CoreQuery};
 use resonance_db::{Database, DbError, now_unix_ms};
 
 use crate::command::{
@@ -163,15 +165,33 @@ fn bar_and_recommended(library: &Database) -> Result<(QuickFilterBar, Vec<CoreTe
     let uses = library
         .filter_uses()
         .map_err(ApiError::library_unreadable)?;
-    let recommended = bar.recommended(&uses, now_unix_ms());
+    let mut found = Vec::new();
+    for status in STARTER_STATUSES {
+        if let Some(term) = status_filter(status)
+            && tracks_matching(library, &term)? > 0
+        {
+            found.push(status);
+        }
+    }
+    let recommended = bar.recommended(&uses, &found, now_unix_ms());
     Ok((bar, recommended))
+}
+
+/// The tracks in the whole library that a filter keeps.
+fn tracks_matching(library: &Database, term: &CoreTerm) -> Result<u32, ApiError> {
+    library
+        .query_track_count(&CoreQuery {
+            filters: vec![term.clone()],
+            ..CoreQuery::default()
+        })
+        .map_err(ApiError::library_unreadable)
 }
 
 fn quick_filters(library: &Database) -> Result<QuickFilters, ApiError> {
     let (bar, recommended) = bar_and_recommended(library)?;
     Ok(QuickFilters {
-        pinned: bar.pinned.iter().map(described).collect(),
-        recommended: recommended.iter().map(described).collect(),
+        pinned: counted(library, &bar.pinned)?,
+        recommended: counted(library, &recommended)?,
         recommend: bar.recommend,
     })
 }
@@ -201,11 +221,32 @@ fn smart_views(library: &Database) -> Result<Vec<SmartView>, ApiError> {
         .collect())
 }
 
+/// The filters for the bar. Only a filter on Ready has its count, which comes straight from an
+/// index. Other columns can take hundreds of milliseconds in a large library.
+fn counted(library: &Database, terms: &[CoreTerm]) -> Result<Vec<DescribedFilter>, ApiError> {
+    terms
+        .iter()
+        .map(|term| {
+            let on_ready = term
+                .filters()
+                .iter()
+                .all(|filter| filter.column == LibraryColumn::Ready);
+            Ok(DescribedFilter {
+                count: on_ready
+                    .then(|| tracks_matching(library, term))
+                    .transpose()?,
+                ..described(term)
+            })
+        })
+        .collect()
+}
+
 fn described(term: &CoreTerm) -> DescribedFilter {
     DescribedFilter {
         term: api_term(term),
         label: term.label(),
         key: term.key(),
+        count: None,
     }
 }
 

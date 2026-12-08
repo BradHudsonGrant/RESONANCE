@@ -10,7 +10,7 @@ use clap::Parser;
 use resonance_api::Api;
 use resonance_api::command::{Request, Response};
 use resonance_api::data_folder::default_data_folder;
-use resonance_api::error::ApiError;
+use resonance_api::error::{ApiError, ErrorCode};
 use resonance_api::overviews;
 use resonance_core::identify::{ReleaseUrl, store_pages};
 use resonance_db::{Database, FILE_NAME};
@@ -369,7 +369,10 @@ fn overviews_response(
             .body(body)
             .unwrap_or_default(),
         Some(Err(error)) => ProtocolResponse::builder()
-            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .status(match error.code {
+                ErrorCode::FileMissing => StatusCode::NOT_FOUND,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            })
             .header(CONTENT_TYPE, "text/plain; charset=utf-8")
             .header(CACHE_CONTROL, "no-store")
             .body(error.message.into_bytes())

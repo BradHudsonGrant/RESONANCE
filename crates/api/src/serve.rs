@@ -28,7 +28,7 @@ use tokio_tungstenite::tungstenite::{Bytes, Message};
 use ts_rs::TS;
 
 use crate::command::{ActivityChanged, LibraryChanged, Request, Response};
-use crate::error::ApiError;
+use crate::error::{ApiError, ErrorCode};
 use crate::mix_frame;
 use crate::{Api, overviews};
 
@@ -241,7 +241,10 @@ fn serve_overviews(writer: &mut std::net::TcpStream, api: &Api, query: &str) {
         ),
         Err(error) => respond(
             writer,
-            "500 Internal Server Error",
+            match error.code {
+                ErrorCode::FileMissing => "404 Not Found",
+                _ => "500 Internal Server Error",
+            },
             "Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n",
             error.message.as_bytes(),
         ),

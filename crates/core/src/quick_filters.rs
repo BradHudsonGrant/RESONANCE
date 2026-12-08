@@ -22,15 +22,37 @@ pub struct FilterUse {
     pub last_used_ms: i64,
 }
 
+/// The statuses with a starter filter of their own, which shows only while some track has the
+/// status. Most libraries have neither, and a chip that finds nothing is in the way.
+pub const STARTER_STATUSES: [ReadyStatus; 2] = [ReadyStatus::MissingFile, ReadyStatus::Duplicate];
+
+/// The filter that keeps the tracks with one status.
+pub fn status_filter(status: ReadyStatus) -> Option<FilterTerm> {
+    FieldFilter::new(
+        LibraryColumn::Ready,
+        Condition::AnyOf(vec![status.name().into()]),
+    )
+    .map(FilterTerm::one)
+    .ok()
+}
+
 /// What a new library recommends until real use replaces it: the gaps a DJ fixes first, and the
-/// files worth replacing.
-pub fn starter_filters() -> Vec<FilterTerm> {
-    let one = |column, condition| FieldFilter::new(column, condition).map(FilterTerm::one);
-    [
-        one(
-            LibraryColumn::Ready,
-            Condition::NoneOf(vec![ReadyStatus::Ready.name().into()]),
-        ),
+/// files worth replacing. `found` is which of [`STARTER_STATUSES`] the library has tracks in.
+pub fn starter_filters(found: &[ReadyStatus]) -> Vec<FilterTerm> {
+    let one = |column, condition| {
+        FieldFilter::new(column, condition)
+            .map(FilterTerm::one)
+            .ok()
+    };
+    let not_ready = one(
+        LibraryColumn::Ready,
+        Condition::NoneOf(vec![ReadyStatus::Ready.name().into()]),
+    );
+    let problems = STARTER_STATUSES
+        .into_iter()
+        .filter(|status| found.contains(status))
+        .map(status_filter);
+    let gaps = [
         one(LibraryColumn::Genre, Condition::Missing),
         one(LibraryColumn::Artwork, Condition::Missing),
         one(
@@ -38,10 +60,12 @@ pub fn starter_filters() -> Vec<FilterTerm> {
             Condition::AnyOf(vec!["wav".into(), "flac".into(), "aiff".into()]),
         ),
         one(LibraryColumn::Bitrate, Condition::Below(320.0)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    ];
+    std::iter::once(not_ready)
+        .chain(problems)
+        .chain(gaps)
+        .flatten()
+        .collect()
 }
 
 /// The user's pinned filters, the recommendations they removed, and whether to recommend.
@@ -81,7 +105,12 @@ pub enum QuickFilterChange {
 impl QuickFilterBar {
     /// Recommended filters ranked by use, with recent use counting for more, then the starter
     /// filters to fill the room. Pinned and removed ones are left out.
-    pub fn recommended(&self, uses: &[FilterUse], now_ms: i64) -> Vec<FilterTerm> {
+    pub fn recommended(
+        &self,
+        uses: &[FilterUse],
+        found: &[ReadyStatus],
+        now_ms: i64,
+    ) -> Vec<FilterTerm> {
         if !self.recommend {
             return Vec::new();
         }
@@ -104,7 +133,7 @@ impl QuickFilterBar {
         let candidates = ranked
             .into_iter()
             .map(|(_, _, used)| used.term.clone())
-            .chain(starter_filters());
+            .chain(starter_filters(found));
         for term in candidates {
             if shown.len() == MAX_RECOMMENDED {
                 break;
@@ -195,8 +224,31 @@ mod tests {
     #[test]
     fn a_new_library_recommends_the_starter_filters() {
         let bar = QuickFilterBar::default();
-        assert_eq!(keys(&bar.recommended(&[], NOW)), keys(&starter_filters()));
-        assert_eq!(starter_filters().len(), 5);
+        assert_eq!(
+            keys(&bar.recommended(&[], &[], NOW)),
+            keys(&starter_filters(&[]))
+        );
+        assert_eq!(starter_filters(&[]).len(), 5);
+    }
+
+    #[test]
+    fn missing_files_and_duplicates_are_starters_while_there_are_some() {
+        let labels = |found: &[ReadyStatus]| -> Vec<String> {
+            QuickFilterBar::default()
+                .recommended(&[], found, NOW)
+                .iter()
+                .map(FilterTerm::label)
+                .collect()
+        };
+        assert_eq!(
+            labels(&STARTER_STATUSES)[..3],
+            ["Not ready", "Missing file", "Duplicate"]
+        );
+        assert_eq!(
+            labels(&[ReadyStatus::Duplicate])[..3],
+            ["Not ready", "Duplicate", "No genre"]
+        );
+        assert_eq!(labels(&[])[..2], ["Not ready", "No genre"]);
     }
 
     #[test]
@@ -209,10 +261,10 @@ mod tests {
             used(flac.clone(), 3, 1),
             used(deep.clone(), 5, 2),
         ];
-        let shown = QuickFilterBar::default().recommended(&uses, NOW);
+        let shown = QuickFilterBar::default().recommended(&uses, &[], NOW);
         assert_eq!(shown.len(), MAX_RECOMMENDED);
         assert_eq!(keys(&shown[..3]), keys(&[deep, flac, old]));
-        assert_eq!(shown[3], starter_filters()[0]);
+        assert_eq!(shown[3], starter_filters(&[])[0]);
     }
 
     #[test]
@@ -227,21 +279,21 @@ mod tests {
             })
             .collect();
         let mut bar = QuickFilterBar::default();
-        assert_eq!(bar.recommended(&uses, NOW).len(), MAX_RECOMMENDED);
+        assert_eq!(bar.recommended(&uses, &[], NOW).len(), MAX_RECOMMENDED);
         assert!(bar.apply(QuickFilterChange::SetRecommend(false), &[]));
-        assert!(bar.recommended(&uses, NOW).is_empty());
+        assert!(bar.recommended(&uses, &[], NOW).is_empty());
     }
 
     #[test]
     fn pinned_and_removed_filters_are_not_recommended() {
         let mut bar = QuickFilterBar::default();
-        let starters = starter_filters();
-        let shown = bar.recommended(&[], NOW);
+        let starters = starter_filters(&[]);
+        let shown = bar.recommended(&[], &[], NOW);
         assert!(bar.apply(QuickFilterChange::Pin(starters[0].clone()), &shown));
-        let shown = bar.recommended(&[], NOW);
+        let shown = bar.recommended(&[], &[], NOW);
         assert!(bar.apply(QuickFilterChange::Remove(starters[1].clone()), &shown));
         assert_eq!(
-            keys(&bar.recommended(&[], NOW)),
+            keys(&bar.recommended(&[], &[], NOW)),
             keys(&starters[2..]),
             "the pinned and removed starters are gone"
         );
@@ -268,7 +320,7 @@ mod tests {
         ));
         assert_eq!(keys(&bar.pinned), keys(&[b.clone(), a.clone()]));
 
-        let shown = bar.recommended(&[], NOW);
+        let shown = bar.recommended(&[], &[], NOW);
         let starter = shown[0].clone();
         bar.apply(
             QuickFilterChange::Move {
@@ -292,11 +344,11 @@ mod tests {
     #[test]
     fn removing_a_pinned_filter_unpins_it_without_hiding_it() {
         let mut bar = QuickFilterBar::default();
-        let starter = starter_filters()[0].clone();
+        let starter = starter_filters(&[])[0].clone();
         bar.apply(QuickFilterChange::Pin(starter.clone()), &[]);
         bar.apply(QuickFilterChange::Remove(starter.clone()), &[]);
         assert!(bar.pinned.is_empty());
         assert!(bar.dismissed.is_empty());
-        assert_eq!(bar.recommended(&[], NOW)[0], starter);
+        assert_eq!(bar.recommended(&[], &[], NOW)[0], starter);
     }
 }

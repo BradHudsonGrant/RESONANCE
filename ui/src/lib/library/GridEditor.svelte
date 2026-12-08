@@ -24,7 +24,7 @@
   import type { Origin } from '../design/provenance';
   import { onThemeChange } from '../design/theme';
   import Tooltip from '../design/Tooltip.svelte';
-  import { fetchTrackWaveform } from '../ipc/waveforms';
+  import { fetchTrackWaveform, MissingFileError } from '../ipc/waveforms';
   import type { WaveformFrame } from '../mix/frames';
   import { pressed, type ShortcutId } from '../shell/shortcuts';
   import { GridRenderer, type GridView, lowerBound, MARKER_HANDLE } from './grid-renderer';
@@ -42,6 +42,8 @@
     analysed?: boolean;
     /** Changes whenever an analysis job moves on, so the editor reads the grid again. */
     analysisActivity?: string;
+    /** Finds the track's file again when the waveform has none to read. */
+    onrelink?: () => void;
   }
 
   let {
@@ -54,6 +56,7 @@
     loadWaveform = fetchTrackWaveform,
     analysed = false,
     analysisActivity = '',
+    onrelink,
   }: Props = $props();
 
   const NUDGE_MS = 5;
@@ -78,6 +81,7 @@
   let waveform = $state.raw<WaveformFrame | null>(null);
   /** Kept apart from `problem`, which each edit clears, so a lane without a waveform says why. */
   let waveformProblem = $state<string | null>(null);
+  let fileMissing = $state(false);
   let waveformAttempt = $state(0);
   let changed = true;
 
@@ -326,13 +330,16 @@
     untrack(() => {
       waveform = null;
       waveformProblem = null;
+      fileMissing = false;
     });
     loadWaveform(id).then(
       (frame) => {
         if (current) waveform = frame;
       },
       (error: unknown) => {
-        if (current) waveformProblem = message(error);
+        if (!current) return;
+        waveformProblem = message(error);
+        fileMissing = error instanceof MissingFileError;
       },
     );
     return () => {
@@ -511,6 +518,14 @@
     <p class="note">This browser has no WebGL2, so the waveform is not drawn</p>
   {:else if waveformProblem}
     <p class="note" role="status">{waveformProblem}</p>
+    {#if fileMissing && onrelink}
+      <div class="group">
+        <Button size="sm" onclick={onrelink}>
+          <Icon name="relink" size="xs" />
+          Relink
+        </Button>
+      </div>
+    {/if}
   {/if}
   {#if loaded && !grid}
     <p class="note">No beat grid yet. Play the track and tap along with T</p>

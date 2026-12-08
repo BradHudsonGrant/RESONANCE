@@ -7,7 +7,7 @@
 
   interface Props {
     copies: TrackCopies;
-    /** Keeps one copy and moves the others to the Recycle Bin. Without it the list only shows. */
+    /** Keeps one copy and moves the others to the bin. Without it the list only shows. */
     onkeep?: (assetId: number) => void;
     busy?: boolean;
   }
@@ -31,7 +31,7 @@
 
   function question(others: number): string {
     const count = others.toLocaleString('en-GB');
-    return `Keep this copy and move ${count} ${others === 1 ? 'other' : 'others'} to the Recycle Bin?`;
+    return `Keep this one and move ${count} ${others === 1 ? 'other' : 'others'} to the bin?`;
   }
 
   function relation(file: CopyFile): string {
@@ -56,10 +56,10 @@
             {#if file.missing}<span class="note">Missing</span>{/if}
           </span>
           <span class="facts numeric">{facts(file)}</span>
-          <span class="location" title={file.location}>{file.location}</span>
+          <span class="location">{file.location}</span>
           {#if onkeep && !file.missing}
             {#if confirming === file.asset_id}
-              <span class="confirm" role="group" aria-label="Confirm keeping this copy">
+              <span class="confirm" role="group" aria-label="Confirm keeping this one">
                 <span class="question">{question(group.length - 1)}</span>
                 <span class="actions">
                   <Button
@@ -69,7 +69,7 @@
                     onclick={() => {
                       confirming = null;
                       onkeep(file.asset_id);
-                    }}>Move to the bin</Button
+                    }}>Move the {group.length === 2 ? 'other' : 'others'} to bin</Button
                   >
                   <Button size="sm" onclick={() => (confirming = null)}>Cancel</Button>
                 </span>
@@ -80,7 +80,7 @@
                   size="sm"
                   variant={best ? 'default' : 'quiet'}
                   disabled={busy}
-                  onclick={() => (confirming = file.asset_id)}>Keep this copy</Button
+                  onclick={() => (confirming = file.asset_id)}>Keep this one</Button
                 >
               </span>
             {/if}
@@ -173,12 +173,11 @@
     font-size: var(--text-xs);
   }
 
+  /* The whole path, since copies in one folder differ only at its end. */
   .location {
     min-width: 0;
-    overflow: hidden;
     color: var(--color-muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .confirm {

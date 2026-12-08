@@ -848,6 +848,7 @@
     if (shown) void loadCopies(shown.id);
   });
 
+<<<<<<< HEAD
   // Analysis takes the selected track first, then the open collection and the rows in view.
   const analysing = $derived(analysisActivity !== '');
   $effect(() => {
@@ -859,6 +860,28 @@
       (focus) => core.call('focus_analysis', focus),
     );
   });
+=======
+  let keepingCopy = $state(false);
+
+  /** The core names what moved in the activity line, with its undo. */
+  async function keepCopy(item: LibraryTrack, assetId: number) {
+    keepingCopy = true;
+    try {
+      const kept = await core.call('keep_copy', { track_id: item.id, asset_id: assetId });
+      // The track that was open may have been folded into the kept file's.
+      if (track?.id === item.id) {
+        await pages.follow(kept.track_id);
+        if (track?.id === kept.track_id) trackCopies = kept;
+      } else {
+        await pages.refresh();
+      }
+    } catch (error) {
+      activityLine.fail(error);
+    } finally {
+      keepingCopy = false;
+    }
+  }
+>>>>>>> origin/master
 
   const inspectorDocked = $derived(space === 'Library' && !inspectorHidden);
 
@@ -961,6 +984,9 @@
       sourcesRevision += 1;
       void loadCollections();
       void refreshPrepCount();
+      void filters.refreshQuick().catch(() => {
+        // The chips keep their last counts until the core can be read.
+      });
       if (space === 'Library') {
         void pages.refresh();
         if (track) void loadArtwork(track.id);
@@ -1334,6 +1360,8 @@
         artwork={trackArtwork}
         quality={trackQuality}
         copies={trackCopies}
+        onkeepcopy={(item, assetId) => void keepCopy(item, assetId)}
+        {keepingCopy}
         {menuActions}
         {artworkError}
         onpickartwork={pickArtwork}
@@ -1413,6 +1441,8 @@
       artwork={trackArtwork}
       quality={trackQuality}
       copies={trackCopies}
+      onkeepcopy={(item, assetId) => void keepCopy(item, assetId)}
+      {keepingCopy}
       menuActions={sheetMenuActions}
       {artworkError}
       onpickartwork={pickArtwork}

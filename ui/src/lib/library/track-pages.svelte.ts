@@ -92,6 +92,8 @@ export class TrackPages {
   #refreshing = false;
   /** The collection the rows come from, which is not the query's while a switch is being read. */
   #shownCollection: number | null = null;
+  /** The track to select once the rows are read. */
+  #follow: number | undefined;
 
   constructor(read: ReadPage, readIds: ReadTrackIds, readKeeping: ReadKeeping) {
     this.#read = read;
@@ -109,6 +111,7 @@ export class TrackPages {
   }
 
   set selected(index: number | null) {
+    this.#follow = undefined;
     if (index === this.#selected) return;
     this.#selected = index;
     this.#selectedTrack = index === null ? undefined : this.track(index);
@@ -183,6 +186,12 @@ export class TrackPages {
   settled(): Promise<void> {
     if (this.#activeQueryLoop === null) return Promise.resolve();
     return new Promise((resolve) => this.#queryWaiters.push(resolve));
+  }
+
+  /** Reads the rows again and selects a track wherever it is in them. */
+  follow(trackId: number): Promise<void> {
+    this.#follow = trackId;
+    return this.setQuery(this.query);
   }
 
   /**
@@ -366,19 +375,21 @@ export class TrackPages {
     const generation = this.#generation;
     const query = this.query;
     const keeps = (query.collection_id ?? null) === this.#shownCollection;
+    const wanted = () => this.#follow ?? this.#selectedTrack?.id;
     this.#reading.add(0);
     try {
       let trackId: number | undefined;
       let reply: KeptTrackPage;
       // Read again when another track is selected while the rows are on their way.
       do {
-        trackId = keeps ? this.#selectedTrack?.id : undefined;
+        trackId = keeps ? wanted() : undefined;
         reply =
           trackId === undefined
             ? { page: await this.#read(0, PAGE_SIZE, query), row: null }
             : await this.#readKeeping(trackId, PAGE_SIZE, query);
         if (generation !== this.#generation) return;
-      } while (keeps && trackId !== this.#selectedTrack?.id);
+      } while (keeps && trackId !== wanted());
+      this.#follow = undefined;
       const { page, row } = reply;
       this.#pages.clear();
       this.#pages.set(page.offset / PAGE_SIZE, page.tracks);

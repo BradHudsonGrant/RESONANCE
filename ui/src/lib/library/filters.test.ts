@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { DescribedFilter } from '../ipc/bindings/DescribedFilter';
 import type { FilterSummary } from '../ipc/bindings/FilterSummary';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
 import CommandBar from '../shell/CommandBar.svelte';
@@ -17,6 +18,7 @@ import {
 import FilterDrawer from './FilterDrawer.svelte';
 import { FilterState, type FiltersClient } from './filters.svelte';
 import Library from './Library.svelte';
+import QuickFilterBar from './QuickFilterBar.svelte';
 
 HTMLElement.prototype.showPopover ??= () => {};
 HTMLElement.prototype.hidePopover ??= () => {};
@@ -126,6 +128,31 @@ async function library() {
 }
 
 describe('Quick filters bar', () => {
+  it('shows how many tracks a quick filter holds where the core counts them', () => {
+    const missing = {
+      term: {
+        any_of: [{ column: 'ready', condition: { op: 'any_of', values: ['missing_file'] } }],
+      },
+      label: 'Missing file',
+      key: 'ready:missing_file',
+      count: 1240,
+    } satisfies DescribedFilter;
+    render(QuickFilterBar, {
+      terms: [],
+      summaries: [],
+      total: 0,
+      quick: { pinned: [], recommended: [missing], recommend: true },
+      onadd: vi.fn(),
+      onremove: vi.fn(),
+      onedit: vi.fn(),
+      onsave: vi.fn(),
+      onclear: vi.fn(),
+      onchange: vi.fn(),
+    });
+    const chip = screen.getByRole('button', { name: 'Missing file 1,240, recommended' });
+    expect(chip.textContent).toContain('1,240');
+  });
+
   it('adds a recommended filter as a token with its count, and removes it', async () => {
     const { calls, queries, bar } = await library();
     const chip = within(bar).getByRole('button', { name: /^No genre.*recommended$/ });

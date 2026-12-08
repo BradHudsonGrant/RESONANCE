@@ -97,7 +97,7 @@ Tag mode keeps everything Prep did: the statuses and their order from `crates/co
 - Artwork is the first column by default, as it was in Prep, so a record can be spotted by its cover. The row being heard shows the sound-lines icon over its artwork, and hovering the artwork shows play.
 - The Status column goes: playing shows on the artwork, selected on the row's mark, and analysed in Ready.
 - Rating and Colour are columns, and the colour is a small mark, never a stripe or a coloured row.
-- A missing file's row reads in Muted, with Relink in its menu ([#257](https://github.com/BradHudsonGrant/RESONANCE/issues/257)).
+- A missing file's row reads in Muted, with Relink in its menu and the File tab. Missing file and Duplicate are quick filters with counts while there are any ([#257](https://github.com/BradHudsonGrant/RESONANCE/issues/257)).
 - # is not a Library column. In a playlist it is the track's position, and rows drag to reorder.
 - The column menu has Fit columns and Keep columns fitted.
 

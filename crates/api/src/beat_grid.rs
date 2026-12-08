@@ -206,6 +206,9 @@ impl Api {
             let row = track_row(&library, track_id)?;
             resonance_library::identity::full_asset_path(&row.source_folder, &row.file.path)
         };
+        if !path.exists() {
+            return Err(ApiError::file_missing());
+        }
         // The inspector says why in one line, so the reason goes without the file's full path.
         let waveform = resonance_engine::track_waveform(&path).map_err(|error| match error {
             EngineError::Unreadable { reason, .. } => ApiError::waveform_unreadable(reason),

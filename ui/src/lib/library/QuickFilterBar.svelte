@@ -181,7 +181,9 @@
       <button
         type="button"
         class={['chip', { recommended: isRecommended }]}
-        aria-label={isRecommended ? `${filter.label}, recommended` : undefined}
+        aria-label={isRecommended
+          ? `${[filter.label, filter.count?.toLocaleString('en-GB')].filter(Boolean).join(' ')}, recommended`
+          : undefined}
         onclick={() => onadd(filter.term)}
         oncontextmenu={(event) => {
           event.preventDefault();
@@ -190,6 +192,9 @@
         onkeydown={(event) => onChipKey(event, filter)}
       >
         {filter.label}
+        {#if filter.count != null}
+          <span class="token-count numeric">{filter.count.toLocaleString('en-GB')}</span>
+        {/if}
       </button>
     </Tooltip>
   {/each}
@@ -278,6 +283,7 @@
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
+    gap: var(--space-2);
     height: var(--control-height-sm);
     padding: 0 var(--space-3);
     border: var(--border-width) solid var(--color-border);
