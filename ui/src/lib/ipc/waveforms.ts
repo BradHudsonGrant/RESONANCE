@@ -18,6 +18,9 @@ export async function fetchOverviews(trackIds: readonly number[]): Promise<(Uint
   return readOverviews(await response.arrayBuffer());
 }
 
+/** The track's file is not where the library last saw it. Relink is the way out. */
+export class MissingFileError extends Error {}
+
 /**
  * One track's whole waveform, for the grid editor to zoom into. A failure carries the core's
  * reason when it gave one.
@@ -33,7 +36,8 @@ export async function fetchTrackWaveform(trackId: number): Promise<WaveformFrame
   }
   if (!response.ok) {
     const reason = (await response.text().catch(() => '')).trim();
-    throw new Error(reason || `The waveform did not load (${response.status}).`);
+    const told = reason || `The waveform did not load (${response.status}).`;
+    throw response.status === 404 ? new MissingFileError(told) : new Error(told);
   }
   return readWaveform(await response.arrayBuffer());
 }

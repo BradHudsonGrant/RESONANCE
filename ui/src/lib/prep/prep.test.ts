@@ -308,14 +308,14 @@ describe('Prep', () => {
     expect(section.textContent).toContain('First Light (Radio Edit)');
     expect(section.textContent).toContain('Different mix');
 
-    const keeps = screen.getAllByRole('button', { name: 'Keep this copy' });
+    const keeps = screen.getAllByRole('button', { name: 'Keep this one' });
     expect(keeps).toHaveLength(2);
     await fireEvent.click(keeps[1]!);
     expect(client.keepCopy).not.toHaveBeenCalled();
-    expect(section.textContent).toContain('move 1 other to the Recycle Bin');
-    await fireEvent.click(screen.getByRole('button', { name: 'Move to the bin' }));
+    expect(section.textContent).toContain('move 1 other to the bin');
+    await fireEvent.click(screen.getByRole('button', { name: 'Move the other to bin' }));
     await waitFor(() => expect(client.keepCopy).toHaveBeenCalledWith(1, 90));
-    await screen.findByText('Moved 1 copy to the Recycle Bin');
+    await screen.findByText('Moved 1 copy to the bin');
   });
 
   it('keeps every track in its place when a save changes its status', async () => {

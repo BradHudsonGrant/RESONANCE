@@ -30,7 +30,7 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 
 The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Energy goes first, always below 820 px and above it when the columns don't fit, and energy stays in the inspector. Every other column stays at every size.
 
-Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. Covers are left out while the table scrolls faster than 4 px a millisecond and load 100 ms after it slows down. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
+Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. Covers are left out while the table scrolls faster than 4 px a millisecond and load 100 ms after it slows down. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. A missing file's row reads in Muted, except its Ready value. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
 
 ### Ready
 
@@ -48,7 +48,7 @@ Ready is the only status a track has. The rule is in `crates/core/src/ready.rs`,
 
 A look-up that finds no label doesn't hold a track back for good. A grid that is already right is settled with Grid is right in the grid editor, and any edit to it settles it too.
 
-The column sorts worst first. Its filter takes any of the statuses, Not ready is the first starter quick filter, and `/not ready` and `/needs tags` work in the command bar. Prep's groups read the same look-up stage that Needs tags does. The status is kept per file in the database and worked out again when anything it depends on changes.
+The column sorts worst first. Its filter takes any of the statuses. Not ready, Missing file and Duplicate are starter quick filters, and `/not ready` and `/needs tags` work in the command bar. Prep's groups read the same look-up stage that Needs tags does. The status is kept per file in the database and worked out again when anything it depends on changes.
 
 A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
 
@@ -145,7 +145,7 @@ The bar is the pills row. It keeps the pills' height and slot, does not wrap, an
 
 Right-clicking a chip, or `Shift+F10` on it, opens its menu: Move left, Move right, Pin (on a recommended one) and Remove. `Alt+Left` and `Alt+Right` move a focused chip one place. Moving a recommended chip pins it. Removing a recommended one stops it coming back.
 
-Recommendations are on by default and come from what the user filters by most, with recent use counting for more. A new library starts with Not ready, No genre, No artwork, Lossless and Under 320 kbps until real use replaces them. Settings, under Library, has "Recommend quick filters" to turn them off.
+Recommendations are on by default and come from what the user filters by most, with recent use counting for more. A new library starts with Not ready, No genre, No artwork, Lossless and Under 320 kbps until real use replaces them. Missing file and Duplicate come after Not ready, each only while some track has that status. A chip that filters on Ready shows how many tracks in the library it holds, in mono after its words. Settings, under Library, has "Recommend quick filters" to turn them off.
 
 The match counts follow the table: while one count is on the wire only the newest waits behind it, with no timer.
 
@@ -212,7 +212,7 @@ Tags:
 - Cover: only while a tag look-up has a release cover waiting. A 60 px thumb of it, a mono Cover label, "Release cover from MusicBrainz" (or Discogs) in 13 px Text 2, and Use cover and Skip buttons. Use cover makes it the track's picture.
 - Album artist, Track number and Comment. The tab holds every tag, editable in place, from [#246](https://github.com/BradHudsonGrant/RESONANCE/issues/246).
 
-Analysis, with only the parts analysis has produced:
+Analysis, with only the parts analysis has produced. A track whose file is missing says so at the top, with Relink, in place of the grid editor. When the file goes while the editor is open, the editor says it and has Relink under the lane.
 
 - A summary line with the key through `Provenance` and a tuning hint such as `+15 cents` when the recording sits 10 cents or more from A4 = 440 Hz. An unanalysed track says Not analysed yet beside an Analyse button that queues it. A track a job will reach says Waiting to be analysed instead, and one a job is on says Analysing and the stage, such as `Analysing · Finding beats`; each result fills in as its stage finishes.
 - Beat grid: a mono Beat grid label with the tempo to two decimals and its provenance, then the track's waveform zoomed to 6 s around the playhead, with the grid drawn over it ([ADR 0034](../adr/0034-beat-grid-editor.md)). Dragging the lane scrolls it, or seeks while the track previews; dragging a warp marker's handle moves it. Below are nudge (5 ms, or 1 ms with Shift), 0.5x, 2x, Set downbeat, Tap, Metronome and Warp marker, then Grid is right, which keeps an analysed grid as the user's own, or Use analysed grid once the user has one. With focus in the editor, Left and Right nudge, B sets the downbeat, minus halves, equals doubles, T taps, M toggles the metronome and W pins a warp marker; those keys stay in the editor. A track with no grid says to play it and tap along.
@@ -223,7 +223,7 @@ File:
 
 - Format, such as `WAV · 44.1 kHz · 24-bit`, Size and Location. A missing file says so here, with Relink.
 - Quality: once the file has been checked. A mono Quality label, then each flag: its name in 13 px Text 500, Confirmed or Likely in 11 px Text 2 beside it, and the reason in 11 px Text 2 on the next line. A file with no flags says "No problems found" in Muted. Prep shows the same flags above the matches ([ADR 0025](../adr/0025-quality-checks-in-the-identity-decode.md)).
-- Copies and versions: only when the track has either. Copies lists every file of the same recording, the track's own first: how it relates (This file, Same file, Same audio, or Another encode with its match percentage) in 13 px Text, Best copy beside the one worth keeping, the format and length in 11 px mono Text 2, and the path in 11 px Muted, cut short with an ellipsis. Versions lists one file for each other cut of the song with its title and Different mix or Different length. Prep shows the same lists with a Keep this copy button on each present copy; it asks once more, naming how many other copies go to the Recycle Bin, before anything moves. Versions never get a button ([ADR 0026](../adr/0026-copies-and-versions.md)).
+- Copies and versions: only when the track has either. Copies lists every file of the same recording, the track's own first: how it relates (This file, Same file, Same audio, or Another encode with its match percentage) in 13 px Text, Best copy beside the one worth keeping, the format and length in 11 px mono Text 2, and the whole path in 11 px Muted, wrapped, because copies in one folder differ only at its end. Versions lists one file for each other cut of the song with its title and Different mix or Different length. Each present copy has Keep this one. It asks once, naming how many others go to the bin, and Move the others to bin does it. The activity line says what moved, with Undo, and the selection goes to the track the kept file belongs to. Prep shows the same lists. Versions never get a button ([ADR 0026](../adr/0026-copies-and-versions.md)).
 - Replace file.
 
 Below 1280 px wide the inspector is a sheet, closed until a track is selected or I is pressed ([ux.md](ux.md#window-sizes)).

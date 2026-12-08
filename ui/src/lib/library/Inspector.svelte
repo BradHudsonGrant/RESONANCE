@@ -98,6 +98,9 @@
     quality?: TrackQuality | null;
     /** The selected track's other copies and versions. */
     copies?: TrackCopies | null;
+    /** Keeps one copy of the recording and moves the others to the bin. */
+    onkeepcopy?: (track: LibraryTrack, assetId: number) => void;
+    keepingCopy?: boolean;
     /** What the more button offers, the same as a row's menu. */
     menuActions?: TrackMenuActions;
   }
@@ -136,6 +139,8 @@
     onskipartwork,
     quality = null,
     copies = null,
+    onkeepcopy,
+    keepingCopy = false,
     menuActions = {},
   }: Props = $props();
 
@@ -285,6 +290,18 @@
       class={['value', { numeric: cell.numeric, missing: !cell.value }]}
       title={cell.value || undefined}>{cell.value || '—'}</span
     >
+  </div>
+{/snippet}
+
+{#snippet relink(reason: string)}
+  <div class="relink">
+    <p class="warning">{reason}</p>
+    {#if onrelink}
+      <Button size="sm" variant="primary" onclick={() => track && onrelink(track)}>
+        <Icon name="relink" size="xs" />
+        Relink…
+      </Button>
+    {/if}
   </div>
 {/snippet}
 
@@ -535,6 +552,9 @@
             <p class={['comment', { missing: !track.comment }]}>{track.comment || '—'}</p>
           </div>
         {:else if tab === 'analysis'}
+          {#if isMissing}
+            {@render relink('The file is missing, so its beat grid and waveform can’t be shown.')}
+          {/if}
           {#snippet grid()}
             {#if track && gridClient && !isMissing}
               <ModularDivider />
@@ -549,6 +569,7 @@
                   onseek={onpreviewseek}
                   analysed={track.analysed}
                   {analysisActivity}
+                  onrelink={onrelink && (() => track && onrelink(track))}
                 />
               </div>
             {/if}
@@ -593,17 +614,9 @@
           </div>
 
           {#if isMissing}
-            <div class="relink">
-              <p class="warning">
-                The file is no longer there. The track stays in your library and collections.
-              </p>
-              {#if onrelink}
-                <Button size="sm" variant="primary" onclick={() => track && onrelink(track)}>
-                  <Icon name="relink" size="xs" />
-                  Relink…
-                </Button>
-              {/if}
-            </div>
+            {@render relink(
+              'The file is no longer there. The track stays in your library and collections.',
+            )}
           {/if}
 
           {#if !track.audio}
@@ -629,7 +642,11 @@
             <ModularDivider />
 
             <section class="copies" aria-label="Copies and versions" {@attach fixes('duplicate')}>
-              <CopiesAndVersions copies={related} />
+              <CopiesAndVersions
+                copies={related}
+                busy={keepingCopy}
+                onkeep={onkeepcopy && ((assetId) => track && onkeepcopy(track, assetId))}
+              />
             </section>
           {/if}
 

@@ -312,14 +312,13 @@ async fn a_track_waveform_that_cannot_be_read_says_why() {
 
     assert!(served.0.starts_with("HTTP/1.1 200 OK"), "{}", served.0);
     assert_eq!(served.1[0], 2);
-    assert!(failed.0.starts_with("HTTP/1.1 500"), "{}", failed.0);
+    assert!(failed.0.starts_with("HTTP/1.1 404"), "{}", failed.0);
     assert!(failed.0.contains("Content-Type: text/plain"));
     let reason = String::from_utf8(failed.1).unwrap();
-    assert!(
-        reason.starts_with("The waveform could not be read from the file: "),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "The file is missing, so there is no waveform to show."
     );
-    assert!(!reason.contains("tone.flac"), "{reason}");
 }
 
 #[tokio::test]

@@ -543,7 +543,7 @@ describe('Inspector and track formatting', () => {
     expect(screen.getByText('No problems found')).toBeTruthy();
   });
 
-  it('lists the copies and versions of a track without offering to remove anything', () => {
+  it('lists copies and versions, and keeps one copy once it is confirmed', async () => {
     const track = fakeTrack(5);
     const file = (asset_id: number, overrides: Partial<CopyFile>): CopyFile => ({
       asset_id,
@@ -580,13 +580,30 @@ describe('Inspector and track formatting', () => {
       keep_asset_id: track.id,
       removed: 0,
     };
-    render(Inspector, { track, tab: 'file', copies, onclose: vi.fn() });
+    const { rerender } = render(Inspector, { track, tab: 'file', copies, onclose: vi.fn() });
     const section = screen.getByRole('region', { name: 'Copies and versions' });
     expect(within(section).getByText('Same file')).toBeTruthy();
     expect(within(section).getByText('Best copy')).toBeTruthy();
     expect(within(section).getByText(`${track.title} (Radio Edit)`)).toBeTruthy();
     expect(within(section).getByText('Different length')).toBeTruthy();
     expect(within(section).queryByRole('button')).toBeNull();
+
+    const onkeepcopy = vi.fn();
+    await rerender({ track, tab: 'file', copies, onkeepcopy, onclose: vi.fn() });
+    await fireEvent.click(within(section).getAllByRole('button', { name: 'Keep this one' })[1]!);
+    expect(section.textContent).toContain('Keep this one and move 1 other to the bin?');
+    expect(onkeepcopy).not.toHaveBeenCalled();
+    await fireEvent.click(within(section).getByRole('button', { name: 'Move the other to bin' }));
+    expect(onkeepcopy).toHaveBeenCalledWith(track, 70);
+  });
+
+  it('says a missing file is missing on the Analysis tab, with Relink', async () => {
+    const track = { ...fakeTrack(5), missing_since: 1 };
+    const onrelink = vi.fn();
+    render(Inspector, { track, tab: 'analysis', onrelink, onclose: vi.fn() });
+    expect(screen.getByText(/^The file is missing/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Relink…' }));
+    expect(onrelink).toHaveBeenCalledWith(track);
   });
 
   it('leaves the quality section out until the file has been checked', () => {
