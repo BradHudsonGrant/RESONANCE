@@ -530,6 +530,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_window_may_call_every_command_in_the_invoke_handler() {
+        let (_, handler) = include_str!("main.rs")
+            .split_once("generate_handler![")
+            .unwrap();
+        let (handler, _) = handler.split_once(']').unwrap();
+        let commands: Vec<_> = handler
+            .split(',')
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+            .collect();
+        assert!(commands.contains(&"dispatch"));
+
+        for command in commands {
+            assert!(
+                include_str!("../build.rs").contains(&format!("\"{command}\"")),
+                "{command} is missing from build.rs"
+            );
+            let permission = format!("\"allow-{}\"", command.replace('_', "-"));
+            assert!(
+                include_str!("../capabilities/main.json").contains(&permission),
+                "{permission} is missing from capabilities/main.json"
+            );
+        }
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn explorer_gets_a_path_without_the_canonical_prefix() {
