@@ -848,7 +848,6 @@
     if (shown) void loadCopies(shown.id);
   });
 
-<<<<<<< HEAD
   // Analysis takes the selected track first, then the open collection and the rows in view.
   const analysing = $derived(analysisActivity !== '');
   $effect(() => {
@@ -860,7 +859,7 @@
       (focus) => core.call('focus_analysis', focus),
     );
   });
-=======
+
   let keepingCopy = $state(false);
 
   /** The core names what moved in the activity line, with its undo. */
@@ -881,7 +880,6 @@
       keepingCopy = false;
     }
   }
->>>>>>> origin/master
 
   const inspectorDocked = $derived(space === 'Library' && !inspectorHidden);
 
