@@ -457,51 +457,88 @@ describe('Sidebar', () => {
 });
 
 describe('CommandBar', () => {
-  it('invites searching the library or typing a command', () => {
-    render(CommandBar, { commands: [], inputId: 'commands' });
+  const examples = [
+    { text: 'bpm 125-132', description: 'Tracks by tempo' },
+    { text: 'missing genre', description: 'Tracks with no genre' },
+  ];
 
-    const input = screen.getByRole('combobox', { name: 'Commands' });
-    expect(input.getAttribute('placeholder')).toBe('Search your library, or type a command…');
-  });
+  it('says what it does, and shows the slash chips only while it is open', async () => {
+    render(CommandBar, { commands: [], inputId: 'commands', examples });
+    const input = screen.getByRole<HTMLInputElement>('combobox', { name: 'Commands' });
+    expect(input.placeholder).toBe('Search tracks, or type / for filters and commands');
+    expect(screen.queryByRole('button')).toBeNull();
 
-  it('offers the filter slash command chip and keeps future milestones marked', () => {
-    render(CommandBar, { commands: [], inputId: 'commands' });
+    await fireEvent.focus(input);
+    const chips = screen.getAllByRole('button');
+    expect(chips.map((chip) => chip.querySelector('.code')?.textContent)).toEqual([
+      '/ bpm 125-132',
+      '/ missing genre',
+    ]);
+    await fireEvent.click(chips[1] as HTMLElement);
+    expect(input.value).toBe('/ missing genre');
 
-    const filterChip = screen.getByRole('button', { name: '/ missing genre Filter on any column' });
-    expect(filterChip.getAttribute('aria-disabled')).toBeNull();
-    expect(filterChip.tabIndex).toBe(0);
-
-    const chips = [
-      '/ key 8A Compatible with A minor',
-      '/ similar Find matching tracks',
-      '/ build set Generate 90m progression',
-    ].map((name) => screen.getByRole('button', { name }));
-    for (const chip of chips) {
-      expect(chip.getAttribute('aria-disabled')).toBe('true');
-      expect(chip.tabIndex).toBe(-1);
-    }
-    expect(screen.getByRole('button', { name: 'More slash commands' }).tabIndex).toBe(-1);
-
-    const tooltips = tooltipTexts();
-    for (const milestone of ['M5', 'M6', 'M10']) {
-      expect(tooltips.some((text) => text?.includes(`arrives in ${milestone}`))).toBe(true);
-    }
+    await fireEvent.blur(input);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('searches as you type without showing an empty command list', async () => {
     const onsearch = vi.fn();
     render(CommandBar, { commands: [], inputId: 'commands', onsearch });
 
-    const input = screen.getByRole('combobox', { name: 'Commands' }) as HTMLInputElement;
+    const input = screen.getByRole('combobox', { name: 'Commands' });
     await fireEvent.focus(input);
     await fireEvent.input(input, { target: { value: 'daft punk' } });
     expect(onsearch).toHaveBeenLastCalledWith('daft punk');
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
+  });
 
-    await fireEvent.click(
-      screen.getByRole('button', { name: '/ missing genre Filter on any column' }),
-    );
-    expect(input.value).toBe('/ missing genre');
+  it('offers an action by the start of its name, with or without a slash', async () => {
+    const run = vi.fn();
+    const onresults = vi.fn();
+    render(CommandBar, {
+      commands: [
+        { name: 'Analyse', detail: '3 tracks', run },
+        { name: 'Look up tags', detail: 'Select a track in Library first', note: true },
+      ],
+      inputId: 'commands',
+      onresults,
+      parseFilter: async () => {
+        throw new Error('That is not a filter.');
+      },
+    });
+    const input = screen.getByRole('combobox', { name: 'Commands' });
+    await fireEvent.focus(input);
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+
+    // Two letters, and the middle of a word, are still a search.
+    for (const value of ['an', 'lyse']) {
+      await fireEvent.input(input, { target: { value } });
+      expect(screen.queryByRole('option')).toBeNull();
+    }
+
+    await fireEvent.input(input, { target: { value: 'look up' } });
+    expect(screen.getByRole('option').getAttribute('aria-disabled')).toBe('true');
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(onresults).toHaveBeenCalledTimes(2);
+
+    await fireEvent.input(input, { target: { value: '/analyse' } });
+    await screen.findByRole('option', { name: 'Analyse 3 tracks' });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('searches everywhere from a collection once there is text', async () => {
+    const onsearcheverywhere = vi.fn();
+    render(CommandBar, { commands: [], inputId: 'commands', onsearcheverywhere });
+    const input = screen.getByRole<HTMLInputElement>('combobox', { name: 'Commands' });
+    expect(screen.queryByRole('button', { name: 'Search everywhere' })).toBeNull();
+
+    await fireEvent.input(input, { target: { value: 'daft punk' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Search everywhere' }));
+    expect(onsearcheverywhere).toHaveBeenCalledOnce();
+    expect(input.value).toBe('daft punk');
+    expect(document.activeElement).toBe(input);
   });
 
   it('goes to the results with Down or Enter once no suggestion is open', async () => {

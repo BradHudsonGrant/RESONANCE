@@ -9,7 +9,8 @@ use resonance_core::key::Key;
 use resonance_core::library::AudioFormat;
 use resonance_core::quality::QualityKind;
 use resonance_core::quick_filters::{
-    QuickFilterBar, QuickFilterChange as CoreChange, STARTER_STATUSES, status_filter,
+    QuickFilterBar, QuickFilterChange as CoreChange, STARTER_STATUSES, slash_examples,
+    status_filter,
 };
 use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{FilterPill, TrackQuery as CoreQuery};
@@ -17,8 +18,8 @@ use resonance_db::{Database, DbError, now_unix_ms};
 
 use crate::command::{
     DescribedFilter, FilterChoice, FilterCondition, FilterConditionName, FilterField,
-    FilterFieldKind, FilterSummary, FilterTerm, QuickFilterChange, QuickFilters, SmartView,
-    TableColumnGroup, TrackFilter, TrackFilterPill, TrackQuery,
+    FilterFieldKind, FilterSummary, FilterTerm, QuickFilterChange, QuickFilters, SlashExample,
+    SmartView, TableColumnGroup, TrackFilter, TrackFilterPill, TrackQuery,
 };
 use crate::error::ApiError;
 use crate::{Api, core_track_query};
@@ -189,10 +190,21 @@ fn tracks_matching(library: &Database, term: &CoreTerm) -> Result<u32, ApiError>
 
 fn quick_filters(library: &Database) -> Result<QuickFilters, ApiError> {
     let (bar, recommended) = bar_and_recommended(library)?;
+    let uses = library
+        .filter_uses()
+        .map_err(ApiError::library_unreadable)?;
+    let examples = slash_examples(&uses, now_unix_ms())
+        .into_iter()
+        .map(|example| SlashExample {
+            text: example.text.to_owned(),
+            description: example.description.to_owned(),
+        })
+        .collect();
     Ok(QuickFilters {
         pinned: counted(library, &bar.pinned)?,
         recommended: counted(library, &recommended)?,
         recommend: bar.recommend,
+        examples,
     })
 }
 

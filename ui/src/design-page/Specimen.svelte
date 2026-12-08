@@ -168,7 +168,7 @@
     <h1 class="display-2xl">Library</h1>
     <h2 class="display-xl">Echo Chamber</h2>
     <h3 class="display-lg">Headings in Space Grotesk</h3>
-    <p class="sans-base">Search your library, or type a command.</p>
+    <p class="sans-base">Search tracks, or type / for filters and commands</p>
     <p>The interface is set in Inter, at 13 px, dense by default.</p>
     <p class="secondary">Secondary text takes the Text 2 tone.</p>
     <p class="muted">Muted text is for what matters least, and still reads.</p>
@@ -296,7 +296,7 @@
         size="lg"
         leadingIcon="search"
         shortcutBadge="Ctrl K"
-        placeholder="Search your library, or type a command..."
+        placeholder="Search tracks, or type / for filters and commands"
         bind:value={commandQuery}
       />
       <div class="input-pair">

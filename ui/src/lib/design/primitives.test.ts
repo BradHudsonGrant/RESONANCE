@@ -61,7 +61,7 @@ describe('TextInput', () => {
     specimen();
     const command = screen.getByLabelText<HTMLInputElement>('Command bar');
 
-    expect(command.placeholder).toContain('Search your library');
+    expect(command.placeholder).toContain('Search tracks');
     expect(command.closest('.box')?.classList.contains('size-lg')).toBe(true);
     expect(command.closest('.box')?.textContent).toContain('Ctrl K');
   });

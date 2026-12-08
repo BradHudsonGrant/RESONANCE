@@ -44,7 +44,7 @@ Selecting one track fills the inspector. Selecting many shows batch actions.
 +--------------------------------------------------------------------------+
 | mark  RESONANCE          activity line                    audio  Settings |
 +-------------+----------------------------------------+-------------------+
-| sidebar     | command bar and slash chips            | inspector         |
+| sidebar     | command bar                            | inspector         |
 |             +----------------------------------------+                   |
 | Library     |                                        | artwork, title    |
 |  collections|  workspace                             | details, tags     |
@@ -77,7 +77,7 @@ The layout responds with CSS media queries and container queries. Script only ho
 | --- | --- |
 | Sidebar | 256 px. Below 1360 px wide it collapses to a 52 px icon rail. `[` collapses or expands it at any width. It never grows past 256 px. |
 | Inspector | `clamp(340px, 26.5vw, 440px)`: 340 px at 1280 wide, 420 at 1586, 440 from 1660. Dragging its left edge sets any width from 340 px to 720 px or half the window, whichever is smaller, and always leaves the workspace 520 px. The edge is a `separator` in the tab order: Left and Right move it by 8 px, or 1 px with Shift. A double click or Enter puts back the width above. The width is kept in the library database, and the table drops and brings back columns as it changes. Below 1280 px wide it becomes a sheet over the workspace, closed until a track is selected or I is pressed. |
-| Command bar | A 42 px search box as wide as the workspace, up to 1120 px. Slash chips hide from the right when the bar is narrower than 760 px, keeping the overflow button. |
+| Command bar | A 42 px search box as wide as the workspace, up to 1120 px. Its panel is up to 60% of the window high and scrolls. Slash chips that don't fit in its first row are left out. |
 | Workspace | Takes every pixel the other regions leave, so it is the part that grows on large screens. The table drops columns with container queries ([library.md](library.md#track-table)) and stops growing at 2400 px. |
 | Player bar | The scrub bar takes the free width. Below 960 px the volume slider shrinks from 86 to 64 px. |
 

@@ -198,7 +198,7 @@ Then the structure, starting with a browser prototype of the modes tried on the 
 - [ ] Three spaces, with the library and playlists in the sidebar ([#248](https://github.com/BradHudsonGrant/RESONANCE/issues/248))
 - [ ] Settings as a page with sections and search ([#249](https://github.com/BradHudsonGrant/RESONANCE/issues/249))
 - [ ] Interface size ([#275](https://github.com/BradHudsonGrant/RESONANCE/issues/275))
-- [ ] The search box says what it does ([#250](https://github.com/BradHudsonGrant/RESONANCE/issues/250))
+- [x] The search box says what it does ([#250](https://github.com/BradHudsonGrant/RESONANCE/issues/250)). Merged in [#304](https://github.com/BradHudsonGrant/RESONANCE/pull/304); tests cover the order of the slash filters, the chips, running an action by name and Search everywhere
 - [x] Analysis takes the tracks in view first ([#260](https://github.com/BradHudsonGrant/RESONANCE/issues/260)). Merged in [#303](https://github.com/BradHudsonGrant/RESONANCE/pull/303); core tests cover the order, and a selected track showed its analysis 27 to 30 s after the click while a library job ran ([benchmark](benchmarks/analysis.md))
 - [ ] First run from an empty library to tracks ready to play ([#251](https://github.com/BradHudsonGrant/RESONANCE/issues/251))
 
