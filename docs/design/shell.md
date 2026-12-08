@@ -20,7 +20,7 @@ One line of 12 px text in Text 2, centred between the wordmark and the tools, cu
 
 1. How the last action ended, such as `Renamed 3 files`, for 6 seconds, or for as long as the pointer or the keyboard is on the line. A change to files has Undo beside it.
 2. An error, with an icon and a dismiss button. It stays until it is dismissed.
-3. The running job in words with its progress, such as `Analysing 12 of 340 · Finding beats`, and `+1` for each other job. Counts are tracks or files, each counted once. Pause (Resume once paused) and Cancel show on hover and whenever the keyboard is on the line, and keep their place when hidden.
+3. The running job in words with its progress, such as `Analysing 12 of 340 · Night Drive · Finding beats`, and `+1` for each other job. Counts are tracks or files, each counted once. Pause (Resume once paused) and Cancel show on hover and whenever the keyboard is on the line, and keep their place when hidden.
 4. Nothing. The place still opens the history: it says History on hover and on focus, and Open history is a command in the search box.
 
 - The words for jobs come from `crates/core/src/jobs.rs`, and the words for a change to files from its operation. The snapshot carries both, and the core tells the page when either changes. The line says nothing about what ended before the app opened, or about a folder check that went well, because those also run each time a file changes.

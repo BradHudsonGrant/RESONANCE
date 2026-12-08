@@ -1,5 +1,6 @@
 pub mod analysis;
 pub mod analysis_display;
+pub mod analysis_order;
 pub mod analysis_stage;
 pub mod analysis_tags;
 pub mod artwork;

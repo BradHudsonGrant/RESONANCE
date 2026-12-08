@@ -416,7 +416,13 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
     let library = Mutex::new(Database::open(&data.join("library.db")).expect("library"));
     let report = LibraryAnalyser::open(&data)
         .expect("analyser")
-        .analyse_library(&library, None, &AtomicBool::new(false), |_, _, _| Ok(()))
+        .analyse_library(
+            &library,
+            None,
+            &Mutex::default(),
+            &AtomicBool::new(false),
+            |_, _, _| Ok(()),
+        )
         .expect("second pass")
         .expect("not interrupted");
     assert_eq!(
