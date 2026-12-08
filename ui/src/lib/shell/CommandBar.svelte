@@ -1,9 +1,9 @@
 <script lang="ts" module>
   /**
    * A command runs now, names the milestone that builds it, or is a note that cannot be chosen,
-   * such as why the text is not a filter.
+   * such as why the text is not a filter. `detail` says what the command acts on.
    */
-  export type Command = { name: string; shortcut?: string } & (
+  export type Command = { name: string; detail?: string; shortcut?: string } & (
     | { run: () => void; arrives?: undefined; note?: undefined }
     | { arrives: string; run?: undefined; note?: undefined }
     | { note: true; run?: undefined; arrives?: undefined }
@@ -15,19 +15,22 @@
 
   import Button from '../design/Button.svelte';
   import DataTag from '../design/DataTag.svelte';
-  import Icon from '../design/Icon.svelte';
   import SlashChip from '../design/SlashChip.svelte';
   import TextInput from '../design/TextInput.svelte';
   import type { DescribedFilter } from '../ipc/bindings/DescribedFilter';
-  import Tooltip from '../design/Tooltip.svelte';
+  import type { SlashExample } from '../ipc/bindings/SlashExample';
 
   interface Props {
     commands: Command[];
     /** The id of the field, so Ctrl+K anywhere can put the cursor in it. */
     inputId: string;
     search?: string;
-    showExamples?: boolean;
+    /** Filters to start from, most used first. */
+    examples?: SlashExample[];
+    onfocus?: () => void;
     onblur?: () => void;
+    /** Given while the search covers one collection: searches the whole library instead. */
+    onsearcheverywhere?: () => void;
     /** Moves on to the tracks the text found. */
     onresults?: () => void;
     /** Reads a `/` filter in the core. */
@@ -40,26 +43,15 @@
     commands,
     inputId,
     search = '',
-    showExamples = true,
+    examples = [],
+    onfocus,
     onblur,
+    onsearcheverywhere,
     onresults,
     parseFilter,
     onsearch,
     onfilter,
   }: Props = $props();
-
-  const examples = [
-    { text: 'missing genre', description: 'Tracks with no genre' },
-    { text: 'bitrate < 320', description: 'Files under 320 kbps' },
-    { text: 'format flac', description: 'Only FLAC files' },
-    { text: 'bpm 125-132', description: 'Tracks by tempo' },
-  ];
-
-  const futureChips = [
-    { command: '/ key 8A', description: 'Compatible with A minor', arrives: 'M5' },
-    { command: '/ similar', description: 'Find matching tracks', arrives: 'M6' },
-    { command: '/ build set', description: 'Generate 90m progression', arrives: 'M10' },
-  ];
 
   const shortcutBadge = /Mac/.test(navigator.userAgent) ? '⌘ K' : 'Ctrl K';
   const listId = $props.id();
@@ -113,26 +105,44 @@
     parsing = false;
   }
 
+  /** Fewer letters than this are a search, so Enter on a short name never runs a command. */
+  const COMMAND_LETTERS = 3;
+
+  /** The commands with a word that starts with `text`. */
+  function named(text: string): Command[] {
+    const start = ` ${text.toLowerCase()}`;
+    return commands.filter((command) => ` ${command.name.toLowerCase()}`.includes(start));
+  }
+
   const slashMode = $derived(query.trim().startsWith('/'));
   const slashText = $derived(query.trim().replace(/^\/\s*/, ''));
   const matching = $derived.by((): Command[] => {
-    const trimmed = query.trim().toLowerCase();
     if (slashMode) {
       if (slashText === '') {
-        return examples.map((example): Command => ({
-          name: `/ ${example.text} — ${example.description}`,
-          run: () => startExample(example.text),
-        }));
+        return [
+          ...examples.map((example): Command => ({
+            name: `/ ${example.text}`,
+            detail: example.description,
+            run: () => startExample(example.text),
+          })),
+          ...commands.filter((command) => !command.note),
+        ];
       }
       const current = parsed.text === slashText ? parsed : null;
       if (current?.filter) {
         const filter = current.filter;
-        return [{ name: `Filter: ${filter.label}`, run: () => onfilter?.(filter) }];
+        return [
+          { name: `Filter: ${filter.label}`, run: () => onfilter?.(filter) },
+          ...named(slashText),
+        ];
       }
+      const found = current ? named(slashText) : [];
+      if (found.length > 0) return found;
       return [{ name: current?.error ?? 'Reading the filter…', note: true }];
     }
-    if (!trimmed) return commands;
-    return commands.filter((command) => command.name.toLowerCase().includes(trimmed));
+    const text = query.trim();
+    if (!text) return commands.filter((command) => !command.note);
+    return text.length < COMMAND_LETTERS ? [] : named(text);
   });
   const open = $derived(
     focused && !dismissed && (slashMode || query.trim() === '' || matching.length > 0),
@@ -212,7 +222,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!open) {
+      if (!open || (active < 0 && !slashMode)) {
         if (event.key === 'ArrowUp' || slashMode || !onresults) return;
         event.preventDefault();
         onresults();
@@ -221,6 +231,7 @@
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
       active = nextRunnable(active + step, step);
+      document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
     } else if (event.key === 'Enter') {
       if (open && active >= 0) {
         event.preventDefault();
@@ -246,14 +257,17 @@
       size="lg"
       leadingIcon="search"
       {shortcutBadge}
-      placeholder="Search your library, or type a command…"
+      placeholder="Search tracks, or type / for filters and commands"
       autocomplete="off"
       role="combobox"
       aria-expanded={open}
       aria-controls={listId}
       aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
       bind:value={query}
-      onfocus={reset}
+      onfocus={() => {
+        onfocus?.();
+        reset();
+      }}
       onblur={() => {
         focused = false;
         onblur?.();
@@ -262,101 +276,117 @@
       {onkeydown}
     />
     {#if open}
-      <ul class="list" id={listId} role="listbox" aria-label="Commands">
-        {#each matching as command, index (command.name)}
-          <li
-            id="{listId}-{index}"
-            class={['option', { active: index === active }]}
-            role="option"
-            aria-selected={index === active}
-            aria-disabled={command.run ? undefined : 'true'}
-            onmousedown={(event) => {
-              event.preventDefault();
-              choose(command);
-            }}
-            onmouseenter={() => {
-              if (command.run) active = index;
-            }}
-          >
-            <span>{command.name}</span>
-            {#if command.arrives}
-              <DataTag variant="rect" label="Arrives in {command.arrives}" />
-            {:else if command.shortcut}
-              <kbd class="numeric">{command.shortcut}</kbd>
-            {/if}
-          </li>
-        {:else}
-          <li class="none">No command matches.</li>
-        {/each}
-      </ul>
+      <div class="panel">
+        {#if query.trim() === '' && examples.length > 0}
+          <!-- For the mouse. Typing / lists the same filters for the keyboard. -->
+          <div class="chips">
+            {#each examples as example (example.text)}
+              <span role="presentation" onmousedown={(event) => event.preventDefault()}>
+                <SlashChip
+                  command="/ {example.text}"
+                  description={example.description}
+                  tabindex={-1}
+                  onclick={() => startExample(example.text)}
+                />
+              </span>
+            {/each}
+          </div>
+        {/if}
+        <ul class="list" id={listId} role="listbox" aria-label="Commands">
+          <!-- mousemove, because rows scrolled under a still mouse send mouseenter. -->
+          {#each matching as command, index (command.name)}
+            <li
+              id="{listId}-{index}"
+              class={['option', { active: index === active }]}
+              role="option"
+              aria-selected={index === active}
+              aria-disabled={command.run ? undefined : 'true'}
+              onmousedown={(event) => {
+                event.preventDefault();
+                choose(command);
+              }}
+              onmousemove={() => {
+                if (command.run) active = index;
+              }}
+            >
+              <span class={['name', { code: command.name.startsWith('/ ') }]}>{command.name}</span>
+              {#if command.arrives}
+                <DataTag variant="rect" label="Arrives in {command.arrives}" />
+              {:else if command.detail}
+                <span class="detail">{command.detail}</span>
+              {:else if command.shortcut}
+                <kbd class="numeric">{command.shortcut}</kbd>
+              {/if}
+            </li>
+          {:else}
+            <li class="none">No command matches.</li>
+          {/each}
+        </ul>
+      </div>
     {/if}
   </div>
-
-  {#if showExamples}
-    <div class="strip">
-      <div class="chips">
-        <!-- Only the first chip takes focus, so Tab does not stop on every placeholder. -->
-        <SlashChip
-          command="/ missing genre"
-          description="Filter on any column"
-          onclick={() => startExample('missing genre')}
-        />
-        {#each futureChips as chip (chip.command)}
-          <Tooltip text="{chip.description} arrives in {chip.arrives}" side="below">
-            <SlashChip
-              command={chip.command}
-              description={chip.description}
-              disabled
-              tabindex={-1}
-            />
-          </Tooltip>
-        {/each}
-      </div>
-      <Tooltip text="More slash commands arrive in M5" side="left">
-        <Button
-          variant="icon"
-          size="sm"
-          aria-label="More slash commands"
-          aria-disabled="true"
-          tabindex={-1}
-        >
-          <Icon name="more" size="xs" />
-        </Button>
-      </Tooltip>
-    </div>
+  {#if onsearcheverywhere && !slashMode && query.trim() !== ''}
+    <Button
+      size="lg"
+      onclick={() => {
+        onsearcheverywhere();
+        document.getElementById(inputId)?.focus();
+      }}>Search everywhere</Button
+    >
   {/if}
 </header>
 
 <style>
   .command-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-5);
     padding: var(--space-3) var(--space-5) var(--space-3-5);
     border-bottom: var(--border-width) solid var(--color-border);
   }
 
-  .palette,
-  .strip {
-    width: 100%;
+  .palette {
+    position: relative;
+    flex: 1;
+    min-width: 0;
     max-width: var(--command-bar-max-width);
   }
 
-  .palette {
-    position: relative;
+  .command-bar > :global(.button) {
+    height: var(--control-height-lg);
   }
 
-  .list {
+  .panel {
     position: absolute;
     top: calc(100% + var(--space-1));
     right: 0;
     left: 0;
     z-index: 20;
-    margin: 0;
-    padding: var(--space-1);
+    display: flex;
+    flex-direction: column;
+    max-height: 60vh;
     border: var(--border-width) solid var(--color-border-control);
     border-radius: var(--radius-lg);
     background: var(--color-raised);
+  }
+
+  /* One row high: a chip that does not fit wraps onto the hidden second row. */
+  .chips {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2-5) var(--space-4);
+    height: calc(var(--control-height-xs) + 2 * var(--space-2-5));
+    padding: var(--space-2-5) var(--space-3);
+    overflow: hidden;
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+
+  .list {
+    min-height: 0;
+    margin: 0;
+    padding: var(--space-1);
+    overflow-y: auto;
     list-style: none;
   }
 
@@ -365,6 +395,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-4);
     height: var(--row-height);
     padding: 0 var(--space-2-5);
     border-radius: var(--radius-sm);
@@ -383,25 +414,30 @@
     color: var(--color-muted);
   }
 
+  .name {
+    flex-shrink: 0;
+  }
+
+  .code {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  .detail {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-text-2);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .option[aria-disabled='true'] .detail {
+    color: var(--color-muted);
+  }
+
   kbd {
     color: var(--color-text-2);
     font-size: var(--text-xs);
-  }
-
-  .strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-  }
-
-  /* One row high: a chip that does not fit wraps onto the hidden second row. */
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: var(--space-3);
-    min-width: 0;
-    height: var(--control-height-xs);
-    overflow: hidden;
   }
 </style>

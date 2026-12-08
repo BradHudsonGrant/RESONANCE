@@ -206,6 +206,7 @@ export function fakeFilters() {
     pinned: [],
     recommended: [described(MISSING_GENRE)],
     recommend: true,
+    examples: [{ text: 'missing genre', description: 'Tracks with no genre' }],
   };
   let views: SmartView[] = [];
   const client: FiltersClient = {

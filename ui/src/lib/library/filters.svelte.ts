@@ -53,7 +53,7 @@ export interface QueryHolder {
 
 /** The filters on the table, the bar's quick filters and the saved smart views. */
 export class FilterState {
-  quick = $state<QuickFilters>({ pinned: [], recommended: [], recommend: true });
+  quick = $state<QuickFilters>({ pinned: [], recommended: [], recommend: true, examples: [] });
   /** How each term reads and what it matches, by the term, so a token keeps its words while
    * its count is read again. */
   #summaries = new SvelteMap<string, FilterSummary>();

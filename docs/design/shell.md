@@ -45,15 +45,12 @@ Collapsed, the sidebar is 52 px wide and shows only the five space icons as 38 p
 
 At the top of the workspace, closed by a 1 px border under it.
 
-- The search box: 42 px tall, 12 px below the top bar, on Surface with a 1 px control border and 10 px corners. A 16 px search icon, a 14 px placeholder ("Type a command…" until library search arrives in M2, then "Search your library, or type a command…"), and a Ctrl K badge on the right (⌘ K on macOS). #51 builds the box and its focus. Text search arrives in M2 and natural-language search in M6.
-- Slash chips, 12 px below the box and 12 px apart, with an overflow button at the end. Clicking one puts its command in the box and focuses it.
-
-| Chip | Description | Works from |
-| --- | --- | --- |
-| `/ bpm 125-132` | Filter by tempo | M2 |
-| `/ key 8A` | Compatible with A minor | M5 |
-| `/ similar` | Find matching tracks | M6 |
-| `/ build set` | Generate 90m progression | M10 |
+- The search box: 42 px tall, 12 px below the top bar, on Surface with a 1 px control border and 10 px corners. A 16 px search icon, the 14 px placeholder `Search tracks, or type / for filters and commands`, and a Ctrl K badge on the right (⌘ K on macOS). Natural-language search is [#228](https://github.com/BradHudsonGrant/RESONANCE/issues/228).
+- The panel opens over the table while the box has focus, so nothing under it moves. With no text it has a row of slash chips, then the commands. Clicking a chip puts its filter in the box with the value selected. The chips are for the mouse: typing `/` lists the same filters, then the commands, for the keyboard.
+- The core picks the slash filters and puts the columns filtered by most first, with recent use counting for more. Ones never used keep a fixed order.
+- Text searches as it is typed. From 3 letters, a command with a word that starts with the text is offered above the results, and Enter runs it. After `/` any length works.
+- Analyse and Look up tags act on the ticked tracks, or the selected one, as they were when the box took focus. The panel names the track or the count. With none it says to select a track first, and Enter goes to the results.
+- In a collection the text searches that collection. Search everywhere shows beside the box once there is text, and searches the whole library for it.
 
 ## Player bar
 

@@ -2,7 +2,7 @@
 //! filter by most.
 
 use crate::columns::LibraryColumn;
-use crate::filter::{Condition, FieldFilter, FilterTerm};
+use crate::filter::{Condition, FieldFilter, FilterTerm, parse_command};
 use crate::ready::ReadyStatus;
 
 /// Recommended filters shown at most, so the bar never crowds the table.
@@ -20,6 +20,72 @@ pub struct FilterUse {
     pub term: FilterTerm,
     pub uses: u32,
     pub last_used_ms: i64,
+}
+
+impl FilterUse {
+    /// How much the use counts now.
+    fn weight(&self, now_ms: i64) -> f64 {
+        let age_days = (now_ms - self.last_used_ms).max(0) as f64 / DAY_MS;
+        f64::from(self.uses) * 0.5_f64.powf(age_days / HALF_LIFE_DAYS)
+    }
+}
+
+/// A filter to type after `/` in the search box, and what it finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlashExample {
+    pub text: &'static str,
+    pub description: &'static str,
+}
+
+const SLASH_EXAMPLES: [SlashExample; 6] = [
+    SlashExample {
+        text: "missing genre",
+        description: "Tracks with no genre",
+    },
+    SlashExample {
+        text: "bpm 125-132",
+        description: "Tracks by tempo",
+    },
+    SlashExample {
+        text: "key 8A",
+        description: "Tracks in one key",
+    },
+    SlashExample {
+        text: "not ready",
+        description: "What still needs work",
+    },
+    SlashExample {
+        text: "bitrate < 320",
+        description: "Files under 320 kbps",
+    },
+    SlashExample {
+        text: "format flac",
+        description: "Only FLAC files",
+    },
+];
+
+/// The examples the search box offers, the columns the user filters by most first. Ones never
+/// used keep their order.
+pub fn slash_examples(uses: &[FilterUse], now_ms: i64) -> Vec<SlashExample> {
+    let weight = |example: &SlashExample| -> f64 {
+        let Ok(term) = parse_command(example.text) else {
+            return 0.0;
+        };
+        let on_its_column = |used: &&FilterUse| {
+            used.term.filters().iter().any(|filter| {
+                term.filters()
+                    .iter()
+                    .any(|shown| shown.column == filter.column)
+            })
+        };
+        uses.iter()
+            .filter(on_its_column)
+            .map(|used| used.weight(now_ms))
+            .sum()
+    };
+    let mut ranked = SLASH_EXAMPLES.map(|example| (weight(&example), example));
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ranked.into_iter().map(|(_, example)| example).collect()
 }
 
 /// The statuses with a starter filter of their own, which shows only while some track has the
@@ -117,11 +183,7 @@ impl QuickFilterBar {
         let mut ranked: Vec<(f64, i64, &FilterUse)> = uses
             .iter()
             .filter(|used| used.uses > 0)
-            .map(|used| {
-                let age_days = (now_ms - used.last_used_ms).max(0) as f64 / DAY_MS;
-                let weight = f64::from(used.uses) * 0.5_f64.powf(age_days / HALF_LIFE_DAYS);
-                (weight, used.last_used_ms, used)
-            })
+            .map(|used| (used.weight(now_ms), used.last_used_ms, used))
             .collect();
         ranked.sort_by(|a, b| {
             b.0.total_cmp(&a.0)
@@ -265,6 +327,33 @@ mod tests {
         assert_eq!(shown.len(), MAX_RECOMMENDED);
         assert_eq!(keys(&shown[..3]), keys(&[deep, flac, old]));
         assert_eq!(shown[3], starter_filters(&[])[0]);
+    }
+
+    #[test]
+    fn the_search_box_offers_the_columns_filtered_by_most_first() {
+        let texts = |uses: &[FilterUse]| -> Vec<&str> {
+            slash_examples(uses, NOW)
+                .iter()
+                .map(|example| example.text)
+                .collect()
+        };
+        for example in SLASH_EXAMPLES {
+            assert!(parse_command(example.text).is_ok(), "{}", example.text);
+        }
+        assert_eq!(texts(&[]), SLASH_EXAMPLES.map(|example| example.text));
+        let uses = [
+            used(
+                term(LibraryColumn::Format, Condition::AnyOf(vec!["wav".into()])),
+                2,
+                0,
+            ),
+            used(term(LibraryColumn::Bpm, Condition::Above(140.0)), 3, 1),
+            used(term(LibraryColumn::Year, Condition::Below(2000.0)), 9, 0),
+        ];
+        assert_eq!(
+            texts(&uses)[..3],
+            ["bpm 125-132", "format flac", "missing genre"]
+        );
     }
 
     #[test]

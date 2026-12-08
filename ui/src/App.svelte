@@ -989,7 +989,31 @@
     }),
   );
 
+  // Held from when the search box opens, because typing a command's name also searches and can
+  // take the selected track out of the table.
+  let commandTracks = $state.raw<{ ids: number[]; label: string }>({ ids: [], label: '' });
+
+  function aimCommands() {
+    const ticked = space === 'Library' ? (library?.ticked() ?? null) : null;
+    if (ticked && ticked.length !== 1) {
+      commandTracks = { ids: ticked, label: trackCount(ticked.length) };
+    } else if (space === 'Library' && track && (!ticked || ticked[0] === track.id)) {
+      commandTracks = { ids: [track.id], label: track.title };
+    } else {
+      commandTracks = { ids: ticked ?? [], label: trackCount(ticked?.length ?? 0) };
+    }
+  }
+
+  function trackCommand(name: string, run: (trackIds: number[]) => void): Command {
+    const { ids, label } = commandTracks;
+    return ids.length > 0
+      ? { name, detail: label, run: () => run(ids) }
+      : { name, detail: 'Select a track in Library first', note: true };
+  }
+
   const commands: Command[] = $derived([
+    trackCommand('Analyse', (ids) => void analyseTracks(ids)),
+    trackCommand('Look up tags', (ids) => void identifyTracksOnline(ids)),
     ...spaces
       .filter(({ name }) => name !== space)
       .map(({ name, shortcut, command }) => ({
@@ -1208,8 +1232,12 @@
         {commands}
         inputId={commandInput}
         search={space === 'Prep' ? '' : searchText}
-        showExamples={space !== 'Prep'}
+        examples={filters.quick.examples}
+        onfocus={aimCommands}
         onblur={() => (prepPaletteOpen = false)}
+        onsearcheverywhere={space === 'Library' && activeCollectionId !== null
+          ? () => selectCollection(null)
+          : undefined}
         onresults={() => void enterResults()}
         parseFilter={(text) => filters.parse(text)}
         onsearch={(text) => {

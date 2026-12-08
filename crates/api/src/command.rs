@@ -1954,6 +1954,16 @@ pub struct QuickFilters {
     pub pinned: Vec<DescribedFilter>,
     pub recommended: Vec<DescribedFilter>,
     pub recommend: bool,
+    /// What the search box offers after `/`, most used first.
+    pub examples: Vec<SlashExample>,
+}
+
+/// A filter to type after `/`, and what it finds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SlashExample {
+    pub text: String,
+    pub description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

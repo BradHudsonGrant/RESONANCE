@@ -141,7 +141,7 @@ describe('Quick filters bar', () => {
       terms: [],
       summaries: [],
       total: 0,
-      quick: { pinned: [], recommended: [missing], recommend: true },
+      quick: { pinned: [], recommended: [missing], recommend: true, examples: [] },
       onadd: vi.fn(),
       onremove: vi.fn(),
       onedit: vi.fn(),
@@ -245,7 +245,7 @@ describe('Filter summaries', () => {
 
 /** A client whose every call answers at once with nothing, for a test that swaps one call. */
 function quietClient(): FiltersClient {
-  const quick = { pinned: [], recommended: [], recommend: true };
+  const quick = { pinned: [], recommended: [], recommend: true, examples: [] };
   return {
     fields: async () => FAKE_FILTER_FIELDS,
     summaries: async () => [],
@@ -267,13 +267,14 @@ describe('Command bar filters', () => {
       throw new Error('That is not a filter.');
     });
     const onfilter = vi.fn();
-    render(CommandBar, { commands: [], inputId: 'commands', parseFilter, onfilter });
+    const examples = [{ text: 'missing genre', description: 'Tracks with no genre' }];
+    render(CommandBar, { commands: [], inputId: 'commands', examples, parseFilter, onfilter });
     const input = screen.getByRole('combobox', { name: 'Commands' }) as HTMLInputElement;
     await fireEvent.focus(input);
 
     await fireEvent.input(input, { target: { value: '/' } });
     expect(
-      screen.getByRole('option', { name: '/ missing genre — Tracks with no genre' }),
+      screen.getByRole('option', { name: '/ missing genre Tracks with no genre' }),
     ).toBeTruthy();
 
     await fireEvent.input(input, { target: { value: '/build set' } });

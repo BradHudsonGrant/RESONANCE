@@ -125,6 +125,12 @@
     if (takeFocus) void tick().then(() => table?.focusGrid());
   });
 
+  /** The ticked tracks, or null with none ticked. Empty while the rest are being looked up. */
+  export function ticked(): number[] | null {
+    if (selection.size === 0) return null;
+    return selection.pending ? [] : selection.ids();
+  }
+
   export function enterRows() {
     table?.enterRows();
   }
