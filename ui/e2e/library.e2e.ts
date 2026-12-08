@@ -1593,6 +1593,47 @@ test('a search, a pick, a preview and a round trip through Prep need no mouse', 
   await expect(search).toHaveValue('');
 });
 
+test('the selected track stays through a sort and a search, and is not read again', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framesent', ({ payload }) => {
+      asked.push((JSON.parse(String(payload)) as { request: { command: string } }).request.command);
+    }),
+  );
+  const reads = () =>
+    asked.filter((name) => ['track_quality', 'track_copies', 'track_artwork'].includes(name));
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const search = page.getByRole('combobox', { name: 'Commands' });
+  const selectedRow = table.locator('[role="row"][aria-selected="true"]');
+  const title = table.getByRole('columnheader', { name: 'Title' });
+  await table.getByText('Third Rail').click();
+  await expect.poll(() => new Set(reads()).size).toBe(3);
+
+  const before = reads().length;
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'ascending');
+  await expect(selectedRow).toContainText('Third Rail');
+  await search.fill('third');
+  await expect(table.getByText('First Light')).toHaveCount(0);
+  await expect(selectedRow).toContainText('Third Rail');
+  expect(reads()).toHaveLength(before);
+
+  await search.fill('first');
+  await expect(table.getByText('First Light')).toBeVisible();
+  await expect(selectedRow).toHaveCount(0);
+
+  await search.fill('');
+  await expect(table.getByText('Third Rail')).toBeVisible();
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'descending');
+  await title.getByRole('button', { name: 'Title' }).click();
+  await expect(title).toHaveAttribute('aria-sort', 'none');
+});
+
 test('a large rename in Activity pauses, holds its place, resumes and finishes', async ({
   page,
 }) => {

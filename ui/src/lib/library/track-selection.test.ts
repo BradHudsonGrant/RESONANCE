@@ -75,6 +75,9 @@ describe('Track selection', () => {
       async () => {
         throw new Error('The library could not be read');
       },
+      async () => {
+        throw new Error('Nothing is selected');
+      },
     );
     await pages.load();
     const selection = new TrackSelection(pages);

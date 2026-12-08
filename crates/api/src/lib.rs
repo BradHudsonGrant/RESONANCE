@@ -37,9 +37,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use command::{
-    AppInfo, FavouriteState, IdentifyReport, LibraryFacets, LibraryTrack, MixDeck, MixDeckState,
-    MixDevice, MixState, PreviewState, Request, Response, ScanReport, TagProvenance, TrackAudio,
-    TrackCollection, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
+    AppInfo, FavouriteState, IdentifyReport, KeptTrackPage, LibraryFacets, LibraryTrack, MixDeck,
+    MixDeckState, MixDevice, MixState, PreviewState, Request, Response, ScanReport, TagProvenance,
+    TrackAudio, TrackCollection, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
 };
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
@@ -302,6 +302,13 @@ impl Api {
                 limit,
                 query,
             } => self.track_ids(offset, limit, query).map(Response::TrackIds),
+            Request::TracksKeeping {
+                track_id,
+                limit,
+                query,
+            } => self
+                .tracks_keeping(track_id, limit, query)
+                .map(Response::TracksKeeping),
             Request::SetTrackFavourite {
                 track_id,
                 favourite,
@@ -728,6 +735,31 @@ impl Api {
         self.locked_library()
             .query_track_ids(&query, offset, limit)
             .map_err(ApiError::library_unreadable)
+    }
+
+    fn tracks_keeping(
+        &self,
+        track_id: i64,
+        limit: u32,
+        query: Option<TrackQuery>,
+    ) -> Result<KeptTrackPage, ApiError> {
+        let query = core_track_query(query)?;
+        let library = self.locked_library();
+        let library_total = library
+            .track_count()
+            .map_err(ApiError::library_unreadable)?;
+        let kept = library
+            .query_tracks_keeping(&query, track_id, limit)
+            .map_err(ApiError::library_unreadable)?;
+        Ok(KeptTrackPage {
+            page: TrackPage {
+                total: kept.total,
+                library_total,
+                offset: kept.offset,
+                tracks: kept.rows.iter().map(library_track).collect(),
+            },
+            row: kept.row,
+        })
     }
 
     fn tracks(

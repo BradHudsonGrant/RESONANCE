@@ -484,3 +484,23 @@ The same machine, method and library as the artwork run above, 3 runs each.
 | After | Jumps | 6.2 to 12.0 ms | 18.3 ms | 24.3 to 24.4 ms | 289 to 322 |
 
 Conclusion: the fling holds the budget. 1 of the 3 flings before the change had an 18.2 ms frame, the first after the core started. Jumps miss about 40 more of their 600 frames and still miss the budget, which [#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136) carries.
+
+## 8 December 2026, keeping the selected track ([#268](https://github.com/BradHudsonGrant/RESONANCE/issues/268))
+
+Machine: ROG Zephyrus G16, Core Ultra 9 285H, Windows 11 Pro. Release build of the core over the synthetic library of 100,000 tracks. 30 full round trips over the WebSocket for 200 rows. With a track selected, it is the last one the query finds, which is the slowest to reach.
+
+| Query | Tracks | No track selected, median and 95th percentile | Track selected, median and 95th percentile |
+| --- | --- | --- | --- |
+| Library order | 100,000 | 7.2, 7.7 ms | 17.9, 19.4 ms |
+| By title | 100,000 | 7.4, 8.8 ms | 13.8, 14.7 ms |
+| By BPM | 100,000 | 6.3, 7.5 ms | 13.9, 14.6 ms |
+| By genre | 100,000 | 5.5, 5.9 ms | 10.5, 11.6 ms |
+| Search `night` | 6,157 | 22.3, 24.1 ms | 20.5, 23.6 ms |
+| Search `n` | 25,566 | 34.2, 36.4 ms | 42.9, 45.4 ms |
+| Search `a` | 42,534 | 41.0, 43.3 ms | 54.2, 58.7 ms |
+| Search `a`, by BPM | 42,534 | 38.5, 40.5 ms | 38.5, 40.1 ms |
+| Search `s`, by title | 63,099 | 49.7, 51.4 ms | 57.8, 60.1 ms |
+
+Asking for the first page, the track's row and then its page took 230 ms at the median for `a`, because each read sorted the matches again. The core now reads the order once and sends only the page the track is on.
+
+Conclusion: every sort takes under 20 ms, and searches for a word stay inside the 50 ms budget. A search for one common letter goes over it with a track selected, which [#295](https://github.com/BradHudsonGrant/RESONANCE/issues/295) carries. `s` by title was over it before this change.

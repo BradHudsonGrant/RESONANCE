@@ -193,6 +193,94 @@ describe('TrackPages', () => {
     expect(pages.selectedTrack).toEqual(fakeTrack(2));
   });
 
+  describe('with a track selected', () => {
+    const library = Array.from({ length: 1000 }, (_, index) => fakeTrack(index));
+
+    function sortable() {
+      const asked: number[] = [];
+      const pages = pagesFrom(async (offset, limit, query) => {
+        asked.push(offset);
+        const rows = library.filter(
+          (track) => !query.text || track.title.includes(query.text.trim()),
+        );
+        if (query.direction === 'desc') rows.reverse();
+        return {
+          total: rows.length,
+          library_total: library.length,
+          offset,
+          tracks: rows.slice(offset, offset + limit),
+        };
+      });
+      return { asked, pages };
+    }
+
+    it('keeps it through a sort that moves it to a page not loaded yet', async () => {
+      const { pages } = sortable();
+      await pages.load();
+      pages.selected = 3;
+      const shown = pages.selectedTrack;
+      const resets = pages.scrollResetCount;
+
+      await pages.setQuery({ sort: 'title', direction: 'desc' });
+
+      expect(pages.selected).toBe(996);
+      expect(pages.selectedTrack).toBe(shown);
+      expect(pages.track(996)?.id).toBe(shown?.id);
+      pages.want(0, 10);
+      await settled();
+      expect(pages.track(0)?.title).toBe('Track 999');
+      expect(pages.scrollResetCount).toBe(resets + 1);
+    });
+
+    it('keeps it through a search that still has it, and drops it in one that does not', async () => {
+      const { pages } = sortable();
+      await pages.load();
+      pages.selected = 42;
+      const shown = pages.selectedTrack;
+
+      await pages.setQuery({ text: 'Track 42' });
+      expect(pages.selected).toBe(0);
+      expect(pages.selectedTrack).toBe(shown);
+
+      await pages.setQuery({ text: 'Track 5' });
+      expect(pages.selected).toBeNull();
+      expect(pages.selectedTrack).toBeUndefined();
+    });
+
+    it('drops it when another collection opens, even with a search typed straight after', async () => {
+      const { pages } = sortable();
+      await pages.load();
+      pages.selected = 42;
+
+      void pages.setQuery({ collection_id: 7 });
+      await pages.setQuery({ collection_id: 7, text: 'Track 4' });
+
+      expect(pages.selected).toBeNull();
+    });
+
+    it('follows the track selected while the new rows were on their way', async () => {
+      const { pages } = sortable();
+      await pages.load();
+      pages.selected = 3;
+
+      const pending = pages.setQuery({ sort: 'title', direction: 'desc' });
+      pages.selected = 5;
+      await pending;
+
+      expect(pages.selected).toBe(994);
+      expect(pages.selectedTrack?.title).toBe('Track 5');
+    });
+
+    it('asks for one page and nothing else when no track is selected', async () => {
+      const { asked, pages } = sortable();
+      await pages.load();
+
+      await pages.setQuery({ sort: 'title', direction: 'desc' });
+
+      expect(asked).toEqual([0, 0]);
+    });
+  });
+
   it('switches query without clearing cached rows until page 0 arrives, then resets scroll', async () => {
     let releaseSecond!: () => void;
     let call = 0;
