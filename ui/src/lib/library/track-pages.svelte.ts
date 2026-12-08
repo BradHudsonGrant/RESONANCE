@@ -82,6 +82,7 @@ export class TrackPages {
   #reading = new Set<number>();
   #waiting: number[] = [];
   #centre = 0;
+  #wanted = { first: 0, end: 0 };
   // A reload starts a new generation, and a page that arrives for an older one is dropped.
   #generation = 0;
   // Keeps at most one page-0 query switch on the wire, coalescing rapid typing without a timer.
@@ -319,12 +320,23 @@ export class TrackPages {
     return found;
   }
 
+  /** The tracks of the rows last wanted, from the top. Nothing follows it as the table scrolls. */
+  idsInView(): number[] {
+    const ids: number[] = [];
+    for (let index = this.#wanted.first; index < this.#wanted.end; index++) {
+      const track = this.track(index);
+      if (track) ids.push(track.id);
+    }
+    return ids;
+  }
+
   /**
    * Reads the pages that hold the rows from `first` up to `end`, and the rows just past them,
    * nearest the middle of the view first. Pages asked for by an earlier view and not yet sent
    * are dropped.
    */
   want(first: number, end: number) {
+    this.#wanted = { first, end };
     untrack(() => {
       if (this.state.kind !== 'ready' || end <= first) return;
       const firstPage = Math.floor(Math.max(0, first - READ_AHEAD) / PAGE_SIZE);

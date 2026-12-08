@@ -135,8 +135,13 @@ pub enum JobHold {
 }
 
 /// What the activity line says about a job that has not finished, such as
-/// `Analysing 12 of 340 · Finding beats`.
-pub fn running_line(job: &Job, stage: Option<AnalysisStage>, hold: Option<JobHold>) -> String {
+/// `Analysing 12 of 340 · Night Drive · Finding beats`. `analysing` is the title of the track an
+/// analysis is on and the stage it has reached.
+pub fn running_line(
+    job: &Job,
+    analysing: Option<(&str, AnalysisStage)>,
+    hold: Option<JobHold>,
+) -> String {
     let doing = match job.kind.as_str() {
         JOB_KIND_IDENTIFY_ONLINE => "Looking up tags",
         JOB_KIND_RENAME_FILES => "Renaming files",
@@ -163,11 +168,14 @@ pub fn running_line(job: &Job, stage: Option<AnalysisStage>, hold: Option<JobHol
         Some(JobHold::Queued) => Some("Waiting"),
         Some(JobHold::Paused) => Some("Paused"),
         Some(JobHold::Mix) => Some("Paused while a deck plays"),
-        None => stage.map(AnalysisStage::label),
+        None => analysing.map(|(_, stage)| stage.label()),
     };
-    if let Some(detail) = detail {
+    for part in [analysing.map(|(title, _)| title), detail]
+        .into_iter()
+        .flatten()
+    {
         line.push_str(" · ");
-        line.push_str(detail);
+        line.push_str(part);
     }
     line
 }
@@ -243,12 +251,16 @@ mod tests {
             Some(340),
         );
         assert_eq!(
-            running_line(&analysis, Some(AnalysisStage::Beats), None),
-            "Analysing 12 of 340 · Finding beats"
+            running_line(&analysis, Some(("Night Drive", AnalysisStage::Beats)), None),
+            "Analysing 12 of 340 · Night Drive · Finding beats"
         );
         assert_eq!(
-            running_line(&analysis, Some(AnalysisStage::Beats), Some(JobHold::Paused)),
-            "Analysing 12 of 340 · Paused"
+            running_line(
+                &analysis,
+                Some(("Night Drive", AnalysisStage::Beats)),
+                Some(JobHold::Paused)
+            ),
+            "Analysing 12 of 340 · Night Drive · Paused"
         );
         let last = job(JOB_KIND_ANALYSE_LIBRARY, "Analyse 1 track", 1, Some(1));
         assert_eq!(running_line(&last, None, None), "Analysing 1 of 1");

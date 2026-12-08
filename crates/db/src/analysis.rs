@@ -68,6 +68,8 @@ pub struct AnalysisCandidate {
     pub audio_hash: ContentHash,
     pub source_folder: String,
     pub path: String,
+    /// When the track came into the library.
+    pub added_ns: i64,
 }
 
 impl Database {
@@ -78,9 +80,11 @@ impl Database {
         &self,
         track_ids: Option<&[i64]>,
     ) -> Result<Vec<AnalysisCandidate>, DbError> {
-        const SELECT: &str = "SELECT asset.track_id, asset.audio_hash, source.folder, asset.path
+        const SELECT: &str = "SELECT asset.track_id, asset.audio_hash, source.folder, asset.path,
+                 track.added_ns
              FROM asset
              JOIN source ON source.id = asset.source_id
+             JOIN track ON track.id = asset.track_id
              WHERE asset.is_primary = 1 AND asset.included = 1
                AND asset.missing_since IS NULL AND asset.audio_hash IS NOT NULL";
         let read = |row: &rusqlite::Row<'_>| {
@@ -89,6 +93,7 @@ impl Database {
                 row.get::<_, Vec<u8>>(1)?,
                 row.get::<_, String>(2)?,
                 row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         };
         let mut rows = Vec::new();
@@ -113,7 +118,7 @@ impl Database {
             }
         }
         rows.into_iter()
-            .map(|(track_id, hash, source_folder, path)| {
+            .map(|(track_id, hash, source_folder, path, added_ns)| {
                 let bytes: [u8; 32] =
                     hash.try_into()
                         .map_err(|bytes: Vec<u8>| DbError::UnknownName {
@@ -125,6 +130,7 @@ impl Database {
                     audio_hash: ContentHash::from_bytes(bytes),
                     source_folder,
                     path,
+                    added_ns,
                 })
             })
             .collect()

@@ -46,6 +46,7 @@ use command::{
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
 use jobs::{enqueue_identify_if_needed, execute_job, scan_source_job};
+use resonance_core::analysis_order::AnalysisFocus;
 use resonance_core::analysis_stage::AnalysisStep;
 use resonance_core::key::Key;
 use resonance_core::library::{ScannedFile, TagField};
@@ -91,6 +92,8 @@ pub(crate) struct LibraryCore {
     pub(crate) data_folder: Mutex<Option<PathBuf>>,
     /// The track and stage each running analysis job is on, by job id.
     pub(crate) analysis_steps: Mutex<HashMap<i64, AnalysisStep>>,
+    /// What the user is looking at, which analysis takes first.
+    pub(crate) analysis_focus: Mutex<AnalysisFocus>,
 }
 
 /// Everything the commands act on. The Tauri shell and the local socket each hold one.
@@ -143,6 +146,7 @@ impl Api {
             pipeline: Mutex::new(online::pipeline(&http, &database, &credentials)),
             data_folder: Mutex::new(None),
             analysis_steps: Mutex::new(HashMap::new()),
+            analysis_focus: Mutex::new(AnalysisFocus::default()),
         });
         let mix = Arc::new(if silent {
             Mix::new_silent()
@@ -414,6 +418,13 @@ impl Api {
             Request::StoreSearchPage { track_id, site } => self
                 .store_search_page(track_id, site)
                 .map(Response::StoreSearchPage),
+            Request::FocusAnalysis {
+                selected,
+                collection_id,
+                in_view,
+            } => self
+                .focus_analysis(selected, collection_id, in_view)
+                .map(Response::FocusAnalysis),
             Request::Analyse { track_ids } => self.analyse(&track_ids).map(Response::Analyse),
             Request::TrackAnalysis { track_id } => {
                 self.track_analysis(track_id).map(Response::TrackAnalysis)
