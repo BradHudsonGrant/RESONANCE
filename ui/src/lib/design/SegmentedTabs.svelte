@@ -10,10 +10,12 @@
     items: ReadonlyArray<SegmentedTabItem>;
     value: string;
     ariaLabel?: string;
+    /** The id of the panel the tabs switch. Each tab's own id is this and its item's id. */
+    controls?: string;
     onChange?: (id: string) => void;
   }
 
-  let { items, value = $bindable(), ariaLabel = 'Sections', onChange }: Props = $props();
+  let { items, value = $bindable(), ariaLabel = 'Sections', controls, onChange }: Props = $props();
 
   let tablist: HTMLDivElement;
 
@@ -56,6 +58,8 @@
     <button
       type="button"
       role="tab"
+      id={controls ? `${controls}-${item.id}` : undefined}
+      aria-controls={active ? controls : undefined}
       class={['tab', { active }]}
       aria-selected={active}
       tabindex={active ? 0 : -1}

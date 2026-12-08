@@ -474,7 +474,7 @@
     <MonoLabel text="Beat grid" size="xs" tone="muted" />
     {#if grid && origin}
       <Provenance {origin}>
-        <span class="tempo numeric">{grid.bpm.toFixed(2)} BPM</span>
+        <span class="tempo numeric" data-provenance={origin.kind}>{grid.bpm.toFixed(2)} BPM</span>
       </Provenance>
     {/if}
   </div>
@@ -605,8 +605,8 @@
     min-width: 0;
   }
 
+  /* No colour of its own, so a weak estimate takes Provenance's muted colour. */
   .tempo {
-    color: var(--color-text);
     font-size: var(--text-md);
   }
 

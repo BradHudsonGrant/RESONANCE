@@ -55,6 +55,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
     inspector.getByRole('img', { name: 'Kofi Bell - Third Rail artwork' }),
   ).toBeVisible();
   await expect(inspector).toContainText('No artist tag');
+  await inspector.getByRole('tab', { name: 'File' }).click();
   await expect(inspector).toContainText('Garage');
 
   const filters = page.getByRole('toolbar', { name: 'Track filters' });
@@ -1051,6 +1052,7 @@ test('the grid editor taps a grid, corrects it with its tools and keeps it acros
   // The test stays silent: the preview and its clicks play at zero volume.
   await player.getByRole('slider', { name: 'Volume' }).fill('0');
   await table.getByText('Ada Marsh - First Light').click();
+  await inspector.getByRole('tab', { name: 'Analysis' }).click();
   await expect(editor).toContainText('No beat grid yet');
   await expect(editor.getByRole('button', { name: 'Set downbeat' })).toBeDisabled();
 
@@ -1094,6 +1096,7 @@ test('the grid editor taps a grid, corrects it with its tools and keeps it acros
   await page.reload();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
   await table.getByText('Ada Marsh - First Light').click();
+  await inspector.getByRole('tab', { name: 'Analysis' }).click();
   await expect(tempo).toHaveText(corrected ?? '');
   await expect(editor.getByRole('img', { name: 'Confirmed by you' })).toBeVisible();
 
@@ -1178,8 +1181,14 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
     'estimated',
   );
 
-  // A strong estimate: the summary, the phrase strip over the curve, traits, cues and notes.
+  // Overview holds the energy curve and traits. The tab stays as the selection moves.
+  await inspector.getByRole('tab', { name: 'Overview' }).click();
   await table.getByText('Kofi Bell - Third Rail').click();
+  await expect(inspector.getByRole('img', { name: 'Energy curve' })).toBeVisible();
+  await expect(inspector.getByRole('tabpanel').getByRole('meter')).toHaveCount(5);
+
+  // A strong estimate: the summary, the phrase strip, cues and notes.
+  await inspector.getByRole('tab', { name: 'Analysis' }).click();
   const section = inspector.getByRole('region', { name: 'Analysis' });
   await expect(section.getByText('124.00 BPM')).toHaveAttribute('data-provenance', 'estimated');
   await expect(
@@ -1192,12 +1201,6 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   await expect(segments.first()).toHaveAttribute('aria-label', /^Intro \d+ bars from 0:00\.0$/);
   await segments.nth(1).focus();
   await expect(segments.nth(1)).toBeFocused();
-  await expect(section.getByRole('img', { name: 'Energy curve' })).toBeVisible();
-  const stripBox = await strip.boundingBox();
-  const curveBox = await section.getByRole('img', { name: 'Energy curve' }).boundingBox();
-  expect(Math.abs((stripBox?.x ?? 0) - (curveBox?.x ?? 1))).toBeLessThan(1);
-  expect(Math.abs((stripBox?.width ?? 0) - (curveBox?.width ?? 1))).toBeLessThan(1);
-  await expect(section.getByRole('meter')).toHaveCount(5);
   const notes = section.getByRole('list', { name: 'Analysis notes' }).getByRole('listitem');
   await expect(notes).toHaveCount(3);
   await expect(notes.first()).toHaveText('Beatless intro');
@@ -1206,6 +1209,14 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
     'false',
   );
   await expect(section.getByText('Grid confidence')).toHaveCount(0);
+
+  // The track stays at the top while the tab under it scrolls.
+  const heading = inspector.getByRole('heading', { name: 'Kofi Bell - Third Rail' });
+  const headingBox = await heading.boundingBox();
+  const panel = inspector.getByRole('tabpanel');
+  await panel.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  expect(await panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await heading.boundingBox()).toEqual(headingBox);
 
   await section.getByRole('button', { name: 'Save Drop 1' }).click();
   await expect(section.getByRole('button', { name: 'Save Drop 1' })).toHaveCount(0);
@@ -1328,7 +1339,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
     await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(
       'Kofi Bell - Third Rail',
     );
-    await inspector.getByRole('button', { name: 'Relink…' }).click();
+    await inspector.getByRole('button', { name: 'Missing file' }).click();
     const relinkDialog = page.getByRole('dialog', { name: 'Relink missing file' });
     await expect(relinkDialog).toBeVisible();
 
@@ -1357,6 +1368,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
       'true',
     );
     await expect(inspector.getByRole('button', { name: 'Remove Crate' })).toBeVisible();
+    await inspector.getByRole('tab', { name: 'File' }).click();
     await expect(inspector).toContainText('Kofi Bell - Third Rail Moved.aiff');
     await expect(
       inspector.getByRole('button', { name: 'Play Kofi Bell - Third Rail' }),

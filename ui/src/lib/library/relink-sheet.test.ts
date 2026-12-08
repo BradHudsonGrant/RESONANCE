@@ -18,6 +18,7 @@ function missingTrack(index = 0): LibraryTrack {
   return {
     ...fakeTrack(index),
     missing_since: 1_760_000_000_000,
+    ready: { status: 'missing_file', label: 'Missing file' },
     favourite: true,
     collections: [{ id: 1, name: 'Warm Up' }],
   };
@@ -83,13 +84,14 @@ describe('Missing track indicators and RelinkSheet', () => {
     const inspectorPreview = vi.fn();
     render(Inspector, {
       track: missing,
+      tab: 'file',
       onclose: vi.fn(),
       onrelink: inspectorRelink,
       onpreview: inspectorPreview,
     });
 
     const aside = screen.getByRole('complementary', { name: 'Inspector' });
-    expect(within(aside).getByText('Missing file')).toBeTruthy();
+    expect(within(aside).getByRole('button', { name: 'Missing file' })).toBeTruthy();
     const playBtn = within(aside).getByRole('button', {
       name: `Play ${missing.title}`,
     }) as HTMLButtonElement;
