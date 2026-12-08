@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BeatGridEdit } from '../ipc/bindings/BeatGridEdit';
 import type { TrackBeatGrid } from '../ipc/bindings/TrackBeatGrid';
+import { MissingFileError } from '../ipc/waveforms';
 import type { WaveformFrame } from '../mix/frames';
 import GridEditor, { type GridClient } from './GridEditor.svelte';
 import { lowerBound } from './grid-renderer';
@@ -172,6 +173,16 @@ describe('GridEditor', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Nudge grid later' }));
     await waitFor(() => expect(edits).toHaveLength(1));
     expect(screen.getByText(reason)).toBeTruthy();
+  });
+
+  it('offers Relink when the waveform has no file to read', async () => {
+    const { client } = fakeClient(shown(steady));
+    const onrelink = vi.fn();
+    const gone = new MissingFileError('The file is missing, so there is no waveform to show.');
+    render(GridEditor, { trackId: 7, client, onrelink, loadWaveform: () => Promise.reject(gone) });
+    expect(await screen.findByText(gone.message)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Relink' }));
+    expect(onrelink).toHaveBeenCalledOnce();
   });
 
   it('reads the grid again when analysis finishes, without the track being picked again', async () => {

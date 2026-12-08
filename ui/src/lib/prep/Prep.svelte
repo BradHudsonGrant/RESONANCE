@@ -92,7 +92,7 @@
     undoOperation: (operationId: number) => Promise<UndoReport>;
     /** The track's own files, its copies and its versions. */
     trackCopies: (trackId: number) => Promise<TrackCopies>;
-    /** Keeps one copy and moves the others to the Recycle Bin. */
+    /** Keeps one copy and moves the others to the bin. */
     keepCopy: (trackId: number, assetId: number) => Promise<TrackCopies>;
   }
 
@@ -243,8 +243,8 @@
       copies = kept;
       notice =
         kept.removed === 1
-          ? 'Moved 1 copy to the Recycle Bin'
-          : `Moved ${kept.removed.toLocaleString('en-GB')} copies to the Recycle Bin`;
+          ? 'Moved 1 copy to the bin'
+          : `Moved ${kept.removed.toLocaleString('en-GB')} copies to the bin`;
     } catch (err) {
       notice = message(err);
     } finally {

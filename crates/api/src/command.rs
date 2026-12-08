@@ -1925,13 +1925,15 @@ pub struct FilterField {
     pub choices: Vec<FilterChoice>,
 }
 
-/// A filter term with how it reads and the key that names it.
+/// A filter term with how it reads and the key that names it. `count` is the tracks it keeps in
+/// the whole library, where the bar shows one.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct DescribedFilter {
     pub term: FilterTerm,
     pub label: String,
     pub key: String,
+    pub count: Option<u32>,
 }
 
 /// One active filter term as the bar shows it. `count` is the tracks it keeps on its own inside

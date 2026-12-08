@@ -84,6 +84,12 @@ export class FilterState {
     if (views) this.views = views;
   }
 
+  /** Reads the quick filters again, whose counts follow the library. */
+  async refreshQuick(): Promise<void> {
+    const quick = await this.#client?.quickFilters();
+    if (quick) this.quick = quick;
+  }
+
   /** The builder's columns, read once. */
   loadFields(): Promise<FilterField[]> {
     if (!this.#client) return Promise.resolve([]);

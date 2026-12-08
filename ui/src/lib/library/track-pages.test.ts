@@ -126,6 +126,15 @@ describe('TrackPages', () => {
     expect(pages.selectedTrack).toBeUndefined();
   });
 
+  it('follows a track to its row when another one takes its place', async () => {
+    const { pages } = fakeLibrary(1000);
+    await pages.load();
+    pages.selected = 3;
+    await pages.follow(fakeTrack(450).id);
+    expect(pages.selected).toBe(450);
+    expect(pages.selectedTrack).toEqual(fakeTrack(450));
+  });
+
   it('shows a newly selected track when its page arrives', async () => {
     const { pages } = fakeLibrary(1000);
     await pages.load();

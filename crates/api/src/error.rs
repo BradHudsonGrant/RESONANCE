@@ -11,6 +11,7 @@ pub enum ErrorCode {
     LibraryUnreadable,
     ScanFailed,
     AudioFailed,
+    FileMissing,
     CredentialsUnavailable,
     Internal,
 }
@@ -84,6 +85,13 @@ impl ApiError {
         Self {
             code: ErrorCode::AudioFailed,
             message: format!("The waveform could not be read from the file: {detail}"),
+        }
+    }
+
+    pub fn file_missing() -> Self {
+        Self {
+            code: ErrorCode::FileMissing,
+            message: "The file is missing, so there is no waveform to show.".to_owned(),
         }
     }
 

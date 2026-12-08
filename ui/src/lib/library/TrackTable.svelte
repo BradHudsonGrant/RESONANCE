@@ -1378,7 +1378,7 @@
                 <TableCell
                   numeric={look.numeric}
                   mono={look.mono}
-                  tone={look.tone}
+                  tone={isMissing && column.id !== 'ready' ? 'muted' : look.tone}
                   weight={look.weight}
                   class={column.id === 'ready' ? 'ready-cell' : undefined}
                 >

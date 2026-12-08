@@ -2,6 +2,7 @@
 import type { FilterTerm } from "./FilterTerm";
 
 /**
- * A filter term with how it reads and the key that names it.
+ * A filter term with how it reads and the key that names it. `count` is the tracks it keeps in
+ * the whole library, where the bar shows one.
  */
-export type DescribedFilter = { term: FilterTerm, label: string, key: string, };
+export type DescribedFilter = { term: FilterTerm, label: string, key: string, count: number | null, };

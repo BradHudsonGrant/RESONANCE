@@ -192,7 +192,7 @@ function fakeLabel(term: FilterTerm): string {
 }
 
 export function described(term: FilterTerm): DescribedFilter {
-  return { term, label: fakeLabel(term), key: JSON.stringify(term) };
+  return { term, label: fakeLabel(term), key: JSON.stringify(term), count: null };
 }
 
 export const MISSING_GENRE: FilterTerm = {
