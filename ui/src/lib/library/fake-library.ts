@@ -10,7 +10,7 @@ import type { TableSortKey } from '../ipc/bindings/TableSortKey';
 import type { TrackSortField } from '../ipc/bindings/TrackSortField';
 import { FilterState, type FiltersClient } from './filters.svelte';
 import { TableLayoutState } from './table-layout.svelte';
-import { type ReadPage, TrackPages } from './track-pages.svelte';
+import { type ReadPage, type ReadTrackIds, TrackPages } from './track-pages.svelte';
 
 export function fakeTrack(index: number): LibraryTrack {
   return {
@@ -56,11 +56,19 @@ export function fakeTrack(index: number): LibraryTrack {
   };
 }
 
-/** Pages over `read`, whose track IDs come from the same rows. */
+/** Pages over `read`, whose track IDs and kept tracks come from the same rows. */
 export function pagesFrom(read: ReadPage): TrackPages {
-  return new TrackPages(read, async (offset, limit, query) =>
-    (await read(offset, limit ?? Number.MAX_SAFE_INTEGER, query)).tracks.map((track) => track.id),
-  );
+  const readIds: ReadTrackIds = async (offset, limit, query) =>
+    (await read(offset, limit ?? Number.MAX_SAFE_INTEGER, query)).tracks.map((track) => track.id);
+  return new TrackPages(read, readIds, async (trackId, limit, query) => {
+    const all = await read(0, Number.MAX_SAFE_INTEGER, query);
+    const row = all.tracks.findIndex((track) => track.id === trackId);
+    const offset = Math.max(0, row - (row % limit));
+    return {
+      page: { ...all, offset, tracks: all.tracks.slice(offset, offset + limit) },
+      row: row === -1 ? null : row,
+    };
+  });
 }
 
 /** A library of `total` made-up tracks, and the offset of every page read from it. */

@@ -6,6 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "pick_folder",
             "pick_playlist_file",
             "pick_playlist_save_path",
+            "open_external_url",
             "open_store_search",
             "show_in_folder",
         ]));

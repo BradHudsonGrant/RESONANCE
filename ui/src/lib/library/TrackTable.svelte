@@ -416,8 +416,9 @@
     const resetCount = pages.scrollResetCount;
     if (resetCount !== lastScrollReset) {
       lastScrollReset = resetCount;
-      scrollTop = 0;
-      if (viewport) viewport.scrollTop = 0;
+      const top = untrack(middleOfView);
+      scrollTop = top;
+      if (viewport) viewport.scrollTop = top;
     }
   });
 
@@ -819,6 +820,16 @@
     if (top < viewport.scrollTop) viewport.scrollTop = top;
     else if (top + height > viewport.scrollTop + visible)
       viewport.scrollTop = top + height - visible;
+  }
+
+  /** Where to scroll so the selected row has its neighbours on both sides, or the top. */
+  function middleOfView(): number {
+    if (selected === null || !viewport) return 0;
+    const height = wrap ? heights.heightOf(selected) : rowHeight;
+    const visible = viewport.clientHeight - headHeight;
+    const furthest = viewport.scrollHeight - viewport.clientHeight;
+    const top = rowTop(selected) - (visible - height) / 2;
+    return Math.round(Math.max(0, Math.min(top, furthest)));
   }
 
   function select(index: number) {

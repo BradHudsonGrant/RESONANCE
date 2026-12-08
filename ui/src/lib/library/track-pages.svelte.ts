@@ -1,6 +1,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
+import type { KeptTrackPage } from '../ipc/bindings/KeptTrackPage';
 import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
 import type { TrackCollection } from '../ipc/bindings/TrackCollection';
 import type { TrackPage } from '../ipc/bindings/TrackPage';
@@ -29,6 +30,13 @@ export type ReadTrackIds = (
   limit: number | null,
   query: TrackQuery,
 ) => Promise<number[]>;
+
+/** The row a track has in the query and the page around it, or the first page without a row. */
+export type ReadKeeping = (
+  trackId: number,
+  limit: number,
+  query: TrackQuery,
+) => Promise<KeptTrackPage>;
 
 export type LibraryState =
   { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
@@ -66,6 +74,7 @@ export class TrackPages {
 
   #read: ReadPage;
   #readIds: ReadTrackIds;
+  #readKeeping: ReadKeeping;
   #pages = new SvelteMap<number, LibraryTrack[]>();
   #selected = $state<number | null>(null);
   #selectedTrack = $state<LibraryTrack>();
@@ -80,10 +89,13 @@ export class TrackPages {
   #queryQueued = false;
   #queryWaiters: (() => void)[] = [];
   #refreshing = false;
+  /** The collection the rows come from, which is not the query's while a switch is being read. */
+  #shownCollection: number | null = null;
 
-  constructor(read: ReadPage, readIds: ReadTrackIds) {
+  constructor(read: ReadPage, readIds: ReadTrackIds, readKeeping: ReadKeeping) {
     this.#read = read;
     this.#readIds = readIds;
+    this.#readKeeping = readKeeping;
   }
 
   /** The tracks of `limit` rows from `offset`, or of every row in the view. */
@@ -117,13 +129,14 @@ export class TrackPages {
     this.#waiting = [];
     this.#centre = 0;
     this.state = { kind: 'loading' };
-    await this.#readPage(0, false);
+    await this.#readPage(0);
   }
 
   /**
-   * Switches search, filter or sort criteria while keeping existing rows visible until page 0 of
+   * Switches search, filter or sort criteria while keeping existing rows visible until a page of
    * the new query arrives, so rapid typing never blanks the table. Fires immediately when idle and
-   * coalesces newer queries into a single follow-up read while one is already in flight.
+   * coalesces newer queries into a single follow-up read while one is already in flight. The
+   * selected track stays selected where the new query still has it, unless another collection opens.
    */
   async setQuery(next: TrackQuery) {
     this.query = next;
@@ -150,7 +163,7 @@ export class TrackPages {
     try {
       do {
         this.#queryQueued = false;
-        await this.#readPage(0, true);
+        await this.#switchRows();
       } while (this.#activeQueryLoop === loop && this.#queryQueued && this.state.kind === 'ready');
     } finally {
       if (this.#activeQueryLoop === loop) {
@@ -198,7 +211,7 @@ export class TrackPages {
     if (!cached.includes(0)) cached.unshift(0);
     const first = cached.shift() ?? 0;
     this.#waiting = cached;
-    await this.#readPage(first, false);
+    await this.#readPage(first);
   }
 
   #mapTracks(transform: (track: LibraryTrack) => LibraryTrack | undefined) {
@@ -332,23 +345,70 @@ export class TrackPages {
     while (this.#reading.size < READS_IN_FLIGHT) {
       const page = this.#waiting.shift();
       if (page === undefined) return;
-      void this.#readPage(page, false);
+      void this.#readPage(page);
     }
   }
 
-  async #readPage(page: number, replacePages: boolean) {
+  /** Puts a new query in the table: the page its selected track is on, or the first. */
+  async #switchRows() {
+    const generation = this.#generation;
+    const query = this.query;
+    const keeps = (query.collection_id ?? null) === this.#shownCollection;
+    this.#reading.add(0);
+    try {
+      let trackId: number | undefined;
+      let reply: KeptTrackPage;
+      // Read again when another track is selected while the rows are on their way.
+      do {
+        trackId = keeps ? this.#selectedTrack?.id : undefined;
+        reply =
+          trackId === undefined
+            ? { page: await this.#read(0, PAGE_SIZE, query), row: null }
+            : await this.#readKeeping(trackId, PAGE_SIZE, query);
+        if (generation !== this.#generation) return;
+      } while (keeps && trackId !== this.#selectedTrack?.id);
+      const { page, row } = reply;
+      this.#pages.clear();
+      this.#pages.set(page.offset / PAGE_SIZE, page.tracks);
+      this.total = page.total;
+      this.libraryTotal = page.library_total;
+      this.#refreshing = false;
+      this.#shownCollection = query.collection_id ?? null;
+      this.#centre = (row ?? 0) / PAGE_SIZE;
+      this.#selected = row;
+      const track = row === null ? undefined : this.track(row);
+      // The inspector reads a track again when its row changes, so an equal row is left alone.
+      if (!track || JSON.stringify(track) !== JSON.stringify(this.#selectedTrack)) {
+        this.#selectedTrack = track;
+      }
+      this.viewRevision += 1;
+      this.scrollResetCount += 1;
+    } catch (error) {
+      if (generation === this.#generation) this.#fail(error);
+    } finally {
+      if (generation === this.#generation) {
+        this.#reading.delete(0);
+        this.#send();
+      }
+    }
+  }
+
+  #fail(error: unknown) {
+    this.state = {
+      kind: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  async #readPage(page: number) {
     const generation = this.#generation;
     this.#reading.add(page);
     try {
       const reply = await this.#read(page * PAGE_SIZE, PAGE_SIZE, this.query);
       if (generation !== this.#generation) return;
-      if (replacePages) {
-        this.#pages.clear();
-        this.selected = null;
-        this.scrollResetCount += 1;
-      }
-      if (replacePages || this.#refreshing || this.state.kind === 'loading') {
+      if (this.#refreshing || this.state.kind === 'loading') {
         this.#refreshing = false;
+        this.#shownCollection = this.query.collection_id ?? null;
         this.viewRevision += 1;
       }
       this.total = reply.total;
@@ -364,7 +424,7 @@ export class TrackPages {
           this.selected = null;
         } else {
           const movedIndex =
-            !replacePages && this.#selectedTrack !== undefined
+            this.#selectedTrack !== undefined
               ? reply.tracks.findIndex((item) => item.id === this.#selectedTrack?.id)
               : -1;
           if (movedIndex !== -1) {
@@ -381,11 +441,7 @@ export class TrackPages {
       this.#keepNearby();
       if (this.state.kind === 'loading') this.state = { kind: 'ready' };
     } catch (error) {
-      if (generation !== this.#generation) return;
-      this.state = {
-        kind: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      };
+      if (generation === this.#generation) this.#fail(error);
     } finally {
       if (generation === this.#generation) {
         this.#reading.delete(page);

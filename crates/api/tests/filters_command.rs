@@ -158,6 +158,14 @@ fn track_ids_follow_the_rows_of_the_same_query() {
         Response::TrackIds(ids) => ids,
         _ => panic!("expected track IDs"),
     };
+    let keeping = |query: &Value, track_id: i64| match call(
+        &api,
+        json!({"command":"tracks_keeping","params":{"track_id":track_id,"limit":2,"query":query}}),
+    ) {
+        Response::TracksKeeping(kept) => kept,
+        _ => panic!("expected a page with a track kept"),
+    };
+    let whole_library = ids(&Value::Null, 0, Value::Null);
     for query in [
         Value::Null,
         json!({"sort":"title","direction":"desc"}),
@@ -172,6 +180,16 @@ fn track_ids_follow_the_rows_of_the_same_query() {
             shown[1..shown.len().min(3)],
             "{query}"
         );
+        for track_id in &whole_library {
+            let kept = keeping(&query, *track_id);
+            let row = shown.iter().position(|id| id == track_id);
+            assert_eq!(kept.row.map(|row| row as usize), row, "{query}");
+            assert_eq!(kept.page.total as usize, shown.len(), "{query}");
+            let offset = row.map_or(0, |row| row - row % 2);
+            assert_eq!(kept.page.offset as usize, offset, "{query}");
+            let page: Vec<_> = kept.page.tracks.iter().map(|t| t.id).collect();
+            assert_eq!(page, shown[offset..shown.len().min(offset + 2)], "{query}");
+        }
     }
 }
 

@@ -65,6 +65,7 @@
   const pages = new TrackPages(
     (offset, limit, query) => core.call('tracks', { offset, limit, query }),
     (offset, limit, query) => core.call('track_ids', { offset, limit, query }),
+    (track_id, limit, query) => core.call('tracks_keeping', { track_id, limit, query }),
   );
   const tableLayout = new TableLayoutState(
     () => core.call('table_layout'),
@@ -791,7 +792,7 @@
   // Keyed on the row itself, so a finished check that changes the row reloads it.
   $effect(() => {
     const shown = track;
-    if (trackQuality?.track_id !== shown?.id) trackQuality = null;
+    if (untrack(() => trackQuality?.track_id) !== shown?.id) trackQuality = null;
     if (shown) void loadQuality(shown.id);
   });
 
@@ -808,7 +809,7 @@
 
   $effect(() => {
     const shown = track;
-    if (trackCopies?.track_id !== shown?.id) trackCopies = null;
+    if (untrack(() => trackCopies?.track_id) !== shown?.id) trackCopies = null;
     if (shown) void loadCopies(shown.id);
   });
   const inspectorDocked = $derived(space === 'Library' && !inspectorHidden);
