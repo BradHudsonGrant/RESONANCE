@@ -1218,6 +1218,41 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_on_a_collection_holds_its_tracks_in_their_order() {
+        let api = api_with(&["a.flac", "b.flac", "c.flac"].map(|path| file(path, &[])));
+        let ids: Vec<i64> = page(&api, 0, 3)
+            .tracks
+            .iter()
+            .map(|track| track.id)
+            .collect();
+        let collection_id = {
+            let mut library = api.core.library.lock().unwrap();
+            let id = library.create_collection("Warm-up").unwrap().id;
+            library.add_tracks_to_collection(id, &[ids[2]]).unwrap();
+            library.add_tracks_to_collection(id, &[ids[0]]).unwrap();
+            id
+        };
+        let focus = |collection_id| {
+            api.handle(Request::FocusAnalysis {
+                selected: Some(ids[1]),
+                collection_id,
+                in_view: ids.clone(),
+            })
+            .unwrap();
+            api.core.analysis_focus.lock().unwrap().clone()
+        };
+        assert_eq!(
+            focus(Some(collection_id)),
+            AnalysisFocus {
+                selected: Some(ids[1]),
+                playlist: vec![ids[2], ids[0]],
+                in_view: ids.clone(),
+            }
+        );
+        assert!(focus(None).playlist.is_empty());
+    }
+
+    #[test]
     fn tracks_gives_the_page_asked_for_and_the_size_of_the_library() {
         let api = api_with(&[
             file("a.flac", &[]),
