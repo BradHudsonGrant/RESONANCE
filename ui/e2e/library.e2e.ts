@@ -1602,7 +1602,9 @@ test('the selected track stays through a sort and a search, and is not read agai
   const asked: string[] = [];
   page.on('websocket', (socket) =>
     socket.on('framesent', ({ payload }) => {
-      asked.push((JSON.parse(String(payload)) as { request: { command: string } }).request.command);
+      // The dev server's own socket sends frames too, without a request.
+      const { request } = JSON.parse(String(payload)) as { request?: { command: string } };
+      if (request) asked.push(request.command);
     }),
   );
   const reads = () =>
@@ -1630,6 +1632,7 @@ test('the selected track stays through a sort and a search, and is not read agai
   await expect(selectedRow).toHaveCount(0);
 
   await search.fill('');
+  await search.press('Escape');
   await expect(table.getByText('Third Rail')).toBeVisible();
   await title.getByRole('button', { name: 'Title' }).click();
   await expect(title).toHaveAttribute('aria-sort', 'descending');
