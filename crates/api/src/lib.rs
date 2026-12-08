@@ -12,6 +12,7 @@ pub mod error;
 mod external;
 mod filters;
 mod identity;
+mod inspector;
 mod jobs;
 pub mod mix_frame;
 mod online;
@@ -501,6 +502,10 @@ impl Api {
             Request::PreviewFocus { track_id } => {
                 self.preview_focus(track_id).map(Response::PreviewFocus)
             }
+            Request::InspectorWidth => self.inspector_width().map(Response::InspectorWidth),
+            Request::SetInspectorWidth { width_px } => self
+                .set_inspector_width(width_px)
+                .map(Response::SetInspectorWidth),
             Request::PreviewSettings => self.preview_settings().map(Response::PreviewSettings),
             Request::SetPreviewSettings { settings } => self
                 .set_preview_settings(settings)

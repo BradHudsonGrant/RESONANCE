@@ -328,7 +328,6 @@
 
   .curve {
     width: 100%;
-    max-width: var(--waveform-curve-width);
   }
 
   .curve .stage {

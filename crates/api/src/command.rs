@@ -288,6 +288,12 @@ pub enum Request {
     SetPreviewSettings {
         settings: PreviewSettings,
     },
+    /// The inspector width the user dragged, or none while the window decides it.
+    InspectorWidth,
+    /// Keeps the inspector's width, or with none goes back to the one the window gives.
+    SetInspectorWidth {
+        width_px: Option<u16>,
+    },
     /// How analysed values are written to files: the key notation and where energy goes.
     AnalysisTagSettings,
     /// Saves the settings and proposes every analysed track's values again with them.
@@ -713,6 +719,8 @@ pub enum Response {
     PreviewFocus(PreviewState),
     PreviewSettings(PreviewSettings),
     SetPreviewSettings(PreviewSettings),
+    InspectorWidth(InspectorWidth),
+    SetInspectorWidth(InspectorWidth),
     AnalysisTagSettings(AnalysisTagSettings),
     SetAnalysisTagSettings(AnalysisTagSettings),
     RelinkCandidates(Vec<RelinkCandidate>),
@@ -2278,6 +2286,16 @@ pub struct AnalysisTagSettings {
     /// The fields energy can go in. The core ignores what is sent here.
     #[serde(default)]
     pub energy_fields: Vec<TagName>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct InspectorWidth {
+    /// None while the window decides it.
+    pub width_px: Option<u16>,
+    pub min_width_px: u16,
+    /// A window can allow less: half of it at most.
+    pub max_width_px: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -6,6 +6,7 @@
   import Sheet from './lib/design/Sheet.svelte';
   import type { ActivitySnapshot } from './lib/ipc/bindings/ActivitySnapshot';
   import type { LibraryCollection } from './lib/ipc/bindings/LibraryCollection';
+  import type { InspectorWidth } from './lib/ipc/bindings/InspectorWidth';
   import type { LibraryTrack } from './lib/ipc/bindings/LibraryTrack';
   import type { ReadyStatusName } from './lib/ipc/bindings/ReadyStatusName';
   import type { RenameScope } from './lib/ipc/bindings/RenameScope';
@@ -57,6 +58,7 @@
   import SettingsSheet, { type AnalysisTagsClient } from './lib/shell/SettingsSheet.svelte';
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
   import Sidebar, { spaces, type SpaceName } from './lib/shell/Sidebar.svelte';
+  import InspectorHandle from './lib/shell/InspectorHandle.svelte';
   import TopBar from './lib/shell/TopBar.svelte';
 
   type Fold = 'collapsed' | 'expanded';
@@ -253,6 +255,10 @@
   // The window size sets the layout in CSS. These hold only what the user chose over it.
   let sidebarChoice = $state<Fold>();
   let inspectorHidden = $state(false);
+  let inspectorSize = $state.raw<InspectorWidth | null>(null);
+  let inspectorShown = $state(0);
+  let inspectorDock = $state<HTMLElement>();
+  let windowWidth = $state(innerWidth);
   let inspectorTab = $state<InspectorTab>('overview');
   let sheetOpen = $state(false);
   let historyOpen = $state(false);
@@ -852,6 +858,27 @@
       (sidebarChoice ?? layout('--sidebar-state')) === 'collapsed' ? 'expanded' : 'collapsed';
   }
 
+  async function loadInspectorWidth() {
+    try {
+      inspectorSize = await core.call('inspector_width');
+    } catch {
+      // The window decides the width, as it does in a new library.
+    }
+  }
+
+  /** Keeps the width on screen, which a small window can hold under the one asked for. */
+  async function keepInspectorWidth() {
+    await tick();
+    if (!inspectorDock) return;
+    inspectorSize = await core.call('set_inspector_width', {
+      width_px: Math.round(inspectorDock.getBoundingClientRect().width),
+    });
+  }
+
+  async function resetInspectorWidth() {
+    inspectorSize = await core.call('set_inspector_width', { width_px: null });
+  }
+
   function toggleInspector() {
     if (layout('--inspector-mode') === 'sheet') sheetOpen = !sheetOpen;
     else inspectorHidden = !inspectorHidden;
@@ -1065,9 +1092,11 @@
   }
 
   pages.load();
+  void loadInspectorWidth();
 </script>
 
 <svelte:window
+  bind:innerWidth={windowWidth}
   {onkeydown}
   oncontextmenu={(event) => {
     if (!keepsSystemMenu(event.target)) event.preventDefault();
@@ -1079,6 +1108,9 @@
   class="app-shell"
   data-sidebar={sidebarChoice}
   data-inspector={inspectorDocked ? undefined : 'hidden'}
+  style:--inspector-chosen={inspectorSize?.width_px == null
+    ? undefined
+    : `${inspectorSize.width_px}px`}
 >
   <div class="topbar">
     {#if shellStage >= 1}
@@ -1247,7 +1279,18 @@
   </div>
 
   {#if inspectorDocked && shellStage >= 4}
-    <div class="inspector-dock">
+    <div class="inspector-dock" bind:this={inspectorDock} bind:offsetWidth={inspectorShown}>
+      {#if inspectorSize}
+        {@const size = inspectorSize}
+        <InspectorHandle
+          width={inspectorShown}
+          min={size.min_width_px}
+          max={Math.min(size.max_width_px, Math.floor(windowWidth / 2))}
+          onresize={(width_px) => (inspectorSize = { ...size, width_px })}
+          onsettle={keepInspectorWidth}
+          onreset={resetInspectorWidth}
+        />
+      {/if}
       <Inspector
         {track}
         bind:tab={inspectorTab}
@@ -1514,7 +1557,12 @@
     --sidebar-state: expanded;
     --sidebar-column: var(--sidebar-width);
     --inspector-mode: docked;
-    --inspector-column: clamp(var(--inspector-min-width), 26.5vw, var(--inspector-max-width));
+    /* The table keeps its smallest width, however wide the inspector was dragged. */
+    --inspector-column: clamp(
+      var(--inspector-min-width),
+      var(--inspector-chosen, min(26.5vw, var(--inspector-max-width))),
+      min(50vw, 100vw - var(--sidebar-column) - var(--workspace-min-width))
+    );
 
     display: grid;
     grid-template:
@@ -1593,6 +1641,7 @@
   }
 
   .inspector-dock {
+    position: relative;
     grid-area: inspector;
     min-width: 0;
     min-height: 0;

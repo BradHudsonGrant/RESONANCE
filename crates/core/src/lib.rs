@@ -14,6 +14,7 @@ pub mod grid_edit;
 pub mod harmony;
 pub mod identify;
 pub mod identity;
+pub mod inspector;
 pub mod jobs;
 pub mod journal;
 pub mod key;
