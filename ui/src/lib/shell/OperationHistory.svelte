@@ -16,20 +16,14 @@
     /** Read again each time the sheet opens. */
     open: boolean;
     client: HistoryClient;
-    /** Raised by Ctrl+Z: each new value undoes the newest change that can be undone. */
-    undoRequest?: number;
     onundone?: () => void;
   }
 
-  let { open, client, undoRequest = 0, onundone }: Props = $props();
+  let { open, client, onundone }: Props = $props();
 
   let operations = $state<JournalOperation[] | null>(null);
   let undoing = $state<number | null>(null);
   let failure = $state<string | null>(null);
-  // Requests count up from 0, so one already set when Activity first mounts is still to do.
-  let handledRequest = 0;
-  // Ctrl+Z pressed again while an undo runs (the bin can take seconds) is kept, not dropped.
-  let queued = 0;
 
   const states: Record<OperationStateName, string> = {
     pending: 'Waiting',
@@ -47,14 +41,13 @@
     minute: '2-digit',
   });
 
-  async function load(): Promise<JournalOperation[]> {
+  async function load() {
     try {
       operations = await client.recentOperations();
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
       operations = [];
     }
-    return operations;
   }
 
   async function undo(operation: JournalOperation) {
@@ -70,33 +63,13 @@
       undoing = null;
     }
     await load();
-    if (queued > 0) {
-      queued -= 1;
-      await undoNewest();
-    }
-  }
-
-  async function undoNewest() {
-    if (undoing !== null) {
-      queued += 1;
-      return;
-    }
-    const latest = (await load()).find((operation) => operation.can_undo);
-    if (latest) await undo(latest);
-    else failure = 'Nothing to undo';
   }
 
   $effect(() => {
     if (!open) return;
-    const request = undoRequest;
     untrack(() => {
       failure = null;
-      if (request !== handledRequest) {
-        handledRequest = request;
-        void undoNewest();
-      } else {
-        void load();
-      }
+      void load();
     });
   });
 </script>

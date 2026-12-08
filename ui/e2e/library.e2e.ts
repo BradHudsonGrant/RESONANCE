@@ -1364,16 +1364,16 @@ test('missing files stay in the library and collections, warn on mismatched audi
   }
 });
 
-test('Activity drawer tracks scan and identity jobs from TopBar and clears finished history', async ({
+test('The history tracks scan and identity jobs from the top bar and clears finished history', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
   await page.goto('/');
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
 
-  const topBarActivity = page.locator('header').getByRole('button', { name: /^Activity/ });
+  const topBarActivity = page.locator('header').getByRole('button', { name: /open history$/i });
   await topBarActivity.click();
-  const activity = page.getByRole('dialog', { name: 'Activity' });
+  const activity = page.getByRole('dialog', { name: 'History' });
   await expect(activity).toBeVisible();
   const clearInitial = activity.getByRole('button', { name: 'Clear finished' });
   if ((await clearInitial.count()) > 0) {
@@ -1544,6 +1544,23 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
     expect(existsSync(original)).toBe(true);
     expect(existsSync(renamed)).toBe(false);
     await sheet.getByRole('button', { name: 'Close' }).click();
+
+    // The activity line says what happened and can take it back.
+    const line = page.getByRole('group', { name: 'Activity' });
+    await expect(line.getByRole('status')).toHaveText('Undone: Renamed 1 file');
+    await page
+      .getByRole('region', { name: 'Selected tracks' })
+      .getByRole('button', { name: 'Rename', exact: true })
+      .click();
+    await field.fill('{artist} - {title} ({mix})');
+    await sheet.getByRole('button', { name: 'Rename 1 file' }).click();
+    await expect(sheet.getByRole('status')).toContainText('Renamed 1 file.');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(line.getByRole('status')).toHaveText('Renamed 1 file');
+    await line.getByRole('button', { name: 'Undo' }).click();
+    await expect(line.getByRole('status')).toHaveText('Undone: Renamed 1 file');
+    expect(existsSync(original)).toBe(true);
+    expect(existsSync(renamed)).toBe(false);
   } finally {
     if (existsSync(renamed) && !existsSync(original)) renameSync(renamed, original);
     await search.fill('');
@@ -1640,9 +1657,7 @@ test('the selected track stays through a sort and a search, and is not read agai
   await expect(title).toHaveAttribute('aria-sort', 'none');
 });
 
-test('a large rename in Activity pauses, holds its place, resumes and finishes', async ({
-  page,
-}) => {
+test('a large rename pauses, holds its place, resumes and finishes', async ({ page }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
   await page.goto('/');
   await expect(page.getByRole('grid', { name: 'Tracks' })).toBeVisible({ timeout: 10_000 });
@@ -1670,10 +1685,10 @@ test('a large rename in Activity pauses, holds its place, resumes and finishes',
     writeFileSync(join(batchFolder, `pausebatch ${String(index).padStart(3, '0')}.wav`), wav);
   }
 
-  const activity = page.getByRole('dialog', { name: 'Activity' });
+  const activity = page.getByRole('dialog', { name: 'History' });
   try {
     // Scan, tag and queue the rename through the core, then pause it at once, the way the
-    // Activity button does.
+    // activity line does.
     const jobId = await page.evaluate(async (folder) => {
       const socket = new WebSocket(new URL('/core', location.href));
       await new Promise((ready) => (socket.onopen = ready));
@@ -1721,7 +1736,7 @@ test('a large rename in Activity pauses, holds its place, resumes and finishes',
 
     await page
       .locator('header')
-      .getByRole('button', { name: /^Activity/ })
+      .getByRole('button', { name: /open history$/i })
       .click();
     const card = activity
       .getByRole('list', { name: 'Active jobs' })
@@ -2126,9 +2141,9 @@ test('an M3U8 playlist mirrors as a collection, follows a replace through a back
 
     await page
       .locator('header')
-      .getByRole('button', { name: /^Activity/ })
+      .getByRole('button', { name: /open history$/i })
       .click();
-    const activity = page.getByRole('dialog', { name: 'Activity' });
+    const activity = page.getByRole('dialog', { name: 'History' });
     const history = activity.getByRole('list', { name: 'Changes to files' });
     await history.getByRole('button', { name: 'Undo Updated 1 playlist' }).click();
     await expect(

@@ -237,7 +237,7 @@ describe('AnalysisSection', () => {
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Analyse' }));
     expect(client.analyse).toHaveBeenCalledWith([1]);
-    expect(await screen.findByText('Queued in Activity')).toBeTruthy();
+    expect(await screen.findByText('Waiting to be analysed')).toBeTruthy();
   });
 
   it('says a track is queued or analysing, and at which stage, as the job moves on', async () => {
@@ -259,7 +259,7 @@ describe('AnalysisSection', () => {
       analysisActivity: '3:queued::',
     });
 
-    expect(await screen.findByText('Queued in Activity')).toBeTruthy();
+    expect(await screen.findByText('Waiting to be analysed')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Analyse' })).toBeNull();
 
     vi.mocked(client.load).mockResolvedValue(

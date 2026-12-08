@@ -196,7 +196,7 @@
       {#if analysis?.progress.kind === 'analysing'}
         <span class="hint" role="status">Analysing · {analysis.progress.label}</span>
       {:else if queued || analysis?.progress.kind === 'queued'}
-        <span class="hint" role="status">Queued in Activity</span>
+        <span class="hint" role="status">Waiting to be analysed</span>
       {:else if track.missing_since == null}
         <Button size="sm" onclick={analyse}>Analyse</Button>
       {/if}

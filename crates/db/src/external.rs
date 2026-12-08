@@ -416,6 +416,7 @@ impl Database {
         }
         set_operation_state(&tx, operation_id, OperationState::Applied, summary)?;
         tx.commit()?;
+        self.operation_settled();
         Ok(())
     }
 
@@ -476,6 +477,7 @@ impl Database {
         }
         set_operation_state(&tx, operation_id, OperationState::Undone, summary)?;
         tx.commit()?;
+        self.operation_settled();
         Ok(())
     }
 

@@ -1,3 +1,5 @@
+use crate::analysis_stage::AnalysisStage;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum JobTier {
     Scan = 0,
@@ -124,9 +126,167 @@ pub struct JobsSnapshot {
     pub recent: Vec<Job>,
 }
 
+/// Why a job that has not finished is not moving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobHold {
+    Queued,
+    Paused,
+    Mix,
+}
+
+/// What the activity line says about a job that has not finished, such as
+/// `Analysing 12 of 340 · Finding beats`.
+pub fn running_line(job: &Job, stage: Option<AnalysisStage>, hold: Option<JobHold>) -> String {
+    let doing = match job.kind.as_str() {
+        JOB_KIND_IDENTIFY_ONLINE => "Looking up tags",
+        JOB_KIND_RENAME_FILES => "Renaming files",
+        JOB_KIND_ANALYSE_LIBRARY => "Analysing",
+        // The folder's name is in a scan's label.
+        _ => job.label.as_str(),
+    };
+    let total = job.total_items.unwrap_or(0);
+    let mut line = doing.to_owned();
+    if total > 0 {
+        // An analysis names the track it is on, so a job of 1 track doesn't start at 0.
+        let at = if job.kind == JOB_KIND_ANALYSE_LIBRARY {
+            job.done_items + 1
+        } else {
+            job.done_items
+        };
+        line.push_str(&format!(
+            " {} of {}",
+            grouped(at.min(total)),
+            grouped(total)
+        ));
+    }
+    let detail = match hold {
+        Some(JobHold::Queued) => Some("Waiting"),
+        Some(JobHold::Paused) => Some("Paused"),
+        Some(JobHold::Mix) => Some("Paused while a deck plays"),
+        None => stage.map(AnalysisStage::label),
+    };
+    if let Some(detail) = detail {
+        line.push_str(" · ");
+        line.push_str(detail);
+    }
+    line
+}
+
+/// What the activity line says once a job has finished.
+pub fn finished_line(job: &Job) -> String {
+    let count = |one: &str, many: &str| {
+        let noun = if job.done_items == 1 { one } else { many };
+        format!("{} {noun}", grouped(job.done_items))
+    };
+    match job.status {
+        JobStatus::Failed => format!(
+            "{} failed: {}",
+            job.label,
+            job.error_message
+                .as_deref()
+                .unwrap_or("no reason was given")
+        ),
+        JobStatus::Cancelled => format!("{} was cancelled", job.label),
+        _ => match job.kind.as_str() {
+            JOB_KIND_IDENTIFY_ONLINE => {
+                format!("Looked up tags for {}", count("track", "tracks"))
+            }
+            JOB_KIND_RENAME_FILES => format!("Renamed {}", count("file", "files")),
+            JOB_KIND_ANALYSE_LIBRARY => format!("Analysed {}", count("track", "tracks")),
+            JOB_KIND_IDENTIFY_LIBRARY => format!("Read {}", count("new track", "new tracks")),
+            _ => format!("{} finished", job.label),
+        },
+    }
+}
+
+/// `12846` as `12,846`.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn job(kind: &str, label: &str, done_items: u64, total_items: Option<u64>) -> Job {
+        Job {
+            id: 1,
+            kind: kind.to_owned(),
+            tier: JobTier::BackgroundCpu,
+            status: JobStatus::Running,
+            label: label.to_owned(),
+            payload_json: String::new(),
+            done_items,
+            total_items,
+            error_message: None,
+            created_ns: 0,
+            started_ns: None,
+            finished_ns: None,
+            paused: false,
+        }
+    }
+
+    #[test]
+    fn a_running_job_says_what_it_is_doing_and_how_far_it_is() {
+        let analysis = job(
+            JOB_KIND_ANALYSE_LIBRARY,
+            "Analyse 340 tracks",
+            11,
+            Some(340),
+        );
+        assert_eq!(
+            running_line(&analysis, Some(AnalysisStage::Beats), None),
+            "Analysing 12 of 340 · Finding beats"
+        );
+        assert_eq!(
+            running_line(&analysis, Some(AnalysisStage::Beats), Some(JobHold::Paused)),
+            "Analysing 12 of 340 · Paused"
+        );
+        let last = job(JOB_KIND_ANALYSE_LIBRARY, "Analyse 1 track", 1, Some(1));
+        assert_eq!(running_line(&last, None, None), "Analysing 1 of 1");
+
+        let reading = job(
+            JOB_KIND_IDENTIFY_LIBRARY,
+            "Reading new tracks",
+            1_200,
+            Some(100_000),
+        );
+        assert_eq!(
+            running_line(&reading, None, None),
+            "Reading new tracks 1,200 of 100,000"
+        );
+        let scan = job(JOB_KIND_SCAN_SOURCE, "Reading Warehouse", 0, None);
+        assert_eq!(
+            running_line(&scan, None, Some(JobHold::Queued)),
+            "Reading Warehouse · Waiting"
+        );
+    }
+
+    #[test]
+    fn a_finished_job_says_what_happened() {
+        let mut done = job(JOB_KIND_ANALYSE_LIBRARY, "Analyse 3 tracks", 3, Some(3));
+        done.status = JobStatus::Completed;
+        assert_eq!(finished_line(&done), "Analysed 3 tracks");
+        done.kind = JOB_KIND_IDENTIFY_ONLINE.to_owned();
+        done.done_items = 1;
+        assert_eq!(finished_line(&done), "Looked up tags for 1 track");
+        done.status = JobStatus::Cancelled;
+        assert_eq!(finished_line(&done), "Analyse 3 tracks was cancelled");
+        done.status = JobStatus::Failed;
+        done.error_message = Some("The model could not be opened.".to_owned());
+        assert_eq!(
+            finished_line(&done),
+            "Analyse 3 tracks failed: The model could not be opened."
+        );
+    }
 
     #[test]
     fn tier_round_trips_and_marks_mix_backoff_lanes() {

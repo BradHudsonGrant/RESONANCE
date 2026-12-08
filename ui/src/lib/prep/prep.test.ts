@@ -174,7 +174,12 @@ function makeClient(items: PrepItem[]) {
       candidates: [],
     })),
     skipArtwork: vi.fn(async (id: number) => items.find((item) => item.track.id === id)!),
-    identifyOnline: vi.fn(async () => ({ active: [], recent: [], mix_backoff_active: false })),
+    identifyOnline: vi.fn(async () => ({
+      active: [],
+      recent: [],
+      mix_backoff_active: false,
+      last_change: null,
+    })),
     identifyWithUrl: vi.fn(async (id: number) => ({
       track_id: id,
       steps: [],
@@ -468,6 +473,7 @@ describe('Prep', () => {
       active: [{ id: 12, kind: 'identify_online', status: 'running' }],
       recent: [],
       mix_backoff_active: false,
+      last_change: null,
     } as never);
     const view = render(Prep, { client });
     await fireEvent.click(await screen.findByRole('button', { name: 'Look up tags (1)' }));
@@ -531,6 +537,7 @@ describe('Prep', () => {
       active: [],
       recent: [{ id: 9, kind: 'identify_online', status: 'done' }],
       mix_backoff_active: false,
+      last_change: null,
     } as never);
     const view = render(Prep, { client });
     await fireEvent.click(await screen.findByRole('button', { name: 'Look up tags (2)' }));
@@ -745,6 +752,7 @@ describe('Prep', () => {
         active: [],
         recent: [{ id: 9, kind: 'identify_online', status: 'done' }],
         mix_backoff_active: false,
+        last_change: null,
       } as never;
     });
     render(Prep, { client });

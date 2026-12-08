@@ -44,7 +44,9 @@
   import { TrackOverviews } from './lib/library/overviews.svelte';
   import type { TrackMenuActions } from './lib/library/track-menu';
   import { TrackPages } from './lib/library/track-pages.svelte';
-  import ActivitySheet, { type ActivityClient } from './lib/shell/ActivitySheet.svelte';
+  import ActivityLine from './lib/shell/ActivityLine.svelte';
+  import { ActivityLineState } from './lib/shell/activity-line.svelte';
+  import HistorySheet, { type ActivityClient } from './lib/shell/HistorySheet.svelte';
   import type { HistoryClient } from './lib/shell/OperationHistory.svelte';
   import CommandBar, { type Command } from './lib/shell/CommandBar.svelte';
   import PlayerBar from './lib/shell/PlayerBar.svelte';
@@ -239,13 +241,15 @@
   let sidebarChoice = $state<Fold>();
   let inspectorHidden = $state(false);
   let sheetOpen = $state(false);
-  let activityOpen = $state(false);
-  let activityMounted = $state(false);
+  let historyOpen = $state(false);
+  let historyMounted = $state(false);
   let activitySnapshot = $state<ActivitySnapshot>({
     active: [],
     recent: [],
     mix_backoff_active: false,
+    last_change: null,
   });
+  const activityLine = new ActivityLineState(historyClient, changeUndone);
   let settingsOpen = $state(false);
   let settingsMounted = $state(false);
   let shortcutsOpen = $state(false);
@@ -274,7 +278,6 @@
   let replaceMounted = $state(false);
   let replaceTarget = $state<LibraryTrack | null>(null);
   let replacePath = $state<string | null>(null);
-  let undoRequest = $state(0);
   let batchTagOpen = $state(false);
   let batchTagMounted = $state(false);
   let batchTagTrackIds = $state<number[]>([]);
@@ -468,6 +471,10 @@
     }
   }
 
+  function trackCount(count: number): string {
+    return count === 1 ? '1 track' : `${count.toLocaleString('en-GB')} tracks`;
+  }
+
   async function addTracksToCollection(collectionId: number, trackIds: number[]) {
     if (trackIds.length === 0) return;
     const updated = await core.call('add_tracks_to_collection', {
@@ -476,6 +483,7 @@
     });
     mergeCollectionSummary(updated);
     pages.addTracksToLocalCollection(trackIds, { id: updated.id, name: updated.name });
+    activityLine.say(`Added ${trackCount(trackIds.length)} to ${updated.name}`);
     if (activeCollectionId === collectionId) {
       await pages.refresh();
     }
@@ -489,6 +497,7 @@
     });
     mergeCollectionSummary(updated);
     pages.removeTracksFromLocalCollection(collectionId, trackIds);
+    activityLine.say(`Removed ${trackCount(trackIds.length)} from ${updated.name}`);
     if (activeCollectionId === collectionId) {
       if (track && trackIds.includes(track.id)) {
         pages.selected = null;
@@ -500,6 +509,11 @@
   async function createCollectionAndAdd(name: string, trackIds: number[]) {
     const created = await createCollection(name);
     await addTracksToCollection(created.id, trackIds);
+  }
+
+  function showActivity(next: ActivitySnapshot) {
+    activitySnapshot = next;
+    activityLine.take(next);
   }
 
   let activityRefreshInFlight = false;
@@ -515,9 +529,7 @@
       do {
         activityRefreshQueued = false;
         const next = await core.call('jobs_snapshot');
-        if (next) {
-          activitySnapshot = next;
-        }
+        if (next) showActivity(next);
       } while (activityRefreshQueued);
     } catch {
       // Initial library load handles core error states; ignore transient snapshot failure.
@@ -526,9 +538,9 @@
     }
   }
 
-  function openActivity() {
-    activityMounted = true;
-    activityOpen = true;
+  function openHistory() {
+    historyMounted = true;
+    historyOpen = true;
   }
 
   function openSettings() {
@@ -610,11 +622,9 @@
     deleteOpen = true;
   }
 
-  /** Ctrl+Z in the Library: Activity opens, undoes the newest change to files and shows it. */
-  function undoLatestChange() {
-    undoRequest += 1;
-    activityMounted = true;
-    activityOpen = true;
+  function changeUndone() {
+    void pages.refresh();
+    void refreshPlaylistChanges();
   }
 
   function openBatchTag(trackIds: number[]) {
@@ -646,18 +656,18 @@
         track_ids: trackIds,
         only_selected: true,
       });
-      if (next) activitySnapshot = next;
+      if (next) showActivity(next);
       openTracksInPrep(trackIds);
-    } catch {
-      openActivity();
+    } catch (error) {
+      activityLine.fail(error);
     }
   }
 
   async function analyseTracks(trackIds: number[]) {
     try {
-      activitySnapshot = await core.call('analyse', { track_ids: trackIds });
-    } catch {
-      openActivity();
+      showActivity(await core.call('analyse', { track_ids: trackIds }));
+    } catch (error) {
+      activityLine.fail(error);
     }
   }
 
@@ -909,7 +919,7 @@
       })),
     { name: 'Add music folder', run: openScan },
     { name: 'Manage music folders', run: openSettings },
-    { name: 'Open activity', run: openActivity },
+    { name: 'Open history', run: openHistory },
     { name: 'Show or hide the inspector', shortcut: keyFor('inspector'), run: toggleInspector },
     {
       name: preview.settings.auto_preview ? 'Turn auto-preview off' : 'Turn auto-preview on',
@@ -1005,7 +1015,7 @@
 
     if (pressed(event, 'undoLibrary') && space === 'Library' && !editingText(event.target)) {
       event.preventDefault();
-      undoLatestChange();
+      void activityLine.undoNewest();
       return;
     }
     if (pressed(event, 'playPreview') && space === 'Library' && !interactiveControl(event.target)) {
@@ -1044,12 +1054,20 @@
 >
   <div class="topbar">
     {#if shellStage >= 1}
-      <TopBar
-        onsettings={openSettings}
-        onactivity={openActivity}
-        activeJobCount={activitySnapshot.active.length}
-        {activityOpen}
-      />
+      <TopBar onsettings={openSettings}
+        >{#snippet activity()}
+          <ActivityLine
+            line={activityLine}
+            jobs={activitySnapshot.active}
+            onopen={openHistory}
+            onpause={async (job) =>
+              showActivity(
+                await (job.paused ? activityClient.resume : activityClient.pause)(job.id),
+              )}
+            oncancel={async (job) => showActivity(await activityClient.cancel(job.id))}
+          />
+        {/snippet}</TopBar
+      >
     {/if}
   </div>
 
@@ -1138,7 +1156,7 @@
               revision={sourcesRevision}
               {activeOnlineJob}
               {recentOnlineJob}
-              onopenactivity={openActivity}
+              onopenactivity={openHistory}
               onopenproviders={() => {
                 settingsFocusSection = 'providers';
                 settingsMounted = true;
@@ -1406,20 +1424,14 @@
   />
 {/if}
 
-{#if activityMounted}
-  <ActivitySheet
-    bind:open={activityOpen}
+{#if historyMounted}
+  <HistorySheet
+    bind:open={historyOpen}
     snapshot={activitySnapshot}
     client={activityClient}
-    onsnapshot={(next) => {
-      activitySnapshot = next;
-    }}
+    onsnapshot={showActivity}
     {historyClient}
-    {undoRequest}
-    onundone={() => {
-      void pages.refresh();
-      void refreshPlaylistChanges();
-    }}
+    onundone={changeUndone}
   />
 {/if}
 

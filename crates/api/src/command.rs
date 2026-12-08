@@ -1478,6 +1478,8 @@ pub struct ActivityJob {
     pub tier: ActivityJobTier,
     pub status: ActivityJobStatus,
     pub label: String,
+    /// What the activity line says about the job: how far it is, or how it ended.
+    pub line: String,
     #[ts(type = "number")]
     pub done_items: u64,
     #[ts(type = "number | null")]
@@ -1503,6 +1505,8 @@ pub struct ActivitySnapshot {
     pub active: Vec<ActivityJob>,
     pub recent: Vec<ActivityJob>,
     pub mix_backoff_active: bool,
+    /// The change to files applied or undone last.
+    pub last_change: Option<JournalOperation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

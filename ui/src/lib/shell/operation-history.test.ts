@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { describe, expect, it, vi } from 'vitest';
 
 import type { JournalOperation } from '../ipc/bindings/JournalOperation';
-import ActivitySheet from './ActivitySheet.svelte';
+import HistorySheet from './HistorySheet.svelte';
 import OperationHistory from './OperationHistory.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -71,68 +71,12 @@ describe('OperationHistory', () => {
     await waitFor(() => expect(within(list).queryByRole('button', { name: /^Undo/ })).toBeNull());
     expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Undone');
   });
-
-  it('undoes the newest change that can be undone when Ctrl+Z asks', async () => {
-    const client = fakeClient();
-    const onundone = vi.fn();
-    const view = render(OperationHistory, { open: true, client, onundone, undoRequest: 0 });
-    await screen.findByRole('list', { name: 'Changes to files' });
-    expect(client.undo).not.toHaveBeenCalled();
-
-    await view.rerender({ open: true, client, onundone, undoRequest: 1 });
-    await waitFor(() => expect(client.undo).toHaveBeenCalledWith(4));
-    expect(onundone).toHaveBeenCalledTimes(1);
-
-    await view.rerender({ open: true, client, onundone, undoRequest: 2 });
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Nothing to undo'));
-    expect(client.undo).toHaveBeenCalledTimes(1);
-  });
 });
 
-describe('OperationHistory first Ctrl+Z', () => {
-  it('undoes when Activity first opens because of Ctrl+Z', async () => {
-    const client = fakeClient();
-    render(OperationHistory, { open: true, client, undoRequest: 1 });
-    await waitFor(() => expect(client.undo).toHaveBeenCalledWith(4));
-  });
-});
-
-describe('OperationHistory queue', () => {
-  it('keeps a second Ctrl+Z pressed while the first undo still runs', async () => {
-    const older: JournalOperation = { ...moved, id: 2, summary: 'Moved 1 file to the bin' };
-    let operations = [moved, older];
-    let release = () => {};
-    const client = {
-      recentOperations: vi.fn(() => Promise.resolve(operations)),
-      undo: vi.fn((id: number) => {
-        const done = {
-          ...(id === moved.id ? moved : older),
-          state: 'undone' as const,
-          can_undo: false,
-        };
-        operations = operations.map((operation) => (operation.id === id ? done : operation));
-        return new Promise<{ operation: JournalOperation; restored: number }>((resolve) => {
-          release = () => resolve({ operation: done, restored: 1 });
-        });
-      }),
-    };
-    const view = render(OperationHistory, { open: true, client, undoRequest: 0 });
-    await screen.findByRole('list', { name: 'Changes to files' });
-
-    await view.rerender({ open: true, client, undoRequest: 1 });
-    await waitFor(() => expect(client.undo).toHaveBeenCalledWith(4));
-    await view.rerender({ open: true, client, undoRequest: 2 });
-    release();
-    await waitFor(() => expect(client.undo).toHaveBeenCalledWith(2));
-    release();
-    expect(client.undo).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('ActivitySheet history', () => {
+describe('HistorySheet history', () => {
   it('shows changes to files below the jobs', async () => {
-    render(ActivitySheet, { open: true, historyClient: fakeClient() });
-    const sheet = screen.getByRole('dialog', { name: 'Activity' });
+    render(HistorySheet, { open: true, historyClient: fakeClient() });
+    const sheet = screen.getByRole('dialog', { name: 'History' });
     const list = await within(sheet).findByRole('list', { name: 'Changes to files' });
     expect(list.textContent).toContain('Moved 2 files to the bin');
   });
