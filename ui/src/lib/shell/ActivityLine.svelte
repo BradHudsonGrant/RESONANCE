@@ -74,7 +74,9 @@
     class={['open', { idle: !text }]}
     type="button"
     title={text || undefined}
-    aria-label={text ? `${text}${more && `, ${more}`}, open history` : 'Open history'}
+    aria-label={text
+      ? `${text.replace(/\.$/, '')}${more && `, ${more}`}, open history`
+      : 'Open history'}
     onclick={onopen}
   >
     {#if error}<Icon name="missing" size="sm" />{/if}
@@ -84,10 +86,10 @@
 
   {#if result && result.undo !== null}
     {@const operation = result.undo}
-    <Button size="xs" disabled={line.undoing} onclick={() => undo(operation)}>Undo</Button>
+    <Button size="sm" disabled={line.undoing} onclick={() => undo(operation)}>Undo</Button>
   {:else if error}
     <Tooltip text="Dismiss" side="below">
-      <Button variant="icon" size="xs" aria-label="Dismiss" onclick={dismiss}>
+      <Button variant="icon" size="sm" aria-label="Dismiss" onclick={dismiss}>
         <Icon name="close" size="sm" />
       </Button>
     </Tooltip>
@@ -96,7 +98,7 @@
       <Tooltip text={job.paused ? 'Resume' : 'Pause'} side="below">
         <Button
           variant="icon"
-          size="xs"
+          size="sm"
           aria-label={`${job.paused ? 'Resume' : 'Pause'} ${job.label}`}
           disabled={busy}
           onclick={() => act(onpause)}
@@ -107,7 +109,7 @@
       <Tooltip text="Cancel" side="below">
         <Button
           variant="icon"
-          size="xs"
+          size="sm"
           aria-label={`Cancel ${job.label}`}
           disabled={busy}
           onclick={() => act(oncancel)}

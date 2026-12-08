@@ -1541,6 +1541,23 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
     expect(existsSync(original)).toBe(true);
     expect(existsSync(renamed)).toBe(false);
     await sheet.getByRole('button', { name: 'Close' }).click();
+
+    // The activity line says what happened and can take it back.
+    const line = page.getByRole('group', { name: 'Activity' });
+    await expect(line.getByRole('status')).toHaveText('Undone: Renamed 1 file');
+    await page
+      .getByRole('region', { name: 'Selected tracks' })
+      .getByRole('button', { name: 'Rename', exact: true })
+      .click();
+    await field.fill('{artist} - {title} ({mix})');
+    await sheet.getByRole('button', { name: 'Rename 1 file' }).click();
+    await expect(sheet.getByRole('status')).toContainText('Renamed 1 file.');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(line.getByRole('status')).toHaveText('Renamed 1 file');
+    await line.getByRole('button', { name: 'Undo' }).click();
+    await expect(line.getByRole('status')).toHaveText('Undone: Renamed 1 file');
+    expect(existsSync(original)).toBe(true);
+    expect(existsSync(renamed)).toBe(false);
   } finally {
     if (existsSync(renamed) && !existsSync(original)) renameSync(renamed, original);
     await search.fill('');

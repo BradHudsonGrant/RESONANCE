@@ -16,7 +16,7 @@ Settings sits here, as `concept-dark.png` shows, and not at the foot of the side
 
 ### Activity line
 
-One line of 13 px text in Text 2, centred between the wordmark and the tools, cut with an ellipsis when it doesn't fit. It shows the first of these that there is:
+One line of 12 px text in Text 2, centred between the wordmark and the tools, cut with an ellipsis when it doesn't fit. It shows the first of these that there is:
 
 1. How the last action ended, such as `Renamed 3 files`, for 6 seconds, or for as long as the pointer or the keyboard is on the line. A change to files has Undo beside it.
 2. An error, with an icon and a dismiss button. It stays until it is dismissed.
