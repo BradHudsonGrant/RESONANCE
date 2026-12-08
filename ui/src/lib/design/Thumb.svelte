@@ -6,7 +6,7 @@
   import { onThemeChange } from './theme';
 
   interface Props {
-    size?: 'sm' | 'md' | 'lg' | 'xl';
+    size?: 'sm' | 'md' | 'header' | 'lg' | 'xl';
     src?: string | null;
     alt?: string;
     seed: number;
@@ -23,9 +23,8 @@
   let failedSrc = $state<string | null>(null);
   const showImage = $derived(Boolean(src) && src !== failedSrc);
 
-  const pixelDimension = $derived(
-    size === 'sm' ? 36 : size === 'lg' ? 96 : size === 'xl' ? 168 : 60,
-  );
+  const PIXELS = { sm: 36, md: 60, header: 72, lg: 96, xl: 168 };
+  const pixelDimension = $derived(PIXELS[size]);
 
   function parseRgb(value: string): Rgb {
     const [r = 0, g = 0, b = 0] = (value.match(/[\d.]+/g) ?? []).map(Number);
@@ -98,6 +97,11 @@
     width: var(--thumb-sm);
     height: var(--thumb-sm);
     border-radius: var(--radius-sm);
+  }
+
+  .size-header {
+    width: var(--thumb-header);
+    height: var(--thumb-header);
   }
 
   .size-lg {

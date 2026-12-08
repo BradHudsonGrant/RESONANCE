@@ -24,7 +24,7 @@
   import { FilterState } from './lib/library/filters.svelte';
   import type { AnalysisClient } from './lib/library/AnalysisSection.svelte';
   import type { GridClient } from './lib/library/GridEditor.svelte';
-  import Inspector from './lib/library/Inspector.svelte';
+  import Inspector, { FIX_TAB, type InspectorTab } from './lib/library/Inspector.svelte';
   import Library from './lib/library/Library.svelte';
   import DeleteSheet, { type DeleteClient } from './lib/library/DeleteSheet.svelte';
   import RelinkSheet, { type RelinkClient } from './lib/library/RelinkSheet.svelte';
@@ -253,6 +253,7 @@
   // The window size sets the layout in CSS. These hold only what the user chose over it.
   let sidebarChoice = $state<Fold>();
   let inspectorHidden = $state(false);
+  let inspectorTab = $state<InspectorTab>('overview');
   let sheetOpen = $state(false);
   let historyOpen = $state(false);
   let historyMounted = $state(false);
@@ -604,6 +605,7 @@
       return;
     }
     showInspector();
+    inspectorTab = FIX_TAB[item.ready.status];
     fixAsked = { trackId: item.id, status: item.ready.status };
   }
 
@@ -1248,6 +1250,7 @@
     <div class="inspector-dock">
       <Inspector
         {track}
+        bind:tab={inspectorTab}
         previewTrackId={preview.trackId}
         previewPlaying={preview.playing}
         previewPositionMs={preview.positionMs}
@@ -1316,6 +1319,7 @@
   <Sheet bind:open={sheetOpen} variant="drawer" title="Inspector">
     <Inspector
       {track}
+      bind:tab={inspectorTab}
       inSheet
       previewTrackId={preview.trackId}
       previewPlaying={preview.playing}

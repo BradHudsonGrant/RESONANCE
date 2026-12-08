@@ -226,7 +226,7 @@ describe('Replace file entry points', () => {
     expect(screen.queryByRole('menuitem', { name: 'Replace file' })).toBeNull();
     library.unmount();
 
-    render(Inspector, { track: present, onclose: vi.fn(), onreplace });
+    render(Inspector, { track: present, tab: 'file', onclose: vi.fn(), onreplace });
     await fireEvent.click(screen.getByRole('button', { name: 'Replace file…' }));
     expect(onreplace).toHaveBeenCalledTimes(2);
   });

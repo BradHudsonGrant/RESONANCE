@@ -519,19 +519,27 @@ describe('Inspector and track formatting', () => {
         },
       ],
     };
-    const { rerender } = render(Inspector, { track, quality, onclose: vi.fn() });
+    const { rerender } = render(Inspector, {
+      track,
+      tab: 'analysis',
+      quality,
+      onclose: vi.fn(),
+    });
 
+    const levels = screen.getByRole('region', { name: 'Loudness' });
+    expect(levels.textContent).toContain('-9.8 LUFS');
+    expect(levels.textContent).toContain('7.0 LU');
+    expect(levels.textContent).toContain('+0.7 dBTP');
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'File' }));
     const section = screen.getByRole('region', { name: 'Quality' });
-    expect(section.textContent).toContain('-9.8 LUFS');
-    expect(section.textContent).toContain('7.0 LU');
-    expect(section.textContent).toContain('+0.7 dBTP');
     const flags = within(section).getAllByRole('listitem');
     expect(flags.map((flag) => flag.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Clipping Confirmed The waveform is flat at full scale in 49 places',
       'Fake lossless Likely The sound stops sharply above 16.0 kHz',
     ]);
 
-    await rerender({ track, quality: { ...quality, flags: [] }, onclose: vi.fn() });
+    await rerender({ track, tab: 'file', quality: { ...quality, flags: [] }, onclose: vi.fn() });
     expect(screen.getByText('No problems found')).toBeTruthy();
   });
 
@@ -572,7 +580,7 @@ describe('Inspector and track formatting', () => {
       keep_asset_id: track.id,
       removed: 0,
     };
-    render(Inspector, { track, copies, onclose: vi.fn() });
+    render(Inspector, { track, tab: 'file', copies, onclose: vi.fn() });
     const section = screen.getByRole('region', { name: 'Copies and versions' });
     expect(within(section).getByText('Same file')).toBeTruthy();
     expect(within(section).getByText('Best copy')).toBeTruthy();
@@ -585,13 +593,14 @@ describe('Inspector and track formatting', () => {
     const track = fakeTrack(6);
     render(Inspector, {
       track,
+      tab: 'file',
       quality: { track_id: track.id, checked: false, flags: [] } as unknown as TrackQuality,
       onclose: vi.fn(),
     });
     expect(screen.queryByRole('region', { name: 'Quality' })).toBeNull();
   });
 
-  it('shows seeded artwork, audio format, two detail rows, favourite button and file facts for a track', async () => {
+  it('keeps the track in the header while each tab shows its own part', async () => {
     const onclose = vi.fn();
     const ontogglefavourite = vi.fn();
     const onpreview = vi.fn();
@@ -616,14 +625,29 @@ describe('Inspector and track formatting', () => {
     const aside = screen.getByRole('complementary', { name: 'Inspector' });
     expect(within(aside).getByRole('heading', { name: 'Track 3' })).toBeTruthy();
     expect(within(aside).getByRole('img', { name: 'Track 3 artwork' })).toBeTruthy();
-    expect(aside.textContent).toContain('FLAC · 44.1 kHz · 16-bit');
     expect(aside.textContent).toContain('124.0');
     expect(aside.textContent).toContain('8A · Am');
     expect(aside.textContent).toContain('5:01');
     expect(aside.textContent).toContain('Night Bus');
     expect(aside.textContent).toContain('Northline');
-    expect(aside.textContent).toContain('Vinyl rip');
-    expect(aside.textContent).toContain('/music/3.flac');
+    expect(aside.textContent).not.toContain('Vinyl rip');
+
+    const overview = within(aside).getByRole('tab', { name: 'Overview' });
+    expect(within(aside).getByRole('tabpanel', { name: 'Overview' }).id).toBe(
+      overview.getAttribute('aria-controls'),
+    );
+    overview.focus();
+    await fireEvent.keyDown(overview, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(within(aside).getByRole('tab', { name: 'Tags' }));
+    const tags = within(aside).getByRole('tabpanel', { name: 'Tags' });
+    expect(tags.textContent).toContain('Vinyl rip');
+    expect(tags.textContent).not.toContain('Night Bus');
+
+    await fireEvent.click(within(aside).getByRole('tab', { name: 'File' }));
+    const file = within(aside).getByRole('tabpanel', { name: 'File' });
+    expect(file.textContent).toContain('FLAC · 44.1 kHz · 16-bit');
+    expect(file.textContent).toContain('/music/3.flac');
+    expect(within(aside).getByRole('heading', { name: 'Track 3' })).toBeTruthy();
 
     const playBtn = within(aside).getByRole('button', { name: 'Play Track 3' });
     expect(playBtn.getAttribute('aria-pressed')).toBe('false');
@@ -675,6 +699,7 @@ describe('Inspector and track formatting', () => {
     const onskipartwork = vi.fn();
     const { container } = render(Inspector, {
       track,
+      tab: 'tags',
       onclose: vi.fn(),
       artwork: {
         track_id: track.id,
@@ -724,7 +749,7 @@ describe('Inspector and track formatting', () => {
 
   it('explains when audio properties are missing and renders a quiet empty state', () => {
     const unreadable = { ...fakeTrack(0), artist: null, audio: null, format: 'mp3' };
-    const { unmount } = render(Inspector, { track: unreadable, onclose: vi.fn() });
+    const { unmount } = render(Inspector, { track: unreadable, tab: 'file', onclose: vi.fn() });
 
     expect(screen.getByText('No artist tag')).toBeTruthy();
     expect(screen.getByText(/could not be read as audio/)).toBeTruthy();
@@ -789,6 +814,7 @@ describe('Inspector and track formatting', () => {
     const track = fakeTrack(1);
     render(Inspector, {
       track,
+      tab: 'tags',
       onclose: vi.fn(),
       onopeninprep: inspectorPrep,
       onidentifyonline: inspectorLookup,

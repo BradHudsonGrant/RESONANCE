@@ -14,6 +14,8 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import Button from '../design/Button.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
@@ -27,15 +29,19 @@
   import { keyCode } from './key-notation.svelte';
 
   interface Props {
+    /** The energy curve and traits for Overview, or everything else for Analysis. */
+    part: 'overview' | 'analysis';
     track: LibraryTrack;
     client: AnalysisClient;
     /** Plays the track from a time, in seconds. */
     onaudition?: (seconds: number) => void;
     /** Changes whenever an analysis job moves on, so the section reads the track again. */
     analysisActivity?: string;
+    /** The beat grid editor. It shows the tempo, so the line above it leaves the tempo out. */
+    grid?: Snippet;
   }
 
-  let { track, client, onaudition, analysisActivity = '' }: Props = $props();
+  let { part, track, client, onaudition, analysisActivity = '', grid }: Props = $props();
 
   let loaded = $state<TrackAnalysis | null>(null);
   let error = $state<string | null>(null);
@@ -156,6 +162,8 @@
     }
   }
 
+  const tempo = $derived(grid ? null : analysis?.grid);
+
   async function analyse() {
     error = null;
     try {
@@ -167,169 +175,176 @@
   }
 </script>
 
-<section class="analysis" aria-label="Analysis">
-  <div class="summary">
-    {#if analysis?.grid}
-      <Provenance origin={origin(analysis.grid.source, 'Beat This!')}>
-        <span class="figure numeric" data-provenance={analysis.grid.source.kind}
-          >{analysis.grid.bpm.toFixed(2)} BPM</span
-        >
-      </Provenance>
-    {/if}
-    {#if analysis?.key}
-      {#if analysis.grid}<span class="dot-sep" aria-hidden="true">·</span>{/if}
-      <Provenance origin={origin(analysis.key.source, 'key analysis')}>
-        <span class="figure numeric" data-provenance={analysis.key.source.kind}
-          >{keyCode(analysis.key.key)}</span
-        >
-      </Provenance>
-      {#if analysis.key.tuning_hint}
-        <span class="hint numeric">{analysis.key.tuning_hint}</span>
-      {/if}
-    {/if}
-    {#if !track.analysed}
-      {#if analysis?.progress.kind === 'analysing'}
-        <span class="hint" role="status">Analysing · {analysis.progress.label}</span>
-      {:else if queued || analysis?.progress.kind === 'queued'}
-        <span class="hint" role="status">Waiting to be analysed</span>
-      {:else if track.missing_since == null}
-        <span class="hint">Not analysed yet</span>
-        <Button size="sm" onclick={analyse}>Analyse</Button>
-      {/if}
-    {/if}
-  </div>
-
-  {#if segments.length > 0 && durationSec > 0}
-    <ModularDivider />
-    <div class="timeline">
-      <PhraseStrip
-        {segments}
-        {durationSec}
-        onactivate={(segment) => onaudition?.(segment.startS)}
-      />
+{#if part === 'overview'}
+  {#if curve.length > 0 || traits.length > 0}
+    <section class="analysis" aria-label="Energy and traits">
       {#if curve.length > 0}
-        <Waveform mode="curve" peaks={curve} {durationSec} label="Energy curve" />
+        <ModularDivider />
+        <div class="timeline">
+          <Waveform mode="curve" peaks={curve} {durationSec} label="Energy curve" />
+        </div>
+      {/if}
+
+      {#if traits.length > 0}
+        <ModularDivider />
+        <div class="traits">
+          {#each traits as item (item.label)}
+            <TraitBar label={item.label} value={item.value} />
+          {/each}
+        </div>
+      {/if}
+    </section>
+  {/if}
+{:else}
+  <section class="analysis" aria-label="Analysis">
+    <div class="summary" hidden={!tempo && !analysis?.key && track.analysed}>
+      {#if tempo}
+        <Provenance origin={origin(tempo.source, 'Beat This!')}>
+          <span class="figure numeric" data-provenance={tempo.source.kind}
+            >{tempo.bpm.toFixed(2)} BPM</span
+          >
+        </Provenance>
+      {/if}
+      {#if analysis?.key}
+        {#if tempo}<span class="dot-sep" aria-hidden="true">·</span>{/if}
+        <Provenance origin={origin(analysis.key.source, 'key analysis')}>
+          <span class="figure numeric" data-provenance={analysis.key.source.kind}
+            >{keyCode(analysis.key.key)}</span
+          >
+        </Provenance>
+        {#if analysis.key.tuning_hint}
+          <span class="hint numeric">{analysis.key.tuning_hint}</span>
+        {/if}
+      {/if}
+      {#if !track.analysed}
+        {#if analysis?.progress.kind === 'analysing'}
+          <span class="hint" role="status">Analysing · {analysis.progress.label}</span>
+        {:else if queued || analysis?.progress.kind === 'queued'}
+          <span class="hint" role="status">Waiting to be analysed</span>
+        {:else if track.missing_since == null}
+          <span class="hint">Not analysed yet</span>
+          <Button size="sm" onclick={analyse}>Analyse</Button>
+        {/if}
       {/if}
     </div>
-  {:else if curve.length > 0}
-    <ModularDivider />
-    <div class="timeline">
-      <Waveform mode="curve" peaks={curve} {durationSec} label="Energy curve" />
-    </div>
-  {/if}
 
-  {#if traits.length > 0}
-    <ModularDivider />
-    <div class="traits">
-      {#each traits as item (item.label)}
-        <TraitBar label={item.label} value={item.value} />
-      {/each}
-    </div>
-  {/if}
+    {@render grid?.()}
 
-  {#if analysis && analysis.proposed_cues.length > 0}
-    <ModularDivider />
-    <div class="cues">
-      <MonoLabel text="Proposed cues" size="xs" tone="muted" />
-      <ul class="cue-list">
-        {#each analysis.proposed_cues as cue (cue.id)}
-          <li class="cue">
-            <button
-              type="button"
-              class="cue-label"
-              aria-label="Play from {cue.label} at {cue.time_label}"
-              onclick={() => onaudition?.(cue.position_s)}
-            >
-              <span class="cue-name">{cue.label}</span>
-              <span class="cue-time numeric">{cue.time_label}</span>
-            </button>
-            <div class="cue-actions">
-              <Button
-                size="sm"
-                disabled={busy !== null}
-                aria-label="Save {cue.label}"
-                onclick={() => settle(cue.id, true)}>Save</Button
+    {#if segments.length > 0 && durationSec > 0}
+      <ModularDivider />
+      <div class="timeline">
+        <PhraseStrip
+          {segments}
+          {durationSec}
+          onactivate={(segment) => onaudition?.(segment.startS)}
+        />
+      </div>
+    {/if}
+
+    {#if analysis && analysis.proposed_cues.length > 0}
+      <ModularDivider />
+      <div class="cues">
+        <MonoLabel text="Proposed cues" size="xs" tone="muted" />
+        <ul class="cue-list">
+          {#each analysis.proposed_cues as cue (cue.id)}
+            <li class="cue">
+              <button
+                type="button"
+                class="cue-label"
+                aria-label="Play from {cue.label} at {cue.time_label}"
+                onclick={() => onaudition?.(cue.position_s)}
               >
-              <Button
-                size="sm"
-                variant="quiet"
-                disabled={busy !== null}
-                aria-label="Dismiss {cue.label}"
-                onclick={() => settle(cue.id, false)}>Dismiss</Button
-              >
-            </div>
-          </li>
+                <span class="cue-name">{cue.label}</span>
+                <span class="cue-time numeric">{cue.time_label}</span>
+              </button>
+              <div class="cue-actions">
+                <Button
+                  size="sm"
+                  disabled={busy !== null}
+                  aria-label="Save {cue.label}"
+                  onclick={() => settle(cue.id, true)}>Save</Button
+                >
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  disabled={busy !== null}
+                  aria-label="Dismiss {cue.label}"
+                  onclick={() => settle(cue.id, false)}>Dismiss</Button
+                >
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if analysis && analysis.notes.length > 0}
+      <ModularDivider />
+      <ul class="notes" aria-label="Analysis notes">
+        {#each analysis.notes as note (note.text)}
+          <li class={['note', { warning: note.warning }]}>{note.text}</li>
         {/each}
       </ul>
-    </div>
-  {/if}
+    {/if}
 
-  {#if analysis && analysis.notes.length > 0}
-    <ModularDivider />
-    <ul class="notes" aria-label="Analysis notes">
-      {#each analysis.notes as note (note.text)}
-        <li class={['note', { warning: note.warning }]}>{note.text}</li>
-      {/each}
-    </ul>
-  {/if}
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
 
-  {#if error}
-    <p class="error" role="alert">{error}</p>
-  {/if}
-
-  {#if analysis && (analysis.grid || analysis.key || analysis.energy || analysis.phrases.length > 0)}
-    <ModularDivider />
-    <div class="details">
-      <Button
-        size="sm"
-        variant="quiet"
-        aria-expanded={detailsOpen}
-        aria-controls={detailsOpen ? detailsId : undefined}
-        onclick={toggleDetails}>Details</Button
-      >
-      {#if detailsOpen}
-        <dl class="detail-list" id={detailsId}>
-          {#if analysis.grid && confidenceOf(analysis.grid.source) !== null}
-            <div class="detail">
-              <dt>Grid confidence</dt>
-              <dd class="numeric">{percent(confidenceOf(analysis.grid.source)!)}</dd>
-            </div>
-          {/if}
-          {#if analysis.key}
-            {#if confidenceOf(analysis.key.source) !== null}
+    {#if analysis && (analysis.grid || analysis.key || analysis.energy || analysis.phrases.length > 0)}
+      <ModularDivider />
+      <div class="details">
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsOpen ? detailsId : undefined}
+          onclick={toggleDetails}>Details</Button
+        >
+        {#if detailsOpen}
+          <dl class="detail-list" id={detailsId}>
+            {#if analysis.grid && confidenceOf(analysis.grid.source) !== null}
               <div class="detail">
-                <dt>Key confidence</dt>
-                <dd class="numeric">{percent(confidenceOf(analysis.key.source)!)}</dd>
+                <dt>Grid confidence</dt>
+                <dd class="numeric">{percent(confidenceOf(analysis.grid.source)!)}</dd>
               </div>
             {/if}
-            <div class="detail">
-              <dt>Tuning from A4 = 440 Hz</dt>
-              <dd class="numeric">{analysis.key.tuning_cents.toFixed(1)} cents</dd>
-            </div>
-          {/if}
-          {#if analysis.energy}
-            <div class="detail">
-              <dt>Crest under 150 Hz</dt>
-              <dd class="numeric">{analysis.energy.crest_low_db.toFixed(1)} dB</dd>
-            </div>
-            <div class="detail">
-              <dt>Crest from 400 Hz to 4 kHz</dt>
-              <dd class="numeric">{analysis.energy.crest_mid_db.toFixed(1)} dB</dd>
-            </div>
-          {/if}
-          {#each analysis.phrases as phrase (phrase.start_bar)}
-            {#if confidenceOf(phrase.source) !== null}
+            {#if analysis.key}
+              {#if confidenceOf(analysis.key.source) !== null}
+                <div class="detail">
+                  <dt>Key confidence</dt>
+                  <dd class="numeric">{percent(confidenceOf(analysis.key.source)!)}</dd>
+                </div>
+              {/if}
               <div class="detail">
-                <dt>{phrase.label}</dt>
-                <dd class="numeric">{percent(confidenceOf(phrase.source)!)}</dd>
+                <dt>Tuning from A4 = 440 Hz</dt>
+                <dd class="numeric">{analysis.key.tuning_cents.toFixed(1)} cents</dd>
               </div>
             {/if}
-          {/each}
-        </dl>
-      {/if}
-    </div>
-  {/if}
-</section>
+            {#if analysis.energy}
+              <div class="detail">
+                <dt>Crest under 150 Hz</dt>
+                <dd class="numeric">{analysis.energy.crest_low_db.toFixed(1)} dB</dd>
+              </div>
+              <div class="detail">
+                <dt>Crest from 400 Hz to 4 kHz</dt>
+                <dd class="numeric">{analysis.energy.crest_mid_db.toFixed(1)} dB</dd>
+              </div>
+            {/if}
+            {#each analysis.phrases as phrase (phrase.start_bar)}
+              {#if confidenceOf(phrase.source) !== null}
+                <div class="detail">
+                  <dt>{phrase.label}</dt>
+                  <dd class="numeric">{percent(confidenceOf(phrase.source)!)}</dd>
+                </div>
+              {/if}
+            {/each}
+          </dl>
+        {/if}
+      </div>
+    {/if}
+  </section>
+{/if}
 
 <style>
   .analysis {
@@ -337,6 +352,10 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-width: 0;
+  }
+
+  .summary[hidden] {
+    display: none;
   }
 
   .summary {

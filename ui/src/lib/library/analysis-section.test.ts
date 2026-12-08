@@ -117,7 +117,7 @@ beforeEach(() => localStorage.clear());
 
 describe('AnalysisSection', () => {
   it('sums up the tempo, key, tuning and state on one line with their provenance', async () => {
-    render(AnalysisSection, { track: track(), client: fakeClient(analysed()) });
+    render(AnalysisSection, { part: 'analysis', track: track(), client: fakeClient(analysed()) });
 
     const bpm = await screen.findByText('128.00 BPM');
     expect(bpm.dataset.provenance).toBe('estimated');
@@ -136,15 +136,20 @@ describe('AnalysisSection', () => {
     const confirmed = analysed({
       grid: { bpm: 124, beats_s: [0], first_downbeat: 0, source: { kind: 'confirmed' } },
     });
-    render(AnalysisSection, { track: track(), client: fakeClient(confirmed) });
+    render(AnalysisSection, { part: 'analysis', track: track(), client: fakeClient(confirmed) });
 
     expect((await screen.findByText('124.00 BPM')).dataset.provenance).toBe('confirmed');
     expect(screen.getByRole('img', { name: 'Confirmed by you' })).toBeTruthy();
   });
 
-  it('lays phrases on a strip that auditions from a segment, over the energy curve', async () => {
+  it('lays phrases on a strip that auditions from a segment', async () => {
     const onaudition = vi.fn();
-    render(AnalysisSection, { track: track(), client: fakeClient(analysed()), onaudition });
+    render(AnalysisSection, {
+      part: 'analysis',
+      track: track(),
+      client: fakeClient(analysed()),
+      onaudition,
+    });
 
     const strip = await screen.findByRole('group', { name: 'Phrases' });
     const segments = within(strip).getAllByRole('button');
@@ -157,13 +162,14 @@ describe('AnalysisSection', () => {
     expect(document.activeElement).toBe(segments[1]);
     await fireEvent.click(segments[1]!);
     expect(onaudition).toHaveBeenCalledWith(30.5);
-    expect(screen.getByRole('img', { name: 'Energy curve' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Energy curve' })).toBeNull();
   });
 
-  it('shows the five traits', async () => {
-    render(AnalysisSection, { track: track(), client: fakeClient(analysed()) });
+  it('shows the energy curve and the five traits on their own for Overview', async () => {
+    render(AnalysisSection, { part: 'overview', track: track(), client: fakeClient(analysed()) });
 
-    await screen.findByText('128.00 BPM');
+    expect(await screen.findByRole('img', { name: 'Energy curve' })).toBeTruthy();
+    expect(screen.queryByText('128.00 BPM')).toBeNull();
     const names = screen.getAllByRole('meter').map((meter) => meter.getAttribute('aria-label'));
     expect(names).toEqual(['Danceability', 'Energy', 'Warmth', 'Vocal presence', 'Groove']);
   });
@@ -171,7 +177,7 @@ describe('AnalysisSection', () => {
   it('accepts and dismisses proposed cues, and a label plays from its cue', async () => {
     const client = fakeClient(analysed());
     const onaudition = vi.fn();
-    render(AnalysisSection, { track: track(), client, onaudition });
+    render(AnalysisSection, { part: 'analysis', track: track(), client, onaudition });
 
     await fireEvent.click(
       await screen.findByRole('button', { name: 'Play from Drop 1 at 0:30.5' }),
@@ -188,7 +194,7 @@ describe('AnalysisSection', () => {
   });
 
   it('shows the notes the core picked, with the grid warning set apart', async () => {
-    render(AnalysisSection, { track: track(), client: fakeClient(analysed()) });
+    render(AnalysisSection, { part: 'analysis', track: track(), client: fakeClient(analysed()) });
 
     const notes = await screen.findByRole('list', { name: 'Analysis notes' });
     const items = within(notes).getAllByRole('listitem');
@@ -198,7 +204,11 @@ describe('AnalysisSection', () => {
   });
 
   it('keeps Details closed until opened, and remembers the choice', async () => {
-    const first = render(AnalysisSection, { track: track(), client: fakeClient(analysed()) });
+    const first = render(AnalysisSection, {
+      part: 'analysis',
+      track: track(),
+      client: fakeClient(analysed()),
+    });
 
     const toggle = await screen.findByRole('button', { name: 'Details' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -209,7 +219,7 @@ describe('AnalysisSection', () => {
     expect(screen.getByText('9.5 dB')).toBeTruthy();
     first.unmount();
 
-    render(AnalysisSection, { track: track(), client: fakeClient(analysed()) });
+    render(AnalysisSection, { part: 'analysis', track: track(), client: fakeClient(analysed()) });
     expect(
       (await screen.findByRole('button', { name: 'Details' })).getAttribute('aria-expanded'),
     ).toBe('true');
@@ -229,7 +239,7 @@ describe('AnalysisSection', () => {
       progress: { kind: 'idle' },
     };
     const client = fakeClient(empty);
-    render(AnalysisSection, { track: track({ analysed: false }), client });
+    render(AnalysisSection, { part: 'analysis', track: track({ analysed: false }), client });
 
     expect(await screen.findByText('Not analysed yet')).toBeTruthy();
     expect(screen.queryByText(/BPM/)).toBeNull();
@@ -254,6 +264,7 @@ describe('AnalysisSection', () => {
     });
     const client = fakeClient(empty);
     const view = render(AnalysisSection, {
+      part: 'analysis',
       track: track({ analysed: false }),
       client,
       analysisActivity: '3:queued::',
