@@ -88,6 +88,7 @@ const text: Record<string, (track: LibraryTrack) => string> = {
   bit_depth: (track) => (track.audio?.bit_depth ? `${track.audio.bit_depth}-bit` : ''),
   channels: (track) => channels(track.audio?.channels),
   quality: (track) => track.quality?.label ?? '',
+  ready: (track) => track.ready.label,
   file_size: (track) => fileSize(track.size_bytes),
   added: (track) => date(track.added_ms),
   modified: (track) => date(track.modified_ms),
@@ -118,6 +119,7 @@ const raw: Record<string, (track: LibraryTrack) => string | null | undefined> = 
   key: (track) => track.key?.camelot,
   format: (track) => track.format,
   quality: (track) => track.quality?.kind,
+  ready: (track) => track.ready.status,
   'tag:album_artist': (track) => track.album_artist,
   'tag:track_number': (track) => track.track_number,
   'tag:subgenre': (track) => track.subgenre,
@@ -207,9 +209,9 @@ export function tableWidth(
 }
 
 /**
- * The columns that fit in `width`, giving way in the core's drop order: the last picked first.
- * Energy goes first below 820 px. The other default columns never drop, so a table narrower than
- * them scrolls instead.
+ * The columns that fit in `width`. Energy goes first, and always below 820 px, so it never costs
+ * the user a column they picked. Then the core's drop order: the last picked first. The other
+ * default columns never drop, so a table narrower than them scrolls instead.
  */
 export function fitColumns(
   layout: LibraryTableLayout,
@@ -220,7 +222,7 @@ export function fitColumns(
   const hidden: TableColumn[] = [];
   if (width <= 0) return { shown, hidden };
   const energy = shown.find((column) => column.id === 'energy');
-  if (energy && width < ENERGY_DROPS_BELOW_PX) {
+  if (energy && (width < ENERGY_DROPS_BELOW_PX || tableWidth(shown, live) > width)) {
     hidden.push(energy);
     shown = shown.filter((column) => column !== energy);
   }

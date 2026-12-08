@@ -4,6 +4,7 @@ import type { TrackAudio } from "./TrackAudio";
 import type { TrackCollection } from "./TrackCollection";
 import type { TrackKey } from "./TrackKey";
 import type { TrackQualityFlag } from "./TrackQualityFlag";
+import type { TrackReady } from "./TrackReady";
 
 /**
  * One track as the library table and the inspector show it.
@@ -44,7 +45,7 @@ bpm_source: TagProvenance, key_source: TagProvenance,
 /**
  * Every analyser has been through the track's recording.
  */
-analysed: boolean, 
+analysed: boolean, ready: TrackReady, 
 /**
  * The analysed energy as a meter level from 1 to 5.
  */

@@ -54,6 +54,8 @@ fn filters_on_the_synthetic_library() {
         &["format flac, wav"],
         &["key 8A, 9A"],
         &["format not mp3"],
+        &["not ready"],
+        &["needs tags"],
         &["path contains deep"],
         &["missing genre", "bitrate < 320", "format mp3"],
         &["bpm 120-130", "has label", "genre not techno"],

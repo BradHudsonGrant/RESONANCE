@@ -41,6 +41,8 @@ pub enum TrackSortField {
     Channels,
     FileSize,
     Modified,
+    /// What the track still needs, worst first.
+    Ready,
     /// By source folder, then by the file's path inside it.
     Path,
     /// A tag with no column of its own, read from the tag value index.

@@ -67,6 +67,7 @@ impl Timeline {
 
     fn edit_in_track_time(&self, edit: BeatGridEdit) -> GridEdit {
         match edit {
+            BeatGridEdit::Confirm => GridEdit::Confirm,
             BeatGridEdit::Shift { delta_ms } => GridEdit::Shift {
                 delta_ms: delta_ms * self.alignment.tempo_ratio(),
             },

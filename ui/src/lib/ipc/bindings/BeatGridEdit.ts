@@ -4,4 +4,4 @@
  * One beat-grid correction. Times are in seconds of the track's file, as its waveform and the
  * preview show them.
  */
-export type BeatGridEdit = { "kind": "shift", delta_ms: number, } | { "kind": "halve" } | { "kind": "double" } | { "kind": "set_downbeat", at_s: number, } | { "kind": "tap_tempo", taps_s: Array<number>, } | { "kind": "add_warp_marker", at_s: number, } | { "kind": "move_warp_marker", beat: number, to_s: number, };
+export type BeatGridEdit = { "kind": "confirm" } | { "kind": "shift", delta_ms: number, } | { "kind": "halve" } | { "kind": "double" } | { "kind": "set_downbeat", at_s: number, } | { "kind": "tap_tempo", taps_s: Array<number>, } | { "kind": "add_warp_marker", at_s: number, } | { "kind": "move_warp_marker", beat: number, to_s: number, };

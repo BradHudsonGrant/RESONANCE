@@ -347,7 +347,7 @@ pub fn grid_confidence(evidence: GridEvidence) -> f32 {
     confidence as f32
 }
 
-/// Whether Prep should ask the user to check a track's grid. A grid the user confirmed never
+/// Whether the user is asked to check a track's grid. A grid the user confirmed never
 /// needs it.
 pub fn needs_grid_check(provenance: AnalysisProvenance) -> bool {
     match provenance {

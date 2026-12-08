@@ -85,7 +85,7 @@ function analysed(overrides: Partial<TrackAnalysis> = {}): TrackAnalysis {
     },
     proposed_cues: [cue(4, 'Mix-in', 0.5, '0:00.5'), cue(5, 'Drop 1', 30.5, '0:30.5')],
     notes: [
-      { text: 'Low grid confidence — check in Prep', warning: true },
+      { text: 'Low grid confidence, check the grid', warning: true },
       { text: 'Beatless intro', warning: false },
       { text: 'Ends cold, loop offered at bar 105', warning: false },
     ],
@@ -129,7 +129,7 @@ describe('AnalysisSection', () => {
     // A weak key is drawn muted, as a guess.
     expect(keyValue.closest('.value')?.classList.contains('low')).toBe(true);
     expect(screen.getByText('+15 cents')).toBeTruthy();
-    expect(screen.getByText('Analysed')).toBeTruthy();
+    expect(screen.queryByText('Not analysed yet')).toBeNull();
   });
 
   it('draws a grid the user confirmed with a tick, not a confidence', async () => {
@@ -231,7 +231,7 @@ describe('AnalysisSection', () => {
     const client = fakeClient(empty);
     render(AnalysisSection, { track: track({ analysed: false }), client });
 
-    expect(await screen.findByText('Unanalysed')).toBeTruthy();
+    expect(await screen.findByText('Not analysed yet')).toBeTruthy();
     expect(screen.queryByText(/BPM/)).toBeNull();
     expect(screen.queryByRole('group', { name: 'Phrases' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import Button from '../design/Button.svelte';
   import { menuAnchor, type MenuAnchor, type MenuItem } from '../design/context-menu';
   import ContextMenu from '../design/ContextMenu.svelte';
@@ -12,6 +13,7 @@
   import Tooltip from '../design/Tooltip.svelte';
   import { artworkUrl } from '../ipc/artwork';
   import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { ReadyStatusName } from '../ipc/bindings/ReadyStatusName';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
   import type { TrackArtwork } from '../ipc/bindings/TrackArtwork';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
@@ -47,6 +49,10 @@
     onclose: () => void;
     onpreview?: (track: LibraryTrack) => void;
     onrelink?: (track: LibraryTrack) => void;
+    /** Opens what fixes the track's Ready status. */
+    onfix?: (track: LibraryTrack) => void;
+    /** The status whose fix was asked for. Its section scrolls into view. */
+    fixing?: { status: ReadyStatusName } | null;
     /** Replaces the track's file with a better copy. */
     onreplace?: (track: LibraryTrack) => void;
     onopeninprep?: (track: LibraryTrack) => void;
@@ -86,6 +92,8 @@
     onclose,
     onpreview,
     onrelink,
+    onfix,
+    fixing = null,
     onreplace,
     onopeninprep,
     onidentifyonline,
@@ -103,6 +111,13 @@
     copies = null,
     menuActions = {},
   }: Props = $props();
+
+  /** Brings a section into view when it holds the fix for one of `statuses`. */
+  function fixes(...statuses: ReadyStatusName[]): Attachment<HTMLElement> {
+    return (section) => {
+      if (fixing && statuses.includes(fixing.status)) section.scrollIntoView({ block: 'nearest' });
+    };
+  }
 
   const related = $derived(
     copies && track && copies.track_id === track.id
@@ -329,12 +344,19 @@
             </div>
           </div>
           <p class={['artist', { unknown: !track.artist }]}>{track.artist ?? 'No artist tag'}</p>
-          <p class="format numeric">{audioSummary(track.format, track.audio)}</p>
+          <div class="state">
+            {#if track.ready.status === 'ready'}
+              <DataTag label={track.ready.label} leadingIcon="check" />
+            {:else if !isMissing}
+              <Button size="sm" onclick={() => track && onfix?.(track)}>{track.ready.label}</Button>
+            {/if}
+            <p class="format numeric">{audioSummary(track.format, track.audio)}</p>
+          </div>
         </div>
       </div>
 
       {#if !isMissing && (onopeninprep || onidentifyonline)}
-        <div class="prep-actions">
+        <div class="prep-actions" {@attach fixes('needs_tags')}>
           {#if onopeninprep}
             <Button size="sm" onclick={() => track && onopeninprep(track)}>
               <Icon name="prep" size="xs" />
@@ -450,35 +472,39 @@
       {#if analysisClient}
         <ModularDivider />
 
-        <AnalysisSection
-          {track}
-          client={analysisClient}
-          {analysisActivity}
-          onaudition={isMissing
-            ? undefined
-            : (seconds) => track && onaudition?.(track, Math.round(seconds * 1000))}
-        />
+        <div {@attach fixes('needs_analysis')}>
+          <AnalysisSection
+            {track}
+            client={analysisClient}
+            {analysisActivity}
+            onaudition={isMissing
+              ? undefined
+              : (seconds) => track && onaudition?.(track, Math.round(seconds * 1000))}
+          />
+        </div>
       {/if}
 
       {#if gridClient && !isMissing}
         <ModularDivider />
 
-        <GridEditor
-          trackId={track.id}
-          client={gridClient}
-          previewing={isPreviewTrack}
-          playing={isPreviewPlaying}
-          positionMs={isPreviewTrack ? previewPositionMs : 0}
-          onseek={onpreviewseek}
-          analysed={track.analysed}
-          {analysisActivity}
-        />
+        <div {@attach fixes('check_grid')}>
+          <GridEditor
+            trackId={track.id}
+            client={gridClient}
+            previewing={isPreviewTrack}
+            playing={isPreviewPlaying}
+            positionMs={isPreviewTrack ? previewPositionMs : 0}
+            onseek={onpreviewseek}
+            analysed={track.analysed}
+            {analysisActivity}
+          />
+        </div>
       {/if}
 
       {#if checked?.checked}
         <ModularDivider />
 
-        <section class="quality" aria-label="Quality">
+        <section class="quality" aria-label="Quality" {@attach fixes('quality_problem')}>
           <MonoLabel text="Quality" size="xs" tone="muted" />
           <div class="detail-row quality-levels">
             {#each qualityRow(checked) as cell (cell.label)}
@@ -507,7 +533,7 @@
       {#if related}
         <ModularDivider />
 
-        <section class="copies" aria-label="Copies and versions">
+        <section class="copies" aria-label="Copies and versions" {@attach fixes('duplicate')}>
           <CopiesAndVersions copies={related} />
         </section>
       {/if}
@@ -775,9 +801,17 @@
     color: var(--color-muted);
   }
 
+  .state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+    margin-top: auto;
+  }
+
   .format {
-    margin: auto 0 0;
-    padding-bottom: var(--space-0-5);
+    margin: 0;
     color: var(--color-text-2);
     font-size: var(--text-sm);
     line-height: var(--leading-mono);

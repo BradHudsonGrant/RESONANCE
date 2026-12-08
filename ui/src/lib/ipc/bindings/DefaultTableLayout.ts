@@ -87,6 +87,18 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "numeric": true,
       "sortable": true,
       "removable": true
+    },
+    {
+      "id": "ready",
+      "label": "Ready",
+      "group": "track",
+      "shown": true,
+      "width_px": null,
+      "default_width_px": 112,
+      "floor_width_px": 112,
+      "numeric": false,
+      "sortable": true,
+      "removable": true
     }
   ],
   "available": [
@@ -160,6 +172,18 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "floor_width_px": 54,
       "numeric": false,
       "sortable": false,
+      "removable": true
+    },
+    {
+      "id": "ready",
+      "label": "Ready",
+      "group": "track",
+      "shown": true,
+      "width_px": null,
+      "default_width_px": 112,
+      "floor_width_px": 112,
+      "numeric": false,
+      "sortable": true,
       "removable": true
     },
     {

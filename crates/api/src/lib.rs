@@ -38,8 +38,9 @@ use std::time::Duration;
 
 use command::{
     AppInfo, FavouriteState, IdentifyReport, KeptTrackPage, LibraryFacets, LibraryTrack, MixDeck,
-    MixDeckState, MixDevice, MixState, PreviewState, Request, Response, ScanReport, TagProvenance,
-    TrackAudio, TrackCollection, TrackFilterPill, TrackKey, TrackPage, TrackQuery,
+    MixDeckState, MixDevice, MixState, PreviewState, ReadyStatusName, Request, Response,
+    ScanReport, TagProvenance, TrackAudio, TrackCollection, TrackFilterPill, TrackKey, TrackPage,
+    TrackQuery, TrackReady,
 };
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
@@ -47,6 +48,7 @@ use jobs::{enqueue_identify_if_needed, execute_job, scan_source_job};
 use resonance_core::analysis_stage::AnalysisStep;
 use resonance_core::key::Key;
 use resonance_core::library::{ScannedFile, TagField};
+use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{FilterPill as CoreFilterPill, TrackQuery as CoreTrackQuery};
 use resonance_core::staging::effective_tags;
 use resonance_db::{Database, TrackRow};
@@ -1062,6 +1064,21 @@ fn tag_source(row: &TrackRow, shown: &ScannedFile, field: TagField) -> TagProven
     }
 }
 
+fn track_ready(status: ReadyStatus) -> TrackReady {
+    TrackReady {
+        status: match status {
+            ReadyStatus::MissingFile => ReadyStatusName::MissingFile,
+            ReadyStatus::QualityProblem => ReadyStatusName::QualityProblem,
+            ReadyStatus::NeedsTags => ReadyStatusName::NeedsTags,
+            ReadyStatus::NeedsAnalysis => ReadyStatusName::NeedsAnalysis,
+            ReadyStatus::CheckGrid => ReadyStatusName::CheckGrid,
+            ReadyStatus::Duplicate => ReadyStatusName::Duplicate,
+            ReadyStatus::Ready => ReadyStatusName::Ready,
+        },
+        label: status.label().to_owned(),
+    }
+}
+
 pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
     let shown = shown_file(row);
     let file = &shown;
@@ -1116,6 +1133,7 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
         bpm_source: tag_source(row, file, TagField::Bpm),
         key_source: tag_source(row, file, TagField::Key),
         analysed: row.analysed,
+        ready: track_ready(row.ready),
         energy_level: row.energy_level,
     }
 }

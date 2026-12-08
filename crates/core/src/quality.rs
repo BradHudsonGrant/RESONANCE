@@ -116,6 +116,15 @@ impl QualityKind {
             Self::Transcode => "Fake lossless",
         }
     }
+
+    /// Whether the file needs replacing before it is played out. Clipping doesn't count: it is
+    /// nearly always how a loud record was mastered, so every copy of it has the same.
+    pub fn spoils_the_file(self) -> bool {
+        match self {
+            Self::Damaged | Self::Dropout | Self::Transcode => true,
+            Self::Clipping => false,
+        }
+    }
 }
 
 /// One problem found in a file, with the reason in plain words.

@@ -33,7 +33,7 @@ A DJ who already has a library in rekordbox, Serato or Engine DJ can bring its p
 
 ## Ready
 
-Ready is the only status a track has ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252)). It says in words what the track still needs, worst first: Missing file, Quality problem, Needs tags, Needs analysis, Check the grid, Duplicate. A track that needs nothing says Ready. Clicking a value opens the mode and inspector tab that fixes it. The modes filter on Ready and show its detail; nothing else in the app has a status of its own.
+Ready is the only status a track has ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252)). It says in words what the track still needs, worst first: Missing file, Quality problem, Needs tags, Needs analysis, Check the grid, Duplicate. A track that needs nothing says Ready. Clicking a value opens the mode and inspector tab that fixes it. The modes filter on Ready and show its detail; nothing else in the app has a status of its own. What counts as each is under [Ready in library.md](library.md#ready).
 
 ## Layout
 

@@ -4,9 +4,10 @@
 )]
 
 use resonance_core::library::{AudioFacts, AudioFormat, ScannedFile, TagField};
+use resonance_core::prep::PrepStage;
 use resonance_core::search::{SortDirection, TrackQuery, TrackSortField};
 use resonance_core::staging::{Proposal, ProposalStatus, Provenance, staging_diff};
-use resonance_db::{AcceptReport, Database};
+use resonance_db::{AcceptReport, Database, StoredIdentification};
 
 fn scanned(path: &str, tags: &[(TagField, &str)]) -> ScannedFile {
     ScannedFile {
@@ -364,14 +365,32 @@ fn only_a_suggestion_the_user_can_take_keeps_a_track_waiting() {
     db.store_proposals(ids[2], &[proposal(TagField::Genre, "Techno", 0.9)])
         .unwrap();
 
-    let facts = db.prep_stage_facts().unwrap();
-    assert!(facts.pending.contains(&ids[0]));
-    assert!(
-        !facts.pending.contains(&ids[1]),
+    for &track_id in &ids {
+        db.record_identification(&StoredIdentification {
+            track_id,
+            online: true,
+            confidence: Some(0.9),
+            audio_matched: true,
+            known_json: "{}".to_owned(),
+            best_json: Some("{}".to_owned()),
+            steps_json: "[]".to_owned(),
+            candidates_json: "[]".to_owned(),
+            selected_candidate: 0,
+            updated_ns: 1,
+        })
+        .unwrap();
+    }
+
+    let stages = db.prep_stages().unwrap();
+    assert_eq!(stages[&ids[0]], PrepStage::Review);
+    assert_eq!(
+        stages[&ids[1]],
+        PrepStage::Done,
         "no file holds a mix of its own"
     );
-    assert!(
-        !facts.pending.contains(&ids[2]),
+    assert_eq!(
+        stages[&ids[2]],
+        PrepStage::Done,
         "the user's own genre is kept"
     );
 }

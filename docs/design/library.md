@@ -25,11 +25,30 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 | Key      | 52 px                     | 13 px mono, in the notation chosen in Settings                      | never                                    | #52, analysed in M5       |
 | Energy   | 54 px                     | `MeterBar`, the analysed energy as a level from 1 to 5               | hides below 820 px                       | #52, analysed in M5       |
 | Time     | 56 px                     | 13 px mono, right aligned, Text 2                                   | never                                    | #52                       |
+| Ready    | 112 px                    | What the track still needs, 13 px sans, Text 2, and Ready in Muted. The whole cell opens the fix | never                                    | M6 |
 | Actions  | 56 px                     | 24 px favourite button and 24 px more button                        | never                                    | #52 for more, M2 for star |
 
-The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Below 820 px Energy goes first, and energy stays in the inspector. Every other column stays at every size.
+The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Energy goes first, always below 820 px and above it when the columns don't fit, and energy stays in the inspector. Every other column stays at every size.
 
-Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. Covers are left out while the table scrolls faster than 4 px a millisecond and load 100 ms after it slows down. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. No column says whether a track is analysed until Ready ([#252](https://github.com/BradHudsonGrant/RESONANCE/issues/252)); the Analysed and Unanalysed pills and the inspector do. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
+Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. Covers are left out while the table scrolls faster than 4 px a millisecond and load 100 ms after it slows down. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
+
+### Ready
+
+Ready is the only status a track has. The rule is in `crates/core/src/ready.rs`, and the first of these that applies shows:
+
+| Status | When | A click opens |
+| --- | --- | --- |
+| Missing file | The file is not where it was | Relink |
+| Quality problem | The quality check found damage, dropouts or fake lossless. Clipping doesn't count, because nearly half of a real library is mastered that loud and another copy is no different | Quality in the inspector |
+| Needs tags | A look-up's suggestions are waiting, the artist or title is missing, or the track was never looked up and has no genre, label or year | Look up tags in the inspector |
+| Needs analysis | Analysis hasn't been through the recording | Analysis in the inspector |
+| Check the grid | The analysed grid has under 75 % confidence, or there is no grid | The grid editor |
+| Duplicate | Another file in the library holds the same recording | Copies and versions in the inspector |
+| Ready | Nothing is left to do | Nothing, the click selects the row |
+
+A look-up that finds no label doesn't hold a track back for good. A grid that is already right is settled with Grid is right in the grid editor, and any edit to it settles it too.
+
+The column sorts worst first. Its filter takes any of the statuses, Not ready is the first starter quick filter, and `/not ready` and `/needs tags` work in the command bar. Prep's groups read the same look-up stage that Needs tags does. The status is kept per file in the database and worked out again when anything it depends on changes.
 
 A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
 
@@ -51,14 +70,14 @@ Settings has Previews, for where an auto-preview starts: the beginning, 30 % in,
 
 ## Columns
 
-The table opens with Artwork, Title, Artist, BPM, Key, Energy and Time. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
+The table opens with Artwork, Title, Artist, BPM, Key, Energy, Time and Ready. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
 
 ### Column chooser
 
 A 24 px columns button sits in the header cell above the row actions, and right-clicking anywhere on the header opens the same menu under the pointer. It is a `role="menu"` popover on Surface with a 1 px control border:
 
 - A search field at the top. Typing narrows the list by column name.
-- The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
+- The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Energy, Ready, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
 - Each column is a `menuitemcheckbox`. Title is always ticked and cannot be cleared.
 - Under the list, "Fit columns", then "Keep columns fitted" and "Wrap long text" as checkboxes, and "Reset to default", which puts back the default columns, their widths, library order, no wrap and no kept fit.
 
@@ -90,7 +109,7 @@ Wrap is off by default. Off, every row is 33 px, a value too long for its column
 
 ### Narrow tables
 
-The defaults still drop the way the track table above says. Columns the user picked give way first, the last picked first, as soon as they do not fit at their widths. When any have dropped, a "+N" mono button sits beside the columns button and opens the chooser, where each dropped column is marked "Hidden, too narrow". The columns come back in reverse order as the table widens. Nothing moves above the table, and the header keeps its height.
+The defaults still drop the way the track table above says. When the columns don't fit at their widths, Energy goes, then the columns the user picked, the last picked first. When any have dropped, a "+N" mono button sits beside the columns button and opens the chooser, where each dropped column is marked "Hidden, too narrow". The columns come back in reverse order as the table widens. Nothing moves above the table, and the header keeps its height.
 
 ## Filters
 
@@ -101,11 +120,11 @@ Any column can narrow the table, with conditions that suit what it holds. The ru
 | Text (Title, Artist, Album, Genre, Label, Catalogue number, Composer, Remixer, Mix, Comment, tags) | contains, is, is not, starts with, is any of, is none of |
 | A number (BPM, Time, Year, Bitrate, Sample rate, Bit depth, Channels, File size) | between, under, over |
 | A date (Date added, Date modified) | between, before, after |
-| A choice (Key, Format, Quality) | is any of, is none of |
+| A choice (Key, Format, Quality, Ready) | is any of, is none of |
 | Artwork | is missing, is present |
 | Path, Folder | contains, starts with |
 
-Every column that a track can lack also has "is missing" and "is present", so "No genre" and "No artwork" are one step. Quality's choices are its flags (Damaged, Clipping, Dropouts, Fake lossless), its cell shows the most serious one, and "Has quality flags" is one of the starter quick filters. "Is not" and "is none of" keep tracks that have no value, so hiding a genre never hides untagged tracks. Conditions combine with AND. One level of "any of these" groups conditions with OR, for example "No genre or no label".
+Every column that a track can lack also has "is missing" and "is present", so "No genre" and "No artwork" are one step. Quality's choices are its flags (Damaged, Clipping, Dropouts, Fake lossless), and its cell shows the most serious one. "Is not" and "is none of" keep tracks that have no value, so hiding a genre never hides untagged tracks. Conditions combine with AND. One level of "any of these" groups conditions with OR, for example "No genre or no label".
 
 ### Adding a filter
 
@@ -126,7 +145,7 @@ The bar is the pills row. It keeps the pills' height and slot, does not wrap, an
 
 Right-clicking a chip, or `Shift+F10` on it, opens its menu: Move left, Move right, Pin (on a recommended one) and Remove. `Alt+Left` and `Alt+Right` move a focused chip one place. Moving a recommended chip pins it. Removing a recommended one stops it coming back.
 
-Recommendations are on by default and come from what the user filters by most, with recent use counting for more. A new library starts with No genre, No artwork, Lossless and Under 320 kbps until real use replaces them. Settings, under Library, has "Recommend quick filters" to turn them off.
+Recommendations are on by default and come from what the user filters by most, with recent use counting for more. A new library starts with Not ready, No genre, No artwork, Lossless and Under 320 kbps until real use replaces them. Settings, under Library, has "Recommend quick filters" to turn them off.
 
 The match counts follow the table: while one count is on the wire only the newest waits behind it, with no timer.
 
@@ -170,12 +189,12 @@ Settings has the same template field under File names, previewing the first thre
 
 The column on the right, 420 px at the reference size, on Surface with a 1 px border on its left. It has no title bar: it opens straight into the track. Sections are split by inset 1 px dividers.
 
-- Track: 96 px artwork with 10 px corners, the title in 20 px Space Grotesk 600 and the artist in 14 px Text 2, star and more buttons on the right, then an Analysed status pill and the audio format (for example `WAV 44.1 kHz 24-bit`) in 12 px mono. The artwork is the user's picture, else the file's front cover, and a track with neither shows a still frame of the dot wave seeded from the track. The artwork is a button: it opens a picker for a JPEG or PNG, and takes one dropped on it, with a dashed control border while a file is over it. A picked picture shows at once and goes into the file with the next tag write ([ADR 0021](../adr/0021-artwork-store-and-layers.md)).
+- Track: 96 px artwork with 10 px corners, the title in 20 px Space Grotesk 600 and the artist in 14 px Text 2, star and more buttons on the right, then the Ready status, a button that opens the fix until the track is ready, and the audio format (for example `WAV 44.1 kHz 24-bit`) in 12 px mono. The artwork is the user's picture, else the file's front cover, and a track with neither shows a still frame of the dot wave seeded from the track. The artwork is a button: it opens a picker for a JPEG or PNG, and takes one dropped on it, with a dashed control border while a file is over it. A picked picture shows at once and goes into the file with the next tag write ([ADR 0021](../adr/0021-artwork-store-and-layers.md)).
 - Cover: only while a tag look-up has a release cover waiting. A 60 px thumb of it, a mono Cover label, "Release cover from MusicBrainz" (or Discogs) in 13 px Text 2, and Use cover and Skip buttons. Use cover makes it the track's picture.
 - Details: two rows of mono labels over 13 px values. BPM, Key, Time and Release, then Genre, Subgenre and Label. File facts show from #52, tags from M3, BPM and key from M5.
-- Beat grid: a mono Beat grid label with the tempo to two decimals and its provenance, then the track's waveform zoomed to 6 s around the playhead, with the grid drawn over it ([ADR 0034](../adr/0034-beat-grid-editor.md)). Dragging the lane scrolls it, or seeks while the track previews; dragging a warp marker's handle moves it. Below are nudge (5 ms, or 1 ms with Shift), 0.5x, 2x, Set downbeat, Tap, Metronome and Warp marker, and Use analysed grid once the user has corrected an analysed grid. With focus in the editor, Left and Right nudge, B sets the downbeat, minus halves, equals doubles, T taps, M toggles the metronome and W pins a warp marker; those keys stay in the editor. A track with no grid says to play it and tap along.
+- Beat grid: a mono Beat grid label with the tempo to two decimals and its provenance, then the track's waveform zoomed to 6 s around the playhead, with the grid drawn over it ([ADR 0034](../adr/0034-beat-grid-editor.md)). Dragging the lane scrolls it, or seeks while the track previews; dragging a warp marker's handle moves it. Below are nudge (5 ms, or 1 ms with Shift), 0.5x, 2x, Set downbeat, Tap, Metronome and Warp marker, then Grid is right, which keeps an analysed grid as the user's own, or Use analysed grid once the user has one. With focus in the editor, Left and Right nudge, B sets the downbeat, minus halves, equals doubles, T taps, M toggles the metronome and W pins a warp marker; those keys stay in the editor. A track with no grid says to play it and tap along.
 - Quality: once the file has been checked. A mono Quality label, then Loudness, Range and True peak as mono labels over values such as `-9.8 LUFS`. Under them each flag: its name in 13 px Text 500, Confirmed or Likely in 11 px Text 2 beside it, and the reason in 11 px Text 2 on the next line. A file with no flags says "No problems found" in Muted. Prep shows the same flags above the matches ([ADR 0025](../adr/0025-quality-checks-in-the-identity-decode.md)).
-- Analysis: one section, parts split by dividers and only the parts analysis has produced. A summary line with the tempo to two decimals and the key, each through `Provenance`, a tuning hint such as `+15 cents` when the recording sits 10 cents or more from A4 = 440 Hz, and an Analysed or Unanalysed pill; an unanalysed track has an Analyse button that queues it. A track a job will reach says Waiting to be analysed instead, and one a job is on says Analysing and the stage, such as `Analysing · Finding beats`; each result fills in as its stage finishes. Then the phrase strip (`PhraseStrip`, labels such as `Intro 16`) over the energy curve (`Waveform mode="curve"` with five time labels), both laid over the track's length so drops line up. Then the five `TraitBar` rows, the proposed cues with Accept and Dismiss (clicking a cue's name plays from it, and an accepted cue moves to the user's cues), and at most 3 notes, such as "Beatless intro" or "Ends cold, loop offered at bar 105". "Low grid confidence — check in Prep" comes first and sits in Text 500; the rest are Text 2. A Details button, closed by default and remembered, opens confidences, tuning and crest factors. The note rules, labels and thresholds live in `crates/core/src/analysis_display.rs`.
+- Analysis: one section, parts split by dividers and only the parts analysis has produced. A summary line with the tempo to two decimals and the key, each through `Provenance`, and a tuning hint such as `+15 cents` when the recording sits 10 cents or more from A4 = 440 Hz. An unanalysed track says Not analysed yet beside an Analyse button that queues it. A track a job will reach says Waiting to be analysed instead, and one a job is on says Analysing and the stage, such as `Analysing · Finding beats`; each result fills in as its stage finishes. Then the phrase strip (`PhraseStrip`, labels such as `Intro 16`) over the energy curve (`Waveform mode="curve"` with five time labels), both laid over the track's length so drops line up. Then the five `TraitBar` rows, the proposed cues with Accept and Dismiss (clicking a cue's name plays from it, and an accepted cue moves to the user's cues), and at most 3 notes, such as "Beatless intro" or "Ends cold, loop offered at bar 105". "Low grid confidence, check the grid" comes first and sits in Text 500; the rest are Text 2. A Details button, closed by default and remembered, opens confidences, tuning and crest factors. The note rules, labels and thresholds live in `crates/core/src/analysis_display.rs`.
 - Copies and versions: only when the track has either. Copies lists every file of the same recording, the track's own first: how it relates (This file, Same file, Same audio, or Another encode with its match percentage) in 13 px Text, Best copy beside the one worth keeping, the format and length in 11 px mono Text 2, and the path in 11 px Muted, cut short with an ellipsis. Versions lists one file for each other cut of the song with its title and Different mix or Different length. Prep shows the same lists with a Keep this copy button on each present copy; it asks once more, naming how many other copies go to the Recycle Bin, before anything moves. Versions never get a button ([ADR 0026](../adr/0026-copies-and-versions.md)).
 - Tags: removable 26 px tags and a round add button. Editing arrives in M3.
 - Audio traits: five `TraitBar` rows (Danceability, Energy, Warmth, Vocal presence, Groove), filled by M5 and M6.

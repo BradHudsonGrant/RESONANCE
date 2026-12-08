@@ -299,6 +299,17 @@ pub enum PrepStage {
 }
 
 impl PrepStage {
+    const ALL: [Self; 4] = [Self::Review, Self::NotSearched, Self::NoMatch, Self::Done];
+
+    /// The place in the order, as the database keeps it.
+    pub fn rank(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_rank(rank: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(rank)).copied()
+    }
+
     /// Only an online match puts a track up for review. Tidy-ups read from the file alone do
     /// not: a track with nothing but those is still waiting to be searched, and the list says so.
     pub fn of(has_pending: bool, searched_online: bool, matched_online: bool) -> Self {

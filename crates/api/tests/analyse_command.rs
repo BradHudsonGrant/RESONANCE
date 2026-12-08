@@ -372,7 +372,7 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
             tone.notes
                 .first()
                 .map(|note| (note.text.as_str(), note.warning)),
-            Some(("Low grid confidence — check in Prep", true))
+            Some(("Low grid confidence, check the grid", true))
         );
     }
 

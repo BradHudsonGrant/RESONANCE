@@ -5,6 +5,7 @@ use resonance_core::columns::{LibraryColumn, generic_tag_fields, tag_sort_value}
 use resonance_core::filter::{Condition, FieldFilter, FilterTerm};
 use resonance_core::key::Key;
 use resonance_core::library::{TagField, bpm_from_tags, title_from_tags};
+use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{
     FilterPill, SortDirection, TrackQuery, TrackSortField, build_fts_match_query,
     key_filter_values, parse_year_tag,
@@ -398,6 +399,7 @@ impl Database {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<TrackRow>, DbError> {
+        self.settled()?;
         let ids = if let Some(sort) = TagSort::of(query) {
             sort.ids(&self.connection, false, offset, Some(limit))?
         } else {
@@ -414,6 +416,7 @@ impl Database {
 
     /// Primary included rows for `track_ids` indexed by `track_id`, loaded in batched queries.
     pub fn tracks_by_ids(&self, track_ids: &[i64]) -> Result<HashMap<i64, TrackRow>, DbError> {
+        self.settled()?;
         if track_ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -449,6 +452,7 @@ impl Database {
 
     /// Every included file matching `query`, in its order.
     pub fn query_asset_ids(&self, query: &TrackQuery) -> Result<Vec<i64>, DbError> {
+        self.settled()?;
         if let Some(sort) = TagSort::of(query) {
             return sort.ids(&self.connection, false, 0, None);
         }
@@ -468,6 +472,7 @@ impl Database {
         offset: u32,
         limit: Option<u32>,
     ) -> Result<Vec<i64>, DbError> {
+        self.settled()?;
         if let Some(sort) = TagSort::of(query) {
             return sort.ids(&self.connection, true, offset, limit);
         }
@@ -491,6 +496,7 @@ impl Database {
         track_id: i64,
         limit: u32,
     ) -> Result<KeptTrackRows, DbError> {
+        self.settled()?;
         let ids: Vec<i64> = if let Some(sort) = TagSort::of(query) {
             sort.ids(&self.connection, false, 0, None)?
         } else {
@@ -519,6 +525,7 @@ impl Database {
 
     /// The file Prep shows for each included track, in the view's display order.
     pub fn prep_track_ids(&self, query: &TrackQuery) -> Result<Vec<i64>, DbError> {
+        self.settled()?;
         let dedup = has_included_non_primary(&self.connection)?;
         if !dedup && let Some(sort) = TagSort::of(query) {
             return sort.ids(&self.connection, true, 0, None);
@@ -537,6 +544,7 @@ impl Database {
         offset: u32,
         limit: u32,
     ) -> Result<(u32, Vec<i64>), DbError> {
+        self.settled()?;
         let dedup = has_included_non_primary(&self.connection)?;
         if !dedup && let Some(sort) = TagSort::of(query) {
             let ids = sort.ids(&self.connection, true, offset, Some(limit))?;
@@ -575,6 +583,7 @@ impl Database {
 
     /// Number of included tracks matching `query`.
     pub fn query_track_count(&self, query: &TrackQuery) -> Result<u32, DbError> {
+        self.settled()?;
         let (sql, params) = build_query_sql(query, QueryRows::Count, false);
         let count: u32 = self
             .connection
@@ -764,6 +773,8 @@ enum FilterTarget {
     Energy,
     /// Flags in `quality_flag`.
     Quality,
+    /// The status' rank in `asset.ready`.
+    Ready,
     /// When the track came in, kept on `track`.
     Added,
 }
@@ -824,6 +835,7 @@ fn filter_target(column: LibraryColumn) -> FilterTarget {
         LibraryColumn::Waveform => FilterTarget::Waveform,
         LibraryColumn::Energy => FilterTarget::Energy,
         LibraryColumn::Quality => FilterTarget::Quality,
+        LibraryColumn::Ready => FilterTarget::Ready,
         LibraryColumn::Tag(field) => FilterTarget::Tag(field.name()),
     }
 }
@@ -915,6 +927,22 @@ fn filter_sql(filter: &FieldFilter, plain: bool, params: &mut Vec<Value>) -> Str
                 Condition::Missing => format!("NOT EXISTS ({flags})"),
                 _ => format!("EXISTS ({flags})"),
             }
+        }
+        FilterTarget::Ready => {
+            let (values, test) = match &filter.condition {
+                Condition::AnyOf(values) => (values, "IN"),
+                Condition::NoneOf(values) => (values, "NOT IN"),
+                // Every track has a status, and the core offers nothing else for it.
+                _ => return "1".to_owned(),
+            };
+            let ranks = values
+                .iter()
+                .filter_map(|name| ReadyStatus::from_name(name))
+                .map(|status| status.rank().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let column = if plain { "+asset.ready" } else { "asset.ready" };
+            format!("{column} {test} ({ranks})")
         }
         FilterTarget::Tag(field) => tag_filter_sql(field, &filter.condition, params),
         FilterTarget::Column {
@@ -1340,6 +1368,7 @@ fn sort_terms(
         TrackSortField::Channels => nullable("asset.channels"),
         TrackSortField::FileSize => column("asset.size_bytes"),
         TrackSortField::Modified => column("asset.modified_ns"),
+        TrackSortField::Ready => column("asset.ready"),
         TrackSortField::Tag(tag) => {
             let slot = bind_param(params, Value::Text(tag.name().to_owned()));
             nullable(&format!(
@@ -1473,7 +1502,8 @@ pub(crate) fn load_tracks_by_ids(
         "SELECT asset.id, asset.track_id, source.folder, asset.path, asset.size_bytes,
                 asset.modified_ns, asset.format, asset.duration_ms, asset.sample_rate,
                 asset.channels, asset.bit_depth, asset.bitrate_kbps, track.favourite,
-                asset.missing_since, asset.artwork_hash, track.added_ns, {worst}, {analysis}
+                asset.missing_since, asset.artwork_hash, track.added_ns, {worst}, {analysis},
+                asset.ready, asset.tag_stage
          FROM asset
          JOIN source ON source.id = asset.source_id
          JOIN track ON track.id = asset.track_id
