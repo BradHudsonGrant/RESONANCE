@@ -241,7 +241,7 @@ fn stored_artwork(connection: &Connection, hash: &str) -> Result<Option<StoredAr
     }))
 }
 
-fn insert_artwork(tx: &Transaction<'_>, artwork: &StoredArtwork) -> Result<(), DbError> {
+pub(crate) fn insert_artwork(tx: &Transaction<'_>, artwork: &StoredArtwork) -> Result<(), DbError> {
     tx.prepare_cached("INSERT OR IGNORE INTO artwork (hash, mime, byte_len) VALUES (?1, ?2, ?3)")?
         .execute(params![artwork.hash, artwork.kind.mime(), artwork.byte_len])?;
     Ok(())

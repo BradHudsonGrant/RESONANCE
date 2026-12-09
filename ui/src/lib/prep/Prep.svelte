@@ -7,7 +7,6 @@
   import type { ActivityJob } from '../ipc/bindings/ActivityJob';
   import type { ActivitySnapshot } from '../ipc/bindings/ActivitySnapshot';
   import type { BatchTagTool } from '../ipc/bindings/BatchTagTool';
-  import type { FileTagWrite } from '../ipc/bindings/FileTagWrite';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
   import type { PrepItem } from '../ipc/bindings/PrepItem';
   import type { PrepOrderSnapshot } from '../ipc/bindings/PrepOrderSnapshot';
@@ -16,7 +15,6 @@
   import type { RenameScope } from '../ipc/bindings/RenameScope';
   import type { StoreSiteKind } from '../ipc/bindings/StoreSiteKind';
   import type { TagName } from '../ipc/bindings/TagName';
-  import type { TagWriteReport } from '../ipc/bindings/TagWriteReport';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import type { TrackQuery } from '../ipc/bindings/TrackQuery';
   import type { TrackCandidateArtwork } from '../ipc/bindings/TrackCandidateArtwork';
@@ -28,7 +26,6 @@
   import BatchTagSheet from './BatchTagSheet.svelte';
   import PrepReview from './PrepReview.svelte';
   import PrepTrackList from './PrepTrackList.svelte';
-  import WriteTagsSheet from './WriteTagsSheet.svelte';
   import { keepPlaces, nextActive, rowsToFetch } from './prep-order';
   import {
     MISSING_FIELDS,
@@ -40,7 +37,6 @@
     createSelectionSet,
     formatSaveNotice,
     formatUrlLookupNotice,
-    formatWriteNotice,
     intersectSelection,
     pruneSelection,
     reviewableFields,
@@ -64,12 +60,13 @@
     ) => Promise<PrepOrderSnapshot>;
     /** The rows for these tracks, in the order given. */
     prepItems: (trackIds: number[]) => Promise<PrepItem[]>;
+    /** Saves to the files. Null when the user decided against it on seeing the changes. */
     acceptAndWrite: (
       trackIds: number[],
       fields: TagName[] | null,
       includeArtwork: boolean,
       expectedReview?: string,
-    ) => Promise<AcceptedTagWriteReport>;
+    ) => Promise<AcceptedTagWriteReport | null>;
     skipItems: (trackIds: number[], fields: TagName[]) => Promise<AcceptedProposals>;
     selectCandidate: (trackId: number, index: number, expectedReview: string) => Promise<PrepItem>;
     useCandidateArtwork: (
@@ -86,9 +83,10 @@
     /** The store's search page for a track, or null when it has no title to search for. */
     storeSearchPage: (trackId: number, site: StoreSiteKind) => Promise<string | null>;
     previewBatchTag: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
-    applyBatchTag: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
-    previewTagWrites: (trackIds: number[]) => Promise<FileTagWrite[]>;
-    applyTagWrites: (trackIds: number[]) => Promise<TagWriteReport>;
+    applyBatchTag: (
+      trackIds: number[],
+      tool: BatchTagTool,
+    ) => Promise<AcceptedTagWriteReport | null>;
     undoOperation: (operationId: number) => Promise<UndoReport>;
     /** The track's own files, its copies and its versions. */
     trackCopies: (trackId: number) => Promise<TrackCopies>;
@@ -162,7 +160,7 @@
   let loading = $state(true);
   let loadError = $state('');
   let notice = $state('');
-  let failures = $state<TagWriteReport['failed']>([]);
+  let failures = $state<AcceptedTagWriteReport['failed']>([]);
   let busy = $state(false);
   /** What a running action is doing, shown while it holds the buttons. */
   let working = $state('');
@@ -175,7 +173,6 @@
   let storeTarget = $state<number | null>(null);
   let storePage = $state<{ trackId: number; url: string } | null>(null);
   let batchOpen = $state(false);
-  let writeOpen = $state(false);
   let toolIds = $state.raw<number[]>([]);
   let refresh = $state(0);
   let chosenCoverByTrack = $state.raw<Record<number, number>>({});
@@ -568,7 +565,8 @@
       working = '';
     }
   }
-  function recordSave(report: AcceptedTagWriteReport, track: number | null) {
+  function recordSave(report: AcceptedTagWriteReport | null, track: number | null) {
+    if (!report) return;
     failures = report.failed;
     if (report.operation_id !== null) {
       history = [...history, { operation: report.operation_id, track }];
@@ -781,7 +779,7 @@
     );
   }
   function overlayOpen() {
-    return batchOpen || writeOpen || !!document.querySelector('dialog[open], [role="menu"]');
+    return batchOpen || !!document.querySelector('dialog[open], [role="menu"]');
   }
   function onPaste(event: ClipboardEvent) {
     if (event.defaultPrevented || !current || overlayOpen() || typingIn(event.target)) return;
@@ -817,11 +815,6 @@
     const targets = await editTargets();
     toolIds = targets;
     if (toolIds.length) batchOpen = true;
-  }
-  async function showWrites() {
-    const targets = await editTargets();
-    toolIds = targets;
-    if (toolIds.length) writeOpen = true;
   }
   async function renameTargets() {
     const targets = await editTargets();
@@ -907,9 +900,6 @@
     } else if (pressed(event, 'editTags')) {
       event.preventDefault();
       void showBatch();
-    } else if (pressed(event, 'writeTags')) {
-      event.preventDefault();
-      void showWrites();
     } else if (
       pressed(event, 'previewInPrep') &&
       current &&
@@ -1137,7 +1127,6 @@
           onusestorepage={() => useStorePage(item)}
           onsearch={() => findMatch(item)}
           onedit={() => void showBatch()}
-          onwrite={() => void showWrites()}
           onrename={onrename ? () => void renameTargets() : undefined}
           onpreview={onpreview ? () => onpreview(item.track) : undefined}
           onback={backToTracks}
@@ -1162,26 +1151,9 @@
     sourceTrackTitle={current?.track.title}
     scopeLabel={toolsScopeLabel}
     client={{ preview: client.previewBatchTag, apply: client.applyBatchTag }}
-    onapplied={() => {
+    onapplied={(report) => {
       markOwnWrite();
-      notice = 'Edits saved in the library. Write them to the files with W';
-      refresh++;
-    }}
-  />
-{/if}
-{#if writeOpen}
-  <WriteTagsSheet
-    bind:open={writeOpen}
-    trackIds={toolIds}
-    scopeLabel={toolsScopeLabel}
-    client={{ preview: client.previewTagWrites, apply: client.applyTagWrites }}
-    onwritten={(result) => {
-      failures = result.failed;
-      if (result.operation_id != null) {
-        markOwnWrite();
-        history = [...history, { operation: result.operation_id, track: null }];
-      }
-      notice = formatWriteNotice(result);
+      recordSave(report, null);
       refresh++;
     }}
   />

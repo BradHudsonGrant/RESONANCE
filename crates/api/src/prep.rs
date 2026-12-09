@@ -12,7 +12,7 @@ use resonance_core::prep::{NOTICED_TAGS, PrepStage, TextCase, order_by_stage, re
 use resonance_core::staging::{dirty_file_fields, normalise_value, staging_diff, title_with_mix};
 use resonance_db::{
     BatchTagOperation, CachedArtworkSource, Database, IdentificationPass, StoredIdentification,
-    TrackArtworkState, TrackRow,
+    TrackArtworkState, TrackEdits, TrackRow,
 };
 use resonance_identify::library::{
     parse_match_evidence, parse_ranked_candidates, parse_step_reports, preview_candidate_artwork,
@@ -905,38 +905,26 @@ impl Api {
         })
     }
 
+    pub(crate) fn batch_tag_edits(
+        &self,
+        track_ids: &[i64],
+        tool: BatchTagTool,
+    ) -> Result<Vec<TrackEdits>, ApiError> {
+        let operation = convert_batch_tool(tool)?;
+        self.locked_library()
+            .batch_tag_edits(track_ids, &operation)
+            .map_err(ApiError::library_unreadable)
+    }
+
     pub(crate) fn preview_batch_tag(
         &self,
         track_ids: &[i64],
         tool: BatchTagTool,
     ) -> Result<AcceptedProposals, ApiError> {
-        let op = convert_batch_tool(tool)?;
-        let report = self
-            .locked_library()
-            .run_batch_tag_operation(track_ids, &op, true)
-            .map_err(ApiError::library_unreadable)?;
+        let edits = self.batch_tag_edits(track_ids, tool)?;
         Ok(AcceptedProposals {
-            tracks: report.tracks,
-            fields: report.fields,
-        })
-    }
-
-    pub(crate) fn apply_batch_tag(
-        &self,
-        track_ids: &[i64],
-        tool: BatchTagTool,
-    ) -> Result<AcceptedProposals, ApiError> {
-        let op = convert_batch_tool(tool)?;
-        let report = self
-            .locked_library()
-            .run_batch_tag_operation(track_ids, &op, false)
-            .map_err(ApiError::library_unreadable)?;
-        if report.fields > 0 {
-            self.library_edited();
-        }
-        Ok(AcceptedProposals {
-            tracks: report.tracks,
-            fields: report.fields,
+            tracks: edits.len() as u32,
+            fields: edits.iter().map(|(_, fields)| fields.len() as u32).sum(),
         })
     }
 }

@@ -211,20 +211,12 @@ async fn a_picture_set_over_the_socket_is_served_by_hash_with_the_token() {
     let _ = fs::remove_dir_all(&folder);
     let mut database = Database::open_in_memory().unwrap();
     database.set_artwork_folder(&folder);
-    let source = database.source("C:/Music").unwrap();
-    database
-        .record_scan(
-            source,
-            &[resonance_core::library::ScannedFile {
-                path: "One.mp3".to_owned(),
-                size_bytes: 1,
-                modified_ns: 1,
-                format: resonance_core::library::AudioFormat::Mp3,
-                audio: None,
-                tags: Vec::new(),
-            }],
-        )
+    let music = folder.join("music");
+    fs::create_dir_all(&music).unwrap();
+    Signal::tone(700.0, 1.0, -6.0, 44_100)
+        .write_flac(&music.join("One.flac"))
         .unwrap();
+    resonance_library::scan::scan(&mut database, &music, &[]).unwrap();
     let track_id = database.tracks().unwrap()[0].track_id;
     let server = Server::bind().await.unwrap();
     let address = server.address().unwrap().to_string();
@@ -238,6 +230,14 @@ async fn a_picture_set_over_the_socket_is_served_by_hash_with_the_token() {
         &mut socket,
         &json!({ "id": 1, "request": { "command": "set_track_artwork",
                  "params": { "track_id": track_id, "image_base64": "/9j/4AAQ" } } })
+        .to_string(),
+    )
+    .await;
+    assert_eq!(reply["response"]["result"]["written"], 1, "{reply}");
+    let reply = ask(
+        &mut socket,
+        &json!({ "id": 2, "request": { "command": "track_artwork",
+                 "params": { "track_id": track_id } } })
         .to_string(),
     )
     .await;
@@ -268,7 +268,7 @@ async fn a_picture_set_over_the_socket_is_served_by_hash_with_the_token() {
 
     let refused_picture = ask(
         &mut socket,
-        &json!({ "id": 2, "request": { "command": "set_track_artwork",
+        &json!({ "id": 3, "request": { "command": "set_track_artwork",
                  "params": { "track_id": track_id, "image_base64": "R0lGODlh" } } })
         .to_string(),
     )

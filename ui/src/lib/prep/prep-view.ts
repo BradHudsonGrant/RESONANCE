@@ -1,4 +1,5 @@
 import type { AcceptedTagWriteReport } from '../ipc/bindings/AcceptedTagWriteReport';
+import type { FailedTagWrite } from '../ipc/bindings/FailedTagWrite';
 import type { MatchBasis } from '../ipc/bindings/MatchBasis';
 import type { MatchCandidateSummary } from '../ipc/bindings/MatchCandidateSummary';
 import type { PrepItem } from '../ipc/bindings/PrepItem';
@@ -6,7 +7,6 @@ import type { PrepStageCounts } from '../ipc/bindings/PrepStageCounts';
 import type { PrepStageName } from '../ipc/bindings/PrepStageName';
 import type { StagedField } from '../ipc/bindings/StagedField';
 import type { TagName } from '../ipc/bindings/TagName';
-import type { TagWriteReport } from '../ipc/bindings/TagWriteReport';
 import type { TrackIdentification } from '../ipc/bindings/TrackIdentification';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
 import { formatProviderName } from './MatchEvidenceHeader.svelte';
@@ -257,7 +257,7 @@ export function rowStatus(item: PrepItem): RowStatus {
         secondary: fixes.length ? fixes : item.needs_url ? [{ words: 'Use a release link' }] : [],
       };
     case 'done':
-      return { primary: item.has_unwritten ? 'Edits not written' : 'Done', secondary: [] };
+      return { primary: 'Done', secondary: [] };
   }
 }
 export function resolveActiveCoverIndex(
@@ -310,12 +310,13 @@ export function formatSaveNotice(
   return report.failed.length ? 'Save failed' : 'No pending changes';
 }
 
-export function formatWriteNotice(report: Pick<TagWriteReport, 'written' | 'failed'>): string {
-  if (report.written > 0) return `Wrote tags to ${plural(report.written, 'file', 'files')}`;
-  if (report.failed.length > 0) {
-    return `No tags were written (${plural(report.failed.length, 'file failed', 'files failed')})`;
-  }
-  return '';
+/** Why files were left as they were: the first by name, the rest by number. */
+export function failuresText(failed: FailedTagWrite[]): string {
+  const [first] = failed;
+  if (!first) return '';
+  const name = first.path.split(/[/\\]/).at(-1);
+  const rest = failed.length - 1;
+  return `${name} was not saved: ${first.reason}${rest > 0 ? ` · ${plural(rest, 'other file', 'other files')} not saved` : ''}`;
 }
 
 export function formatUrlLookupNotice(result: TrackIdentification): string {

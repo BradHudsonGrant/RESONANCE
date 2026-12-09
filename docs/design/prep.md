@@ -46,9 +46,11 @@ The review pane answers one question first: is this the right release?
 
 A track that has not been looked up offers **Look up tags**. A track with no match offers **Look up again** and the link box.
 
-The footer holds the actions. **Save N changes** writes every suggestion, so the track leaves To review. **Skip** sets every suggestion aside. While an action runs, the line above the list says what it is doing, such as Saving and the track's title, and the buttons wait. It then says what was saved, or why nothing was. **Edit tags**, **Write edits** (when library edits are waiting for the file) and **Rename file** apply to the ticked tracks, or to this track when none are ticked. After a save, **Undo** restores the files. Activity keeps the history.
+The footer holds the actions. **Save N changes** writes every suggestion, so the track leaves To review. **Skip** sets every suggestion aside. While an action runs, the line above the list says what it is doing, such as Saving and the track's title, and the buttons wait. It then says what was saved, or why nothing was. **Edit tags** and **Rename file** apply to the ticked tracks, or to this track when none are ticked. After a save, **Undo** restores the files. Activity keeps the history.
 
-Edit tags on several tracks opens on the value box. An empty box changes nothing, and the sheet says to type a value or tick **Clear this field**. Clearing is its own choice, and the button names it: `Clear genre on 3 tracks`. The count is of tracks whose value will change, so a track that already has the value, or has nothing to clear, is left out.
+Edit tags on several tracks opens on the value box. An empty box changes nothing, and the sheet says to type a value or tick **Clear this field**. Clearing is its own choice, and the button names it: `Clear genre on 3 tracks`. The count is of tracks whose value will change, so a track that already has the value, or has nothing to clear, is left out. Apply writes the files, and Undo takes the whole edit back.
+
+With **Write changes into files** on Ask each time in Settings, every save first lists the files and what would change in each. Cancel saves nothing and keeps what was typed.
 
 If a file has changed or cannot be written, Prep lists it with the reason and keeps its suggestions waiting.
 
@@ -67,7 +69,6 @@ If a file has changed or cannot be written, Prep lists it with the reason and ke
 | `F`                    | Look up tags for the ticked tracks, or this track               |
 | `Shift+A`              | Save every suggestion for the ticked tracks                     |
 | `E` or `B`             | Edit tags                                                       |
-| `W`                    | Preview edits before writing them to the files                  |
 | `Space` on a track     | Preview it                                                      |
 | `Ctrl+Z`               | Undo the last save                                              |
 

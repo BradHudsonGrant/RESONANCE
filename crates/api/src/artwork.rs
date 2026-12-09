@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use resonance_core::artwork::decode_base64;
-use resonance_db::{ArtworkError, Database};
+use resonance_db::{ArtworkError, Database, StoredArtwork};
 use resonance_identify::provider::display_name;
 
 use crate::Api;
@@ -45,19 +45,6 @@ impl Api {
         artwork_of(&self.locked_library(), track_id)
     }
 
-    pub(crate) fn accept_proposed_artwork(&self, track_id: i64) -> Result<TrackArtwork, ApiError> {
-        let mut library = self.locked_library();
-        let accepted = library
-            .accept_proposed_artwork(track_id)
-            .map_err(ApiError::library_unreadable)?;
-        let artwork = artwork_of(&library, track_id)?;
-        drop(library);
-        if accepted {
-            self.library_edited();
-        }
-        Ok(artwork)
-    }
-
     pub(crate) fn skip_proposed_artwork(&self, track_id: i64) -> Result<TrackArtwork, ApiError> {
         let mut library = self.locked_library();
         library
@@ -66,39 +53,18 @@ impl Api {
         artwork_of(&library, track_id)
     }
 
-    /// Makes a picture the user picked or dropped the track's picture. It reaches the file the
-    /// next time the user writes tags.
-    pub(crate) fn set_track_artwork(
-        &self,
-        track_id: i64,
-        image_base64: &str,
-    ) -> Result<TrackArtwork, ApiError> {
+    /// Keeps a picture the user picked or dropped in the store, where it waits to be saved.
+    pub(crate) fn store_picture(&self, image_base64: &str) -> Result<StoredArtwork, ApiError> {
         let bytes = decode_base64(image_base64)
             .ok_or_else(|| ApiError::invalid_input("The picture did not arrive in one piece."))?;
         let store = self
             .locked_library()
             .artwork_store()
             .ok_or_else(ApiError::data_folder_unavailable)?;
-        let stored = store.put(&bytes).map_err(|error| match error {
+        store.put(&bytes).map_err(|error| match error {
             ArtworkError::Refused(refusal) => ApiError::invalid_input(refusal.message()),
             ArtworkError::Io(_) => ApiError::internal(error),
-        })?;
-        let mut library = self.locked_library();
-        let set = library
-            .set_user_artwork(track_id, &stored)
-            .map_err(ApiError::library_unreadable)?;
-        if !set {
-            return Err(ApiError::invalid_input(format!(
-                "There is no track {track_id} in the library."
-            )));
-        }
-        library
-            .clear_pending_proposed_artwork(track_id)
-            .map_err(ApiError::library_unreadable)?;
-        let artwork = artwork_of(&library, track_id)?;
-        drop(library);
-        self.library_edited();
-        Ok(artwork)
+        })
     }
 
     /// The stored picture with this hash, for the page to load. Nothing but a hash reaches the

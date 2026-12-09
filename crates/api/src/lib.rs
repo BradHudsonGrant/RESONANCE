@@ -620,9 +620,6 @@ impl Api {
             Request::TrackArtwork { track_id } => {
                 self.track_artwork(track_id).map(Response::TrackArtwork)
             }
-            Request::AcceptProposedArtwork { track_id } => self
-                .accept_proposed_artwork(track_id)
-                .map(Response::AcceptProposedArtwork),
             Request::SkipProposedArtwork { track_id } => self
                 .skip_proposed_artwork(track_id)
                 .map(Response::SkipProposedArtwork),
@@ -641,6 +638,16 @@ impl Api {
             Request::ApplyTagWrites { track_ids } => self
                 .apply_tag_writes(&track_ids)
                 .map(Response::ApplyTagWrites),
+            Request::ReviewSave { track_ids, save } => {
+                self.review_save(&track_ids, save).map(Response::ReviewSave)
+            }
+            Request::TagWriteSettings => self.tag_write_settings().map(Response::TagWriteSettings),
+            Request::SetTagWriteRule { rule } => {
+                self.set_tag_write_rule(rule).map(Response::SetTagWriteRule)
+            }
+            Request::WaitingEditsListed => self
+                .waiting_edits_listed()
+                .map(Response::WaitingEditsListed),
             Request::AcceptAndWrite {
                 track_ids,
                 fields,

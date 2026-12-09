@@ -7,13 +7,16 @@
   import SegmentedTabs from '../design/SegmentedTabs.svelte';
   import Sheet from '../design/Sheet.svelte';
   import type { AcceptedProposals } from '../ipc/bindings/AcceptedProposals';
+  import type { AcceptedTagWriteReport } from '../ipc/bindings/AcceptedTagWriteReport';
   import type { BatchTagTool } from '../ipc/bindings/BatchTagTool';
   import type { TagName } from '../ipc/bindings/TagName';
   import type { TextCaseName } from '../ipc/bindings/TextCaseName';
+  import { failuresText } from './prep-view';
 
   export interface BatchTagClient {
     preview: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
-    apply: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;
+    /** Null when the user decided against it on seeing the changes. */
+    apply: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedTagWriteReport | null>;
   }
 
   export type BatchToolTab = 'edit' | 'replace' | 'case' | 'release';
@@ -26,7 +29,7 @@
     scopeLabel: string;
     initialTab?: BatchToolTab;
     client: BatchTagClient;
-    onapplied?: (report: AcceptedProposals) => void;
+    onapplied?: (report: AcceptedTagWriteReport) => void;
   }
 
   let {
@@ -216,6 +219,11 @@
     error = null;
     try {
       const report = await client.apply(trackIds, tool);
+      if (!report) return;
+      if (report.operation_id === null && report.failed.length > 0) {
+        error = failuresText(report.failed);
+        return;
+      }
       onapplied?.(report);
       open = false;
     } catch (err) {

@@ -4,6 +4,7 @@ use resonance_core::identity::ContentHash;
 use resonance_core::library::TagField;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::artwork::insert_artwork;
 use crate::search::now_unix_ns;
 use crate::tags::{refresh_track, write_user_tag_with_dirty};
 use crate::{Database, DbError, FileStamp, StoredArtwork};
@@ -22,13 +23,24 @@ pub type AcceptedTagDecision = (TagField, String, Option<String>, bool);
 /// Per-track batch of accepted library tag decisions.
 pub type TrackTagDecisionChunk = (i64, Vec<AcceptedTagDecision>);
 
+/// Where the values being saved came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecisionSource {
+    /// Pending proposals, which the save marks as accepted. One that has changed since is refused.
+    Proposal,
+    /// The user's own values or picture.
+    Edit,
+}
+
 pub enum FileDecision<'a> {
+    /// The user values already in the library that the file does not hold yet.
     Write,
-    Accept {
-        /// Each proposed field, its proposed value, prior user value, and whether written to disk.
+    Save {
+        source: DecisionSource,
+        /// Each field, its new value, prior user value, and whether written to disk.
         fields: &'a [AcceptedTagDecision],
-        /// The proposed cover hash and the previous user cover hash.
-        cover: Option<(&'a str, Option<&'a str>)>,
+        /// The new cover and the previous user cover hash.
+        cover: Option<(&'a StoredArtwork, Option<&'a str>)>,
     },
     Undo,
 }
@@ -55,6 +67,24 @@ fn user_tag_state(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?)
+}
+
+/// Marks the proposal a saved value came from as accepted. Returns false when it is no longer
+/// the one that was reviewed.
+fn settle_proposal(
+    tx: &Transaction<'_>,
+    source: DecisionSource,
+    track: i64,
+    field: TagField,
+    value: &str,
+    now: i64,
+) -> Result<bool, DbError> {
+    Ok(source == DecisionSource::Edit
+        || tx.execute(
+            "UPDATE proposed_tag SET status='accepted', updated_ns=?4 WHERE track_id=?1
+             AND field=?2 AND value=?3 AND status='pending'",
+            params![track, field.name(), value, now],
+        )? == 1)
 }
 
 fn journal_value(
@@ -173,16 +203,16 @@ impl Database {
         let tx = self.connection.transaction()?;
         match decision {
             FileDecision::Write => {}
-            FileDecision::Accept { fields, cover } => {
+            FileDecision::Save {
+                source,
+                fields,
+                cover,
+            } => {
                 let now = now_unix_ns();
                 for (field, value, prior, dirty_on_disk) in fields {
                     let existing = user_tag_state(&tx, track, field.name())?;
                     if existing.as_ref().map(|(v, _)| v.as_str()) != prior.as_deref()
-                        || tx.execute(
-                            "UPDATE proposed_tag SET status='accepted', updated_ns=?4 WHERE track_id=?1
-                             AND field=?2 AND value=?3 AND status='pending'",
-                            params![track, field.name(), value, now],
-                        )? != 1
+                        || !settle_proposal(&tx, source, track, *field, value, now)?
                     {
                         return Err(DbError::DecisionChanged);
                     }
@@ -198,11 +228,27 @@ impl Database {
                     )?;
                     write_user_tag_with_dirty(&tx, track, *field, value, *dirty_on_disk, now)?;
                 }
-                if let Some((hash, prior)) = cover {
+                if let Some((artwork, prior)) = cover {
+                    let hash = artwork.hash.as_str();
                     let existing = user_cover_state(&tx, track)?;
-                    if existing.as_ref().map(|(h, _)| h.as_str()) != prior ||
-                        tx.execute("UPDATE proposed_artwork SET status='accepted', updated_ns=?3 WHERE track_id=?1
-                                   AND artwork_hash=?2 AND status='pending'", params![track, hash, now])? != 1 {
+                    let settled = match source {
+                        DecisionSource::Proposal => {
+                            tx.execute(
+                                "UPDATE proposed_artwork SET status='accepted', updated_ns=?3
+                             WHERE track_id=?1 AND artwork_hash=?2 AND status='pending'",
+                                params![track, hash, now],
+                            )? == 1
+                        }
+                        DecisionSource::Edit => {
+                            insert_artwork(&tx, artwork)?;
+                            tx.execute(
+                                "DELETE FROM proposed_artwork WHERE track_id=?1 AND status='pending'",
+                                [track],
+                            )?;
+                            true
+                        }
+                    };
+                    if existing.as_ref().map(|(h, _)| h.as_str()) != prior || !settled {
                         return Err(DbError::DecisionChanged);
                     }
                     let prior_dirty = existing.is_some_and(|(_, dirty)| dirty);
@@ -232,7 +278,7 @@ impl Database {
                 file.artwork,
             )?;
         }
-        if let FileDecision::Accept { fields, .. } = decision {
+        if let FileDecision::Save { fields, .. } = decision {
             for &(field, _, _, dirty_on_disk) in fields {
                 if !dirty_on_disk {
                     tx.prepare_cached(
@@ -254,11 +300,12 @@ impl Database {
         Ok(())
     }
 
-    /// Commits up to a chunk of library-only or file-matching accept decisions in one transaction,
+    /// Commits up to a chunk of library-only or file-matching decisions in one transaction,
     /// returning each track that tripped optimistic concurrency (`DecisionChanged`).
-    pub fn accept_library_decisions_chunk<E: From<DbError>>(
+    pub fn save_library_decisions_chunk<E: From<DbError>>(
         &mut self,
         operation_id: i64,
+        source: DecisionSource,
         chunk: &[TrackTagDecisionChunk],
         build_inverse: impl FnOnce(&[i64]) -> Result<String, E>,
     ) -> Result<Vec<i64>, E> {
@@ -276,14 +323,7 @@ impl Database {
             for (field, value, prior, dirty_on_disk) in fields {
                 let existing = user_tag_state(&tx, *track, field.name())?;
                 if existing.as_ref().map(|(v, _)| v.as_str()) != prior.as_deref()
-                    || tx
-                        .execute(
-                            "UPDATE proposed_tag SET status='accepted', updated_ns=?4 WHERE track_id=?1
-                             AND field=?2 AND value=?3 AND status='pending'",
-                            params![track, field.name(), value, now],
-                        )
-                        .map_err(DbError::from)?
-                        != 1
+                    || !settle_proposal(&tx, source, *track, *field, value, now)?
                 {
                     failed_conflict = true;
                     break;

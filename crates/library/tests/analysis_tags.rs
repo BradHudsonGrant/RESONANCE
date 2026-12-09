@@ -13,7 +13,7 @@ use resonance_core::library::TagField;
 use resonance_db::Database;
 use resonance_fixtures::signal::Signal;
 use resonance_library::scan::scan;
-use resonance_library::write_tags::{accept_and_write, undo_operation};
+use resonance_library::write_tags::{TagSave, save_tags, undo_operation};
 
 /// A generated file under `target/test-tmp`, never one from a real library.
 fn sandbox(name: &str) -> PathBuf {
@@ -97,11 +97,14 @@ fn accepting_the_analysed_bpm_and_key_writes_them_to_the_file_and_undo_restores_
     );
 
     let database = Mutex::new(database);
-    let report = accept_and_write(
+    let report = save_tags(
         &database,
         &[track_id],
-        Some(&[TagField::Bpm, TagField::Key]),
-        false,
+        &TagSave::Suggestions {
+            fields: Some(&[TagField::Bpm, TagField::Key]),
+            include_artwork: false,
+            expected_review: None,
+        },
     )
     .expect("accepted");
     assert_eq!(report.written, 1, "{:?}", report.failed);

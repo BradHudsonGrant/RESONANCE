@@ -33,8 +33,8 @@ use resonance_core::journal::{OperationKind, OperationState};
 use resonance_core::library::{AudioFormat, TagField};
 use resonance_core::staging::{FieldWrite, staging_diff, tag_writes};
 use resonance_db::{
-    ArtworkStore, Database, DbError, FileDecision, FileRevision, FileStamp, StoredArtwork,
-    StoredOperation, TagWriteTarget,
+    ArtworkStore, Database, DbError, DecisionSource, FileDecision, FileRevision, FileStamp,
+    StoredArtwork, StoredOperation, TagWriteTarget, TrackEdits,
 };
 use serde::{Deserialize, Serialize};
 
@@ -145,13 +145,14 @@ pub struct PlannedFile {
     pub target: TagWriteTarget,
     pub full_path: PathBuf,
     pub writes: Vec<FieldWrite>,
-    decision: Option<AcceptedFields>,
+    decision: Option<SavedFields>,
     /// Set when the file cannot be written as things stand.
     pub blocked: Option<FileProblem>,
 }
 
 #[derive(Debug)]
-struct AcceptedFields {
+struct SavedFields {
+    source: DecisionSource,
     fields: Vec<(TagField, String, Option<String>, bool)>,
     previous_cover: Option<String>,
     library_fields: u32,
@@ -216,6 +217,10 @@ struct InverseFile {
     /// Set only when the write changed the front cover.
     #[serde(default)]
     cover: Option<CoverBefore>,
+    /// The size and time the file had before. An earlier write left it that way, and undoing
+    /// this one lets that one be undone too.
+    #[serde(default)]
+    before: Option<(u64, i64)>,
     size_bytes: u64,
     modified_ns: i64,
 }
@@ -438,11 +443,27 @@ fn edit_items(tag: &mut Tag, edit: &TagEdit<'_>) -> Vec<FieldItems> {
         else {
             continue;
         };
+        // ID3v2 keeps the label and the publisher in one frame, which reads back as only one of
+        // them. Both go, or the old value would stay beside the new one.
+        let frame = key.map_key(tag.tag_type());
+        let sharing: Vec<ItemKey> = TagField::from_name(&set.field)
+            .map_or(&[][..], write_keys)
+            .iter()
+            .copied()
+            .filter(|other| *other == key || other.map_key(tag.tag_type()) == frame)
+            .collect();
+        let held = sharing
+            .iter()
+            .map(|key| tag.get_strings(*key).map(str::to_owned).collect::<Vec<_>>())
+            .find(|values| !values.is_empty())
+            .unwrap_or_default();
         prior.push(FieldItems {
-            values: tag.get_strings(key).map(str::to_owned).collect(),
+            values: held,
             ..set.clone()
         });
-        tag.remove_key(key);
+        for key in sharing {
+            tag.remove_key(key);
+        }
         for value in set.values {
             tag.push(TagItem::new(key, ItemValue::Text(value)));
         }
@@ -770,6 +791,13 @@ fn file_count(count: usize) -> String {
     }
 }
 
+fn track_count(count: usize) -> String {
+    match count {
+        1 => "1 track".to_owned(),
+        count => format!("{count} tracks"),
+    }
+}
+
 /// Writes the user's unwritten values into each file the preview lists, as one journaled
 /// operation. The database lock is held only between files, never while a file is decoded.
 pub fn apply_tag_writes(
@@ -787,139 +815,244 @@ pub fn apply_tag_writes(
     write_plans(database, planned, store)
 }
 
-/// Accepts the displayed proposals and writes just those fields to the selected files.
-pub fn accept_and_write(
-    database: &Mutex<Database>,
-    track_ids: &[i64],
-    selected: Option<&[TagField]>,
-    include_artwork: bool,
-) -> Result<TagWriteReport, TagWriteError> {
-    accept_reviewed_and_write(database, track_ids, selected, include_artwork, None)
+/// What the user asked to save on the selected tracks.
+#[derive(Debug)]
+pub enum TagSave<'a> {
+    /// Pending proposals. No `fields` takes every one the user does not already hold.
+    Suggestions {
+        fields: Option<&'a [TagField]>,
+        include_artwork: bool,
+        /// The state of the one track that was reviewed. Anything else is refused.
+        expected_review: Option<&'a str>,
+    },
+    Edits(&'a [TrackEdits]),
+    /// A picture the user picked.
+    Cover(&'a StoredArtwork),
 }
 
-pub fn accept_reviewed_and_write(
-    database: &Mutex<Database>,
+/// Works out what one save changes: the fields the file takes, the ones that stay in the
+/// library, and the values undo goes back to.
+fn plan_save(
+    mut target: TagWriteTarget,
+    source: DecisionSource,
+    chosen: Vec<(TagField, String)>,
+    user: &[(TagField, String)],
+    cover: Option<StoredArtwork>,
+    previous_cover: Option<String>,
+) -> PlannedFile {
+    target.artwork = cover;
+    let writes = filter_writable_writes(&target, tag_writes(&target.file, &chosen));
+    let mut fields = Vec::with_capacity(chosen.len());
+    let mut library_fields = 0;
+    let mut reverted_fields = 0;
+    for (field, value) in chosen {
+        let will_write = writes.iter().any(|write| write.field == field);
+        if !will_write {
+            let in_file = target
+                .file
+                .iter()
+                .find(|(held, _)| *held == field)
+                .map(|(_, held)| held.as_str());
+            let intended = (!value.is_empty()).then_some(value.as_str());
+            if written_value_matches(target.format, field, intended, in_file) {
+                reverted_fields += 1;
+            } else {
+                library_fields += 1;
+            }
+        }
+        let previous = user
+            .iter()
+            .find(|(held, _)| *held == field)
+            .map(|(_, held)| held.clone());
+        fields.push((field, value, previous, will_write));
+    }
+    let changes_file = !writes.is_empty() || target.artwork.is_some();
+    PlannedFile {
+        full_path: full_asset_path(&target.source_folder, &target.path),
+        blocked: (target.missing && changes_file).then_some(FileProblem::Missing),
+        target,
+        writes,
+        decision: Some(SavedFields {
+            source,
+            fields,
+            previous_cover,
+            library_fields,
+            reverted_fields,
+        }),
+    }
+}
+
+fn plan_suggestions(
+    library: &Database,
     track_ids: &[i64],
     selected: Option<&[TagField]>,
     include_artwork: bool,
     expected_review: Option<&str>,
-) -> Result<TagWriteReport, TagWriteError> {
-    let _operation = crate::file_operation();
+) -> Result<Vec<PlannedFile>, DbError> {
+    let mut targets = library.tag_write_targets_by_track_ids(track_ids)?;
+    let mut layers_by_track = library.tag_layers_by_track_ids(track_ids)?;
+    let mut artwork_by_track = library.artwork_states_by_track_ids(track_ids)?;
+    let mut user_covers = library.user_cover_hashes_by_track_ids(track_ids)?;
+    let identifications = if expected_review.is_some() {
+        library.identifications_by_track_ids(track_ids)?
+    } else {
+        std::collections::HashMap::new()
+    };
+
+    let mut planned = Vec::with_capacity(track_ids.len());
+    for &id in track_ids {
+        let (Some(target), Some(layers)) = (targets.remove(&id), layers_by_track.remove(&id))
+        else {
+            if expected_review.is_some() {
+                return Err(DbError::DecisionChanged);
+            }
+            continue;
+        };
+        let art_state = artwork_by_track.remove(&id).unwrap_or_default();
+        if let Some(expected) = expected_review
+            && layers.review_token(id, identifications.get(&id), &art_state) != expected
+        {
+            return Err(DbError::DecisionChanged);
+        }
+        let chosen: Vec<_> = staging_diff(&layers.file, &layers.user, &layers.proposals)
+            .into_iter()
+            .filter(|diff| {
+                diff.changes()
+                    && selected.map_or(!diff.locked_by_user, |names| names.contains(&diff.field))
+            })
+            .filter_map(|diff| Some((diff.field, diff.proposal?.proposal.value)))
+            .collect();
+        let has_any_cover = art_state.shown.is_some();
+        let cover = (include_artwork && (selected.is_some() || !has_any_cover))
+            .then_some(art_state.proposed)
+            .flatten()
+            .filter(|proposed| proposed.pending)
+            .map(|proposed| proposed.artwork);
+        if chosen.is_empty() && cover.is_none() {
+            continue;
+        }
+        planned.push(plan_save(
+            target,
+            DecisionSource::Proposal,
+            chosen,
+            &layers.user,
+            cover,
+            user_covers.remove(&id),
+        ));
+    }
+    Ok(planned)
+}
+
+fn plan_edits(library: &Database, edits: &[TrackEdits]) -> Result<Vec<PlannedFile>, DbError> {
+    let track_ids: Vec<i64> = edits.iter().map(|(track_id, _)| *track_id).collect();
+    let mut targets = library.tag_write_targets_by_track_ids(&track_ids)?;
+    let mut layers_by_track = library.tag_layers_by_track_ids(&track_ids)?;
+    Ok(edits
+        .iter()
+        .filter_map(|(id, chosen)| {
+            let target = targets.remove(id)?;
+            let user = layers_by_track.remove(id)?.user;
+            Some(plan_save(
+                target,
+                DecisionSource::Edit,
+                chosen.clone(),
+                &user,
+                None,
+                None,
+            ))
+        })
+        .collect())
+}
+
+fn plan_cover(
+    library: &Database,
+    track_ids: &[i64],
+    picture: &StoredArtwork,
+) -> Result<Vec<PlannedFile>, DbError> {
+    let mut targets = library.tag_write_targets_by_track_ids(track_ids)?;
+    let mut artwork_by_track = library.artwork_states_by_track_ids(track_ids)?;
+    let mut user_covers = library.user_cover_hashes_by_track_ids(track_ids)?;
+    Ok(track_ids
+        .iter()
+        .filter_map(|id| {
+            let target = targets.remove(id)?;
+            let state = artwork_by_track.remove(id).unwrap_or_default();
+            let already_there =
+                !state.dirty_on_disk && state.shown.is_some_and(|shown| shown.hash == picture.hash);
+            (!already_there).then(|| {
+                plan_save(
+                    target,
+                    DecisionSource::Edit,
+                    Vec::new(),
+                    &[],
+                    Some(picture.clone()),
+                    user_covers.remove(id),
+                )
+            })
+        })
+        .collect())
+}
+
+fn plan_tag_save(
+    library: &Database,
+    track_ids: &[i64],
+    save: &TagSave<'_>,
+) -> Result<Vec<PlannedFile>, DbError> {
     let mut seen = HashSet::with_capacity(track_ids.len());
     let unique_ids: Vec<i64> = track_ids
         .iter()
         .copied()
         .filter(|id| seen.insert(*id))
         .collect();
-    if unique_ids.is_empty() {
-        return Ok(TagWriteReport::default());
+    match save {
+        TagSave::Suggestions {
+            fields,
+            include_artwork,
+            expected_review,
+        } => plan_suggestions(
+            library,
+            &unique_ids,
+            *fields,
+            *include_artwork,
+            *expected_review,
+        ),
+        TagSave::Edits(edits) => plan_edits(library, edits),
+        TagSave::Cover(picture) => plan_cover(library, &unique_ids, picture),
     }
+}
 
+/// The files a save would change, the fields in each, and why a file cannot be written. Nothing
+/// on disk changes.
+pub fn preview_tag_save(
+    database: &Database,
+    track_ids: &[i64],
+    save: &TagSave<'_>,
+) -> Result<Vec<PlannedFile>, DbError> {
+    let mut planned = plan_tag_save(database, track_ids, save)?;
+    planned.retain(|file| !file.writes.is_empty() || file.target.artwork.is_some());
+    for file in &mut planned {
+        if file.blocked.is_none() {
+            file.blocked =
+                check_writable(&file.full_path, file.target.format, file.target.stamp).err();
+        }
+    }
+    Ok(planned)
+}
+
+/// Saves what the user chose in the library and in the files, as one journaled operation. A file
+/// that cannot be written keeps its values in the library as they were too.
+pub fn save_tags(
+    database: &Mutex<Database>,
+    track_ids: &[i64],
+    save: &TagSave<'_>,
+) -> Result<TagWriteReport, TagWriteError> {
+    let _operation = crate::file_operation();
     let (planned, store) = {
         let library = locked(database);
-        let mut targets = library.tag_write_targets_by_track_ids(&unique_ids)?;
-        let mut layers_by_track = library.tag_layers_by_track_ids(&unique_ids)?;
-        let mut artwork_by_track = library.artwork_states_by_track_ids(&unique_ids)?;
-        let mut user_covers = library.user_cover_hashes_by_track_ids(&unique_ids)?;
-        let identifications = if expected_review.is_some() {
-            library.identifications_by_track_ids(&unique_ids)?
-        } else {
-            std::collections::HashMap::new()
-        };
-
-        let mut planned = Vec::with_capacity(unique_ids.len());
-        for &id in &unique_ids {
-            let Some(mut target) = targets.remove(&id) else {
-                if expected_review.is_some() {
-                    return Err(TagWriteError::Database(DbError::DecisionChanged));
-                }
-                continue;
-            };
-            let Some(layers) = layers_by_track.remove(&id) else {
-                if expected_review.is_some() {
-                    return Err(TagWriteError::Database(DbError::DecisionChanged));
-                }
-                continue;
-            };
-            let art_state = artwork_by_track.remove(&id).unwrap_or_default();
-            if let Some(expected) = expected_review
-                && layers.review_token(id, identifications.get(&id), &art_state) != expected
-            {
-                return Err(TagWriteError::Database(DbError::DecisionChanged));
-            }
-            let accepted: Vec<_> = staging_diff(&layers.file, &layers.user, &layers.proposals)
-                .into_iter()
-                .filter(|d| {
-                    d.changes()
-                        && selected.map_or(!d.locked_by_user, |names| names.contains(&d.field))
-                })
-                .filter_map(|d| {
-                    let previous = d.locked_by_user.then_some(d.current_value).flatten();
-                    Some((d.field, d.proposal?.proposal.value, previous))
-                })
-                .collect();
-            let previous_cover = user_covers.remove(&id);
-            let has_any_cover = art_state.shown.is_some();
-            target.artwork = if include_artwork && (selected.is_some() || !has_any_cover) {
-                art_state.proposed.filter(|p| p.pending).map(|p| p.artwork)
-            } else {
-                None
-            };
-            if accepted.is_empty() && target.artwork.is_none() {
-                continue;
-            }
-            let writable_choices: Vec<_> = accepted
-                .iter()
-                .filter(|(field, value, _)| {
-                    writable_in_format(target.format, *field, Some(value.as_str()))
-                })
-                .map(|(field, value, _)| (*field, value.clone()))
-                .collect();
-            let writes =
-                filter_writable_writes(&target, tag_writes(&target.file, &writable_choices));
-
-            let mut fields = Vec::with_capacity(accepted.len());
-            let mut library_fields = 0u32;
-            let mut reverted_fields = 0u32;
-            for (field, value, previous) in accepted {
-                let will_write = writes.iter().any(|w| w.field == field);
-                let in_file = target
-                    .file
-                    .iter()
-                    .find(|(f, _)| *f == field)
-                    .map(|(_, v)| v.as_str());
-                let matches_file =
-                    written_value_matches(target.format, field, Some(value.as_str()), in_file);
-                if !will_write {
-                    if matches_file {
-                        reverted_fields += 1;
-                    } else {
-                        library_fields += 1;
-                    }
-                }
-                fields.push((field, value, previous, will_write));
-            }
-            let full_path = full_asset_path(&target.source_folder, &target.path);
-            let changes_file = !writes.is_empty() || target.artwork.is_some();
-            let blocked = if target.missing && changes_file {
-                Some(FileProblem::Missing)
-            } else {
-                None
-            };
-            planned.push(PlannedFile {
-                target,
-                full_path,
-                writes,
-                blocked,
-                decision: Some(AcceptedFields {
-                    fields,
-                    previous_cover,
-                    library_fields,
-                    reverted_fields,
-                }),
-            });
-        }
-        (planned, library.artwork_store())
+        (
+            plan_tag_save(&library, track_ids, save)?,
+            library.artwork_store(),
+        )
     };
     write_plans(database, planned, store)
 }
@@ -971,6 +1104,17 @@ fn write_plans(
         &serde_json::to_string(&inverse)?,
     )?;
 
+    // What was asked for names the operation in the activity line and the history.
+    let saving = ready.iter().any(|file| file.decision.is_some());
+    let cover_only = ready.iter().all(|file| {
+        file.target.artwork.is_some()
+            && file
+                .decision
+                .as_ref()
+                .is_some_and(|decision| decision.fields.is_empty())
+    });
+    let mut saved_tracks = 0;
+
     let mut file_ready = Vec::new();
     let mut library_ready = Vec::new();
     for file in ready {
@@ -982,6 +1126,12 @@ fn write_plans(
     }
 
     for chunk_files in library_ready.chunks(16) {
+        let Some(source) = chunk_files
+            .iter()
+            .find_map(|file| file.decision.as_ref().map(|decision| decision.source))
+        else {
+            continue;
+        };
         let mut chunk_decisions = Vec::with_capacity(chunk_files.len());
         let mut meta_by_track: std::collections::HashMap<i64, (PathBuf, u32, u32)> =
             std::collections::HashMap::with_capacity(chunk_files.len());
@@ -1003,8 +1153,9 @@ fn write_plans(
         if chunk_decisions.is_empty() {
             continue;
         }
-        let conflicted = locked(database).accept_library_decisions_chunk(
+        let conflicted = locked(database).save_library_decisions_chunk(
             operation_id,
+            source,
             &chunk_decisions,
             |applied| {
                 inverse.library_tracks.extend_from_slice(applied);
@@ -1024,6 +1175,7 @@ fn write_plans(
         for (track_id, (_, lib_fields, rev_fields)) in meta_by_track {
             if !conflicted_set.contains(&track_id) {
                 report.operation_id = Some(operation_id);
+                saved_tracks += 1;
                 report.library_fields += lib_fields;
                 report.reverted_fields += rev_fields;
             }
@@ -1031,17 +1183,18 @@ fn write_plans(
     }
 
     for file in file_ready {
-        let decision =
-            file.decision
-                .as_ref()
-                .map_or(FileDecision::Write, |d| FileDecision::Accept {
-                    fields: &d.fields,
-                    cover: file
-                        .target
-                        .artwork
-                        .as_ref()
-                        .map(|a| (a.hash.as_str(), d.previous_cover.as_deref())),
-                });
+        let decision = file
+            .decision
+            .as_ref()
+            .map_or(FileDecision::Write, |d| FileDecision::Save {
+                source: d.source,
+                fields: &d.fields,
+                cover: file
+                    .target
+                    .artwork
+                    .as_ref()
+                    .map(|a| (a, d.previous_cover.as_deref())),
+            });
         let (library_fields, reverted_fields) = file
             .decision
             .as_ref()
@@ -1129,6 +1282,7 @@ fn write_plans(
             id3v23: done.was_v23,
             items: done.prior.items,
             cover: cover_before,
+            before: Some((file.target.stamp.size_bytes, file.target.stamp.modified_ns)),
             size_bytes: done.stamp.size_bytes,
             modified_ns: done.stamp.modified_ns,
         });
@@ -1166,25 +1320,10 @@ fn write_plans(
         report.library_fields += library_fields;
         report.reverted_fields += reverted_fields;
         report.written += 1;
+        saved_tracks += 1;
     }
 
-    let (state, summary) = match report.written {
-        0 if report.library_fields > 0 => (
-            OperationState::Applied,
-            if report.library_fields == 1 {
-                "Saved 1 library field".to_owned()
-            } else {
-                format!("Saved {} library fields", report.library_fields)
-            },
-        ),
-        0 if report.reverted_fields > 0 => (
-            OperationState::Applied,
-            if report.reverted_fields == 1 {
-                "Reverted 1 field to file tag".to_owned()
-            } else {
-                format!("Reverted {} fields to file tags", report.reverted_fields)
-            },
-        ),
+    let (state, summary) = match saved_tracks {
         0 => (
             OperationState::Failed,
             format!(
@@ -1192,13 +1331,46 @@ fn write_plans(
                 file_count(report.failed.len())
             ),
         ),
-        written => (
+        _ if !saving => (
             OperationState::Applied,
-            format!("Wrote tags to {}", file_count(written as usize)),
+            format!("Wrote tags to {}", file_count(saved_tracks)),
+        ),
+        saved => (
+            OperationState::Applied,
+            format!(
+                "Saved {} on {}",
+                if cover_only { "the cover" } else { "tags" },
+                track_count(saved)
+            ),
         ),
     };
     locked(database).finish_operation(operation_id, state, &summary)?;
     Ok(report)
+}
+
+/// An undo leaves the file as an earlier write did, but with a new size and time. That write
+/// takes them on, or it would look as if something else had changed the file since.
+fn follow_restored_file(
+    library: &mut Database,
+    asset_id: i64,
+    before: (u64, i64),
+    now: FileStamp,
+) -> Result<(), TagWriteError> {
+    for operation in library.applied_tag_writes_naming(before.1)? {
+        let mut inverse: Inverse = serde_json::from_str(&operation.inverse_json)?;
+        let mut found = false;
+        for file in &mut inverse.files {
+            if file.asset_id == asset_id && (file.size_bytes, file.modified_ns) == before {
+                file.size_bytes = now.size_bytes;
+                file.modified_ns = now.modified_ns;
+                found = true;
+            }
+        }
+        if found {
+            library.set_operation_inverse(operation.id, &serde_json::to_string(&inverse)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Puts back the tags an applied write replaced, in every file it wrote. Nothing is changed
@@ -1287,7 +1459,8 @@ pub fn undo_operation(
             tags: &done.tags,
             artwork: front_cover.as_ref(),
         };
-        locked(database).finish_tag_decision(
+        let mut library = locked(database);
+        library.finish_tag_decision(
             track_id,
             Some(revision),
             operation_id,
@@ -1295,6 +1468,10 @@ pub fn undo_operation(
             FileDecision::Undo,
             || done.copy.replace(&path, after),
         )?;
+        if let Some(before) = file.before {
+            follow_restored_file(&mut library, file.asset_id, before, done.stamp)?;
+        }
+        drop(library);
         restored += 1;
     }
 

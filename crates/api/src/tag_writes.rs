@@ -1,13 +1,16 @@
 use resonance_core::journal::{OperationKind, OperationState};
-use resonance_db::StoredOperation;
+use resonance_core::write_rule::WriteRule;
+use resonance_db::{Database, StoredOperation};
 use resonance_library::write_tags::{
-    self, PlannedFile, TagWriteError, apply_tag_writes, preview_tag_writes, undo_operation,
+    self, PlannedFile, TagWriteError, apply_tag_writes, preview_tag_save, preview_tag_writes,
+    save_tags, undo_operation,
 };
 
 use crate::Api;
 use crate::command::{
-    AcceptedTagWriteReport, FailedTagWrite, FieldChange, FileTagWrite, JournalOperation,
-    OperationKindName, OperationStateName, TagName, TagWriteReport, UndoReport,
+    AcceptedTagWriteReport, BatchTagTool, FailedTagWrite, FieldChange, FileTagWrite,
+    JournalOperation, OperationKindName, OperationStateName, SaveReview, TagName, TagSave,
+    TagWriteReport, TagWriteSettings, UndoReport, WriteRuleName,
 };
 use crate::error::ApiError;
 use crate::staging::{fields_of, tag_name};
@@ -77,6 +80,20 @@ fn api_error(error: TagWriteError) -> ApiError {
     }
 }
 
+fn described(library: &Database) -> Result<TagWriteSettings, ApiError> {
+    let settings = || {
+        Ok(TagWriteSettings {
+            rule: match library.write_rule()? {
+                WriteRule::Always => WriteRuleName::Always,
+                WriteRule::Ask => WriteRuleName::Ask,
+            },
+            waiting_tracks: library.count_unwritten_tracks()?,
+            list_waiting: library.should_list_waiting_edits()?,
+        })
+    };
+    settings().map_err(|error: resonance_db::DbError| ApiError::library_unreadable(error))
+}
+
 impl Api {
     pub(crate) fn preview_tag_writes(
         &self,
@@ -108,14 +125,113 @@ impl Api {
             ));
         }
         let fields = fields.map(fields_of);
-        let report = write_tags::accept_reviewed_and_write(
-            &self.core.library,
+        self.save(
             track_ids,
-            fields.as_deref(),
-            include_artwork,
-            expected_review,
+            &write_tags::TagSave::Suggestions {
+                fields: fields.as_deref(),
+                include_artwork,
+                expected_review,
+            },
         )
-        .map_err(api_error)?;
+    }
+
+    pub(crate) fn apply_batch_tag(
+        &self,
+        track_ids: &[i64],
+        tool: BatchTagTool,
+    ) -> Result<AcceptedTagWriteReport, ApiError> {
+        let edits = self.batch_tag_edits(track_ids, tool)?;
+        self.save(track_ids, &write_tags::TagSave::Edits(&edits))
+    }
+
+    pub(crate) fn set_track_artwork(
+        &self,
+        track_id: i64,
+        image_base64: &str,
+    ) -> Result<AcceptedTagWriteReport, ApiError> {
+        let picture = self.store_picture(image_base64)?;
+        self.save(&[track_id], &write_tags::TagSave::Cover(&picture))
+    }
+
+    /// What a save would change, when the user's rule is to see it first.
+    pub(crate) fn review_save(
+        &self,
+        track_ids: &[i64],
+        save: TagSave,
+    ) -> Result<SaveReview, ApiError> {
+        let rule = self
+            .locked_library()
+            .write_rule()
+            .map_err(ApiError::library_unreadable)?;
+        if rule == WriteRule::Always {
+            return Ok(SaveReview {
+                ask: false,
+                files: Vec::new(),
+            });
+        }
+        let preview = |save: &write_tags::TagSave<'_>| {
+            preview_tag_save(&self.locked_library(), track_ids, save)
+                .map_err(ApiError::library_unreadable)
+        };
+        let planned = match save {
+            TagSave::Suggestions {
+                fields,
+                include_artwork,
+            } => {
+                let fields = fields.as_deref().map(fields_of);
+                preview(&write_tags::TagSave::Suggestions {
+                    fields: fields.as_deref(),
+                    include_artwork,
+                    expected_review: None,
+                })
+            }
+            TagSave::Edits { tool } => {
+                let edits = self.batch_tag_edits(track_ids, tool)?;
+                preview(&write_tags::TagSave::Edits(&edits))
+            }
+            TagSave::Cover { image_base64 } => {
+                let picture = self.store_picture(&image_base64)?;
+                preview(&write_tags::TagSave::Cover(&picture))
+            }
+        }?;
+        Ok(SaveReview {
+            ask: rule.asks(planned.len()),
+            files: planned.into_iter().map(file_tag_write).collect(),
+        })
+    }
+
+    pub(crate) fn tag_write_settings(&self) -> Result<TagWriteSettings, ApiError> {
+        described(&self.locked_library())
+    }
+
+    pub(crate) fn set_tag_write_rule(
+        &self,
+        rule: WriteRuleName,
+    ) -> Result<TagWriteSettings, ApiError> {
+        let mut library = self.locked_library();
+        library
+            .save_write_rule(match rule {
+                WriteRuleName::Always => WriteRule::Always,
+                WriteRuleName::Ask => WriteRule::Ask,
+            })
+            .map_err(ApiError::library_unreadable)?;
+        described(&library)
+    }
+
+    pub(crate) fn waiting_edits_listed(&self) -> Result<TagWriteSettings, ApiError> {
+        let mut library = self.locked_library();
+        library
+            .waiting_edits_listed()
+            .map_err(ApiError::library_unreadable)?;
+        described(&library)
+    }
+
+    fn save(
+        &self,
+        track_ids: &[i64],
+        save: &write_tags::TagSave<'_>,
+    ) -> Result<AcceptedTagWriteReport, ApiError> {
+        let report = save_tags(&self.core.library, track_ids, save).map_err(api_error)?;
         Ok(AcceptedTagWriteReport {
             library_fields: report.library_fields,
             reverted_fields: report.reverted_fields,

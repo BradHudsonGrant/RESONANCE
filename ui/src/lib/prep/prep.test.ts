@@ -190,9 +190,7 @@ function makeClient(items: PrepItem[]) {
       async (_id: number, site: StoreSiteKind) => `https://${site}.com/search?q=Night+Drive`,
     ),
     previewBatchTag: vi.fn(async () => ({ tracks: 0, fields: 0 })),
-    applyBatchTag: vi.fn(async () => ({ tracks: 0, fields: 0 })),
-    previewTagWrites: vi.fn(async () => []),
-    applyTagWrites: vi.fn(async () => ({ written: 0, operation_id: null, failed: [] })),
+    applyBatchTag: vi.fn(async () => null),
     undoOperation: vi.fn(async (id: number) => ({
       restored: 1,
       operation: {
