@@ -13,7 +13,6 @@ export interface TrackMenuActions {
   moveInPlaylist?: (trackIds: number[], to: PlaylistPlace) => void;
   toggleFavourite?: (track: LibraryTrack) => void;
   lookUpTags?: (trackIds: number[]) => void;
-  openInPrep?: (trackIds: number[]) => void;
   analyse?: (trackIds: number[]) => void;
   editTags?: (trackIds: number[]) => void;
   showInFolder?: (track: LibraryTrack) => void;
@@ -98,9 +97,6 @@ export function trackMenu(
         here && actions.lookUpTags,
         one ? 'Look up tags' : `Look up tags for ${tracks(present.length)}`,
         () => actions.lookUpTags!(present),
-      ),
-      ...item(actions.openInPrep, one ? 'Open in Prep' : `Open ${tracks(count)} in Prep`, () =>
-        actions.openInPrep!(trackIds),
       ),
       ...item(here && actions.analyse, one ? 'Analyse' : `Analyse ${tracks(present.length)}`, () =>
         actions.analyse!(present),

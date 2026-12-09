@@ -28,6 +28,44 @@ The plain library is for finding and choosing tracks. Tag and Analyse mode chang
 - The action's count is of the tracks in view, so inside a playlist it works on the playlist. It is greyed out at 0.
 - The inspector moves to the mode's tab when the mode changes. A tab picked after that stays as the selection moves.
 
+### Tag mode
+
+Tag mode is where tracks get their tags. It took over from the Prep space ([#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245)), and the review of a track's matches is the inspector's Tags tab.
+
+Each track sits in one look-up stage, and the pills are the stages in the order a user works through them:
+
+| Pill | What it holds |
+| --- | --- |
+| To review | An online match's suggestions are waiting for a decision |
+| Not looked up | No look-up has run for the track. Fixes from its own tags or name may be waiting |
+| No match | A look-up ran and found nothing usable. Fixes from the file may be waiting |
+| Done | The track was matched and its suggestions have all been saved or skipped |
+
+The rule that gives a track its stage lives in `crates/core/src/prep.rs` (`PrepStage`), and the Ready status reads the same stage for Needs tags. Fixes read from a track's own tags and file name are worked out when Tag mode opens and when tracks arrive while it is open, so they show in the pills, and Save suggestions works them out for the tracks it saves.
+
+**Look up tags (N)** in the header takes every track in view not looked up yet. Look up tags in the selection actions, the row menu or `F` takes the ticked tracks, or the selected one. While a look-up runs, a strip under the pills shows how many tracks are done, with Details for the activity sheet, and the rest of the app stays usable. When it ends, the strip says how many tracks it looked up, how many are ready to review and how many found nothing, and **Show them first** puts the table on To review.
+
+A track the catalogues do not know, such as an edit sold only on Bandcamp, is looked up on the Bandcamp page its names point at: first the Bandcamp sellers that other tracks sharing its artist, remixer or mix name were matched to, then the remixer or the name in the mix, the artist, the label and the release named in the title, with the title as Bandcamp writes it in the address. An artist who sells under another name is found once one of their tracks is matched, by search or by a pasted link. Bandcamp's own search is not used: its rules for automated visitors exclude it.
+
+A title that ends in the release it came from, such as `Track [Label Vol.4]`, is searched without it, and the release becomes the album hint. A track counts as looked up once a look-up has run, even if one provider failed. The next look-up tries it again.
+
+With tracks ticked, the selection actions add **Save suggestions** (`Shift+A`), which saves every suggestion waiting on them.
+
+Rows stay where the table's sort and pill put them. A track saved while To review is on leaves the pill, and the next one takes its place under the selection.
+
+#### Keys
+
+| Key | Action |
+| --- | --- |
+| `Enter` on a row | Save every suggestion, or look the track up when nothing waits. It opens the inspector on Tags |
+| `S` | Skip the track's suggestions or fixes |
+| `F` | Look up tags for the ticked tracks, or this one |
+| `Shift+A` | Save every suggestion for the ticked tracks |
+| `E` or `B` | Edit tags for the ticked tracks, or this one |
+| `1` to `9` | Choose that match, only while the Tags tab has focus |
+
+`Enter`, `S` and `F` also work with focus in the Tags tab. `Ctrl+Z` undoes the last save, as it does any change.
+
 ## Track table
 
 A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows. Only the visible rows and a small margin are drawn, so 100,000 rows scroll within the 16 ms frame budget ([#40](https://github.com/BradHudsonGrant/RESONANCE/issues/40)). Column widths and drop rules live in `ui/src/lib/library/columns.ts`.
@@ -67,9 +105,9 @@ Ready is the only status a track has. The rule is in `crates/core/src/ready.rs`,
 
 A look-up that finds no label doesn't hold a track back for good. A grid that is already right is settled with Grid is right in the grid editor, and any edit to it settles it too.
 
-The column sorts worst first. Its filter takes any of the statuses. Not ready, Missing file and Duplicate are starter quick filters, and `/not ready` and `/needs tags` work in the command bar. Prep's groups read the same look-up stage that Needs tags does. The status is kept per file in the database and worked out again when anything it depends on changes.
+The column sorts worst first. Its filter takes any of the statuses. Not ready, Missing file and Duplicate are starter quick filters, and `/not ready` and `/needs tags` work in the command bar. Tag mode's pills read the same look-up stage that Needs tags does. The status is kept per file in the database and worked out again when anything it depends on changes.
 
-A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the Prep review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
+A BPM or key the user set carries a 10 px tick in Text 2 in the gutter to the left of the value, as `Provenance` draws a confirmed value; a value from the file is plain. The same tick marks them in the inspector, the tag review and the Mix deck headers. Where the file has no BPM or key, the column shows the analysed one in Text 2 with the 6 px hollow estimate mark in the same gutter, and sorts and filters on it. Hovering says it is analysed and not in the file yet.
 
 A selected row sits on Raised inside a 1 px control border frame with 6 px corners. Its tick box is filled in Text with a dark tick, and the 2 px accent mark sits at its left. The accent goes nowhere else on the row.
 
@@ -174,8 +212,6 @@ The match counts follow the table: while one count is on the wire only the newes
 
 Opening one puts its search, pill and filters on the table. Its name is the title and its row is marked for as long as they stay as saved; a sort doesn't count. After a change the table is Library with those filters. Going to Library from an open smart playlist clears them, and so does opening another playlist.
 
-The filter results are the hook for "Send these to Prep", which the Prep space wires in M3.
-
 ## Playlists
 
 An open playlist is the same table with a # column after the tick box: the track's place in the playlist, in 12 px mono, Text 2 and right aligned. It is 60 px wide and can't be moved, resized or hidden. It isn't in Library or in a smart playlist.
@@ -210,7 +246,7 @@ Every playlist edit can be undone: adding, removing and moving tracks, and makin
 
 ## Selection actions
 
-Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to playlist, Rename, Move to bin, Remove from the open playlist, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.
+Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to playlist, Look up tags, Save suggestions in Tag mode, Batch tags, Rename, Move to bin, Remove from the open playlist, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.
 
 - The pills stay in the layout, hidden, so the slot keeps their height.
 - Select all, `Ctrl+A` and the header box tick every track in the view, and a `Shift` range ticks every row between its ends, loaded or not. The core gives the IDs in the table's order (`track_ids`), and the actions wait until they arrive, so none runs on part of the choice.
@@ -261,9 +297,21 @@ Overview:
 
 Tags:
 
-- Open in Prep and Look up tags.
-- Cover: only while a tag look-up has a release cover waiting. A 60 px thumb of it, a mono Cover label, "Release cover from MusicBrainz" (or Discogs) in 13 px Text 2, and Use cover and Skip buttons. Use cover makes it the track's picture.
-- Album artist, Track number and Comment. The tab holds every tag, editable in place, from [#246](https://github.com/BradHudsonGrant/RESONANCE/issues/246).
+The tag review, in this order ([#246](https://github.com/BradHudsonGrant/RESONANCE/issues/246) reorders it and makes every tag editable in place):
+
+- The verdict: the match's confidence in mono and the evidence in plain words, such as whether the audio fingerprint matches, how the length compares and which providers agree. A match on names alone says to listen before saving. A track not looked up says so, with **Look up tags**; one with no match has **Look up again**. When providers were skipped for want of a key, **Provider settings** opens their section.
+- **Matches found**: every release the look-up found, numbered, each with its cover and confidence. The one in use says In use and the others Use. Choosing another, or pressing its number, updates the suggestions.
+- **Tags**: every tag a file can hold, the file's value beside the suggested one, with Missing where the file has none. Each suggestion has its own **Save**, and **Save all** takes every one. The mix is part of the title, as stores and DJ software write it. A suggestion that differs from the file only in letter case is not offered, and a value the user typed is never offered over and is marked Yours. Below 520 px of tab width only the suggested value shows.
+- **Cover**: the file's cover and each match's cover at a size worth judging. Choosing a match's cover suggests it; choosing the file's keeps it. Match covers are fetched for viewing when the track opens and are not suggested until chosen.
+- **Use a release link** takes the address of a release page and looks the track up from it. **Find on Bandcamp** and **Find on SoundCloud** open the store's search for the track, in its own window in the desktop app; when that window shows a release, **Use this page** appears under the link box. In a browser the search opens in a new tab. A release link pasted anywhere outside a text box while the tab is open, or dropped on it, is looked up for the track ([ADR 0035](../adr/0035-finding-store-pages.md)).
+- **Search details** shows what each provider returned, and links to provider settings when a key is missing.
+- The actions: **Save N changes** writes every suggestion, so the track leaves To review, and **Skip** sets every suggestion aside. **Edit tags** and **Rename file** act on the ticked tracks, or this one when none are ticked.
+
+While an action runs the buttons wait, and the [activity line](shell.md#activity-line) says what was saved, with Undo, or why nothing was. A file that has changed or cannot be written is named there with the reason, and its suggestions stay waiting. With **Write changes into files** on Ask each time in Settings, every save first lists the files and what would change in each. Cancel saves nothing.
+
+Edit tags on several tracks opens on the value box. An empty box changes nothing, and the sheet says to type a value or tick **Clear this field**. Clearing is its own choice, and the button names it: `Clear genre on 3 tracks`. The count is of tracks whose value will change. Apply writes the files, and Undo takes the whole edit back.
+
+A missing file's Tags tab says so, with Relink.
 
 Analysis, with only the parts analysis has produced. A track whose file is missing says so at the top, with Relink, in place of the grid editor. When the file goes while the editor is open, the editor says it and has Relink under the lane.
 
@@ -275,8 +323,8 @@ Analysis, with only the parts analysis has produced. A track whose file is missi
 File:
 
 - Format, such as `WAV · 44.1 kHz · 24-bit`, Size and Location. A missing file says so here, with Relink.
-- Quality: once the file has been checked. A mono Quality label, then each flag: its name in 13 px Text 500, Confirmed or Likely in 11 px Text 2 beside it, and the reason in 11 px Text 2 on the next line. A file with no flags says "No problems found" in Muted. Prep shows the same flags above the matches ([ADR 0025](../adr/0025-quality-checks-in-the-identity-decode.md)).
-- Copies and versions: only when the track has either. Copies lists every file of the same recording, the track's own first: how it relates (This file, Same file, Same audio, or Another encode with its match percentage) in 13 px Text, Best copy beside the one worth keeping, the format and length in 11 px mono Text 2, and the whole path in 11 px Muted, wrapped, because copies in one folder differ only at its end. Versions lists one file for each other cut of the song with its title and Different mix or Different length. Each present copy has Keep this one. It asks once, naming how many others go to the bin, and Move the others to bin does it. The activity line says what moved, with Undo, and the selection goes to the track the kept file belongs to. Prep shows the same lists. Versions never get a button ([ADR 0026](../adr/0026-copies-and-versions.md)).
+- Quality: once the file has been checked. A mono Quality label, then each flag: its name in 13 px Text 500, Confirmed or Likely in 11 px Text 2 beside it, and the reason in 11 px Text 2 on the next line. A file with no flags says "No problems found" in Muted ([ADR 0025](../adr/0025-quality-checks-in-the-identity-decode.md)).
+- Copies and versions: only when the track has either. Copies lists every file of the same recording, the track's own first: how it relates (This file, Same file, Same audio, or Another encode with its match percentage) in 13 px Text, Best copy beside the one worth keeping, the format and length in 11 px mono Text 2, and the whole path in 11 px Muted, wrapped, because copies in one folder differ only at its end. Versions lists one file for each other cut of the song with its title and Different mix or Different length. Each present copy has Keep this one. It asks once, naming how many others go to the bin, and Move the others to bin does it. The activity line says what moved, with Undo, and the selection goes to the track the kept file belongs to. Versions never get a button ([ADR 0026](../adr/0026-copies-and-versions.md)).
 - Replace file.
 
 Below 1280 px wide the inspector is a sheet, closed until a track is selected or I is pressed ([ux.md](ux.md#window-sizes)).

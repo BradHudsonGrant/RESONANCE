@@ -67,7 +67,8 @@
     /** Opens what fixes the track's Ready status. */
     onfix?: (track: LibraryTrack) => void;
     onreplace?: (track: LibraryTrack) => void;
-    onopeninprep?: (trackIds: number[]) => void;
+    /** Keys a mode adds on the selected row: true when the key was taken. */
+    onrowkey?: (event: KeyboardEvent, track: LibraryTrack) => boolean;
     onidentifyonline?: (trackIds: number[]) => void;
     ontogglefavourite?: (track: LibraryTrack) => void;
     /** The columns, widths, wrap and sort, kept by the core. */
@@ -111,7 +112,7 @@
     onrelink,
     onfix,
     onreplace,
-    onopeninprep,
+    onrowkey,
     onidentifyonline,
     ontogglefavourite,
     layout = new TableLayoutState(),
@@ -732,7 +733,6 @@
             moveInPlaylist: canReorder ? onmoveinplaylist : undefined,
             toggleFavourite: ontogglefavourite,
             lookUpTags: onidentifyonline,
-            openInPrep: onopeninprep,
             analyse: onanalyse,
             editTags: onbatchtag,
             showInFolder: onshowinfolder,
@@ -1034,6 +1034,11 @@
   function onkeydown(event: KeyboardEvent) {
     if (menu || playlistsOpen || columnMenuOpen) return;
     if (event.target instanceof HTMLElement && event.target.closest('.head')) return;
+    const current = selected === null ? undefined : pages.track(selected);
+    if (current && onrowkey?.(event, current)) {
+      event.preventDefault();
+      return;
+    }
     const at = selected ?? -1;
     const moves = {
       Down: at + 1,

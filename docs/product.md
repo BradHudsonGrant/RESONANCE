@@ -63,13 +63,13 @@ Playlists come in three kinds: tracks in an order the user sets, smart (a saved 
 
 The table is virtualised, with configurable columns, sort and filter on any field, an inline waveform, full keyboard navigation, and preview playback from any row.
 
-### Prep
+### Tag mode and Ready
 
-Prep is one queue for everything that needs a decision: new tracks, identification proposals, quality flags, duplicates, missing files, Organise plans, pending updates to other libraries.
+What needs a decision is found in the library itself ([ADR 0036](adr/0036-one-library-with-modes.md)). Each track has one Ready status, and its filters hold quality flags, duplicates and missing files. Library's Tag mode lists tracks by look-up stage: to review, not looked up, no match and done.
 
-Each item shows what was found, the proposed action, the confidence and the evidence. Enter accepts, S skips, E edits. "Accept everything above 90%" exists and the threshold is adjustable.
+The inspector's Tags tab shows what was found for a track, the suggestions, the confidence and the evidence. Enter saves, S skips, E edits, and Save suggestions takes every ticked track at once.
 
-Nothing in Prep blocks the rest of the app.
+Nothing in Tag mode blocks the rest of the app.
 
 ### Identify and tag
 
@@ -135,9 +135,9 @@ Every result records the analyser, its version and its parameters. The cache key
 
 User corrections are stored separately and always win. Re-analysis never deletes a correction.
 
-The analysed BPM, key and energy level are offered for the file's own tags as proposals from Analysis, with their confidence, beside online ones in the Prep review. The BPM comes from the track's grid, a corrected one over the automatic one, and is written as a whole number when the grid keeps a constant whole tempo to 0.01 BPM, else to one decimal. The key is written in the notation chosen in Settings, Camelot by default. Energy has no standard tag, so it is only proposed for the field picked in Settings (Comment or Composer), off by default. A field the user set is never proposed over, a new analysis replaces only its own pending proposals, and accepting writes through the journal, so it can be undone. Until then the table shows the analysed BPM and key as estimates where the file has none.
+The analysed BPM, key and energy level are offered for the file's own tags as proposals from Analysis, with their confidence, beside online ones in the inspector's Tags tab. The BPM comes from the track's grid, a corrected one over the automatic one, and is written as a whole number when the grid keeps a constant whole tempo to 0.01 BPM, else to one decimal. The key is written in the notation chosen in Settings, Camelot by default. Energy has no standard tag, so it is only proposed for the field picked in Settings (Comment or Composer), off by default. A field the user set is never proposed over, a new analysis replaces only its own pending proposals, and accepting writes through the journal, so it can be undone. Until then the table shows the analysed BPM and key as estimates where the file has none.
 
-Every value has a confidence. A low-confidence grid becomes a Prep item ("check grid") so it isn't trusted silently.
+Every value has a confidence. A low-confidence grid makes the track's Ready status Check the grid, so it isn't trusted silently.
 
 The grid editor has a metronome, shift, halve, double, tap, set-downbeat, and a variable grid for vinyl rips that drift.
 

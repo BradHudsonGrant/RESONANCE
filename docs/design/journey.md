@@ -1,6 +1,6 @@
 # Journey and structure
 
-This page is the target for the v0.7.0 overhaul ([ADR 0036](../adr/0036-one-library-with-modes.md)). It says what a DJ does in the app from first run to a recorded mix, where each part of that lives, and what each part is called. Where it disagrees with [ux.md](ux.md), [shell.md](shell.md), [library.md](library.md) or [prep.md](prep.md), this page wins, and the issue that builds each part brings those pages in line.
+This page is the target for the v0.7.0 overhaul ([ADR 0036](../adr/0036-one-library-with-modes.md)). It says what a DJ does in the app from first run to a recorded mix, where each part of that lives, and what each part is called. Where it disagrees with [ux.md](ux.md), [shell.md](shell.md) or [library.md](library.md), this page wins, and the issue that builds each part brings those pages in line.
 
 ## Rules
 
@@ -95,7 +95,7 @@ The modes were tried in the browser on a fresh copy of the local fixtures, again
 - **A mode's columns never drop.** On a narrow table they are the reason for the mode, so the table scrolls instead. Energy leaves the default columns and comes with Analyse mode.
 - **Finding a track by key and tempo needs no mode.** Task 5 is the plain library with `/key` and `/bpm`.
 - **The plain library keeps Favourites and Recent** as its pills until rating replaces the star ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256)) and Recently added moves to the sidebar ([#248](https://github.com/BradHudsonGrant/RESONANCE/issues/248)). Analysed and Unanalysed move to Analyse mode.
-- **The selection actions don't change with the mode yet.** Tag mode's come with [#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245).
+- **Tag mode adds one selection action**, Save suggestions, for the ticked tracks. The others stay as they are in every mode.
 - The keys are `T` for Tag and `A` for Analyse, from anywhere in Library outside a text field. The grid editor keeps `T` for tapping the tempo while it has focus.
 
 Tag mode keeps everything Prep did: the statuses and their order from `crates/core/src/prep.rs`, the look-up progress strip, Show them first, and the review keys. `1` to `9` choose a match only while the Tags tab has focus, so they never clash with the space keys.

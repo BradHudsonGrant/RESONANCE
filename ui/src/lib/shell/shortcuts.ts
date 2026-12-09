@@ -5,7 +5,7 @@
  * Keys a control answers because of its role are left to the control: arrows in a menu or a row of
  * tabs, Enter on a button, Escape in a field.
  */
-export type ShortcutGroup = 'Everywhere' | 'Library' | 'Prep' | 'Beat grid' | 'Mix';
+export type ShortcutGroup = 'Everywhere' | 'Library' | 'Tag mode' | 'Beat grid' | 'Mix';
 
 interface Shortcut {
   group: ShortcutGroup;
@@ -19,7 +19,6 @@ interface Shortcut {
 const table = {
   search: { group: 'Everywhere', does: 'Search or type a command', keys: ['Ctrl+K', '/'] },
   openLibrary: { group: 'Everywhere', does: 'Go to the library', keys: ['1', 'Ctrl+1'] },
-  openPrep: { group: 'Everywhere', does: 'Go to Prep', keys: ['2', 'Ctrl+2'] },
   inspector: { group: 'Everywhere', does: 'Show or hide the inspector', keys: ['I'] },
   sidebar: { group: 'Everywhere', does: 'Collapse or expand the sidebar', keys: ['['] },
   autoPreview: { group: 'Everywhere', does: 'Turn auto-preview on or off', keys: ['P'] },
@@ -107,40 +106,28 @@ const table = {
     keys: ['Enter'],
   },
 
-  moveInPrep: { group: 'Prep', does: 'Move between tracks', keys: ['Up', 'Down'] },
-  extendInPrep: {
-    group: 'Prep',
-    does: 'Tick tracks while moving',
-    keys: ['Shift+Up', 'Shift+Down'],
-  },
-  tickInPrep: { group: 'Prep', does: 'Tick or untick the track', keys: ['X'] },
-  tickAllInPrep: { group: 'Prep', does: 'Tick or untick every track', keys: ['Ctrl+A'] },
   saveTrack: {
-    group: 'Prep',
+    group: 'Tag mode',
     does: 'Save every suggestion, or look the track up when nothing waits',
     keys: ['Enter'],
   },
   saveTicked: {
-    group: 'Prep',
+    group: 'Tag mode',
     does: 'Save every suggestion for the ticked tracks',
     keys: ['Shift+A'],
   },
-  skipTrack: { group: 'Prep', does: 'Skip the track', keys: ['S'] },
+  skipTrack: { group: 'Tag mode', does: 'Skip the suggestions', keys: ['S'] },
+  lookUpTags: {
+    group: 'Tag mode',
+    does: 'Look up tags for the ticked tracks, or this one',
+    keys: ['F'],
+  },
+  editTags: { group: 'Tag mode', does: 'Edit tags', keys: ['E', 'B'] },
   chooseMatch: {
-    group: 'Prep',
-    does: 'Choose that match',
+    group: 'Tag mode',
+    does: 'Choose that match while the Tags tab has focus',
     keys: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
     shown: '1 to 9',
-  },
-  lookUpTags: { group: 'Prep', does: 'Look up tags', keys: ['F'] },
-  editTags: { group: 'Prep', does: 'Edit tags', keys: ['E', 'B'] },
-  previewInPrep: { group: 'Prep', does: 'Preview the focused track', keys: ['Space'] },
-  undoPrep: { group: 'Prep', does: 'Undo the last save', keys: ['Ctrl+Z'] },
-  clearFind: { group: 'Prep', does: 'Clear the text in Find', keys: ['Escape'] },
-  backToTracks: {
-    group: 'Prep',
-    does: 'Go back to the tracks in a narrow window',
-    keys: ['Escape'],
   },
 
   nudgeGrid: { group: 'Beat grid', does: 'Move the grid by 5 ms', keys: ['Left', 'Right'] },

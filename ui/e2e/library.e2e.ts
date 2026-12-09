@@ -1824,7 +1824,7 @@ test('the Rename sheet previews names from tags, renames the selection on disk a
   }
 });
 
-test('a search, a pick, a preview and a round trip through Prep need no mouse', async ({
+test('a search, a pick, a preview and a round trip through Tag mode need no mouse', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
@@ -1845,25 +1845,18 @@ test('a search, a pick, a preview and a round trip through Prep need no mouse', 
   await expect(player).toContainText('First Light');
   await page.keyboard.press('Space');
 
-  await page.keyboard.press('2');
-  await expect(page.locator('[data-active="true"] .track-name')).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  const open = page.locator('[data-active="true"] .track-name');
-  const openName = await open.textContent();
-  await page.keyboard.press('1');
+  const tagMode = page.getByRole('button', { name: 'Tag', exact: true });
+  await page.keyboard.press('t');
+  await expect(tagMode).toHaveAttribute('aria-pressed', 'true');
   await expect(table).toBeFocused();
   await expect(selectedRow).toContainText('First Light');
-  await page.keyboard.press('2');
-  await expect(open).toBeFocused();
-  await expect(open).toHaveText(openName ?? '');
-  await page.keyboard.press('1');
+  await expect(page.getByRole('tab', { name: 'Tags' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Tag review' })).toBeVisible();
+  await page.keyboard.press('t');
+  await expect(tagMode).toHaveAttribute('aria-pressed', 'false');
   await expect(table).toBeFocused();
 
   await page.keyboard.press('Control+k');
-  await expect(search).toBeFocused();
-  await page.keyboard.press('Control+2');
-  await expect(open).toBeFocused();
-  await page.keyboard.press('1');
   await expect(search).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
@@ -2027,7 +2020,7 @@ test('a large rename pauses, holds its place, resumes and finishes', async ({ pa
   }
 });
 
-test('a batch of 50 mixed files goes from untagged to tagged in Prep using the keyboard only', async ({
+test('a batch of 50 mixed files goes from untagged to tagged in Tag mode using the keyboard only', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
@@ -2124,75 +2117,54 @@ test('a batch of 50 mixed files goes from untagged to tagged in Prep using the k
     const search = page.getByRole('combobox', { name: 'Commands' });
     await search.fill('Horizon');
     await expect(page.getByText('50 tracks', { exact: true }).first()).toBeVisible();
-    await library.getByRole('checkbox', { name: 'Select all tracks' }).press('Space');
-    await page.getByRole('button', { name: 'Open in Prep' }).press('Enter');
-
-    const prep = page.getByRole('region', { name: 'Prep', exact: true });
-    const filter = prep.getByRole('combobox', { name: 'Filter tracks' });
-    await filter.focus();
-    await page.keyboard.press('Home');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await expect(filter).toHaveValue('artist');
-    // The first load of a view reads every track's filename first, which can take a few seconds.
-    await expect(prep.locator('.column .count')).toHaveText('50', { timeout: 30_000 });
-    await expect(prep.locator('.row:not(.placeholder)').first()).toBeVisible({ timeout: 30_000 });
-    const selectAll = prep.getByRole('checkbox', { name: 'Select all tracks' });
+    await page.getByRole('button', { name: 'Tag', exact: true }).press('Enter');
+    await expect(library.getByRole('columnheader', { name: 'Label' })).toBeVisible();
+    // Fixes read from the file names put every track up with an artist to save.
+    const selectAll = library.getByRole('checkbox', { name: 'Select all tracks' });
     await selectAll.press('Space');
-    await expect(prep.getByText('50 ticked')).toBeVisible();
+    const selection = page.getByRole('region', { name: 'Selected tracks' });
+    await expect(selection).toContainText('50 selected');
+    const saveSuggestions = selection.getByRole('button', { name: 'Save suggestions' });
+    await expect(saveSuggestions).toBeEnabled();
+
+    await library.focus();
+    await page.keyboard.press('ArrowDown');
+    const review = page.getByRole('region', { name: 'Tag review' });
+    const saveArtist = review.getByRole('button', { name: 'Save Artist' });
+    await expect(saveArtist).toBeVisible({ timeout: 30_000 });
     for (const [width, height] of [
       [1100, 700],
       [760, 480],
     ] as const) {
       await page.setViewportSize({ width, height });
-      const firstTrack = prep.locator('.track-name').first();
-      await expect(firstTrack).toBeInViewport();
-      await expect(page.getByRole('combobox', { name: 'Commands' })).toBeHidden();
-      if (width === 760) {
-        await expect(prep.locator('.track-name').nth(2)).toBeInViewport();
-        await page.screenshot({ path: test.info().outputPath('prep-list-760.png') });
-        await firstTrack.press('Enter');
-        await expect(prep.getByRole('button', { name: 'Back to tracks' })).toBeFocused();
-      }
-      const acceptArtist = prep.getByRole('button', { name: 'Save Artist' });
-      if (width === 760) {
-        // A short window scrolls the review; Tab reaches the suggestion and brings it into view.
-        for (
-          let step = 0;
-          step < 20 && !(await acceptArtist.evaluate((el) => el === document.activeElement));
-          step++
-        ) {
-          await page.keyboard.press('Tab');
-        }
-        await expect(acceptArtist).toBeFocused();
-      }
-      await expect(acceptArtist).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({ path: test.info().outputPath('prep-' + width + '.png') });
-      if (width === 760) {
-        await page.keyboard.press('Escape');
-        await expect(firstTrack).toBeFocused();
-      }
+      await page.screenshot({ path: test.info().outputPath('tag-mode-' + width + '.png') });
     }
     await page.setViewportSize({ width: 1586, height: 992 });
+
+    await library.focus();
     await page.keyboard.press('Shift+A');
-    await expect(prep.getByText('Saved to 50 files')).toBeVisible({ timeout: 30_000 });
-    // Saved tracks keep their places in the list, now showing the artist they were missing.
-    await expect(prep.locator('.row .artist').first()).toContainText('Kaden');
-    expect(files.every((file) => readFileSync(file).includes(id3ArtistFrame))).toBe(true);
-    await prep.getByRole('button', { name: 'Undo save' }).press('Enter');
-    await expect(prep.getByText('Restored 50 files')).toBeVisible({ timeout: 30_000 });
-    expect(files.every((file) => !readFileSync(file).includes(id3ArtistFrame))).toBe(true);
-    // The tracks stayed in the list through the save and the undo, so they are still ticked.
-    await expect(prep.getByText('50 ticked')).toBeVisible();
-    // The list reloads after an undo, and the button stays disabled until it is back. A key
-    // pressed on a disabled button goes to the page, where Enter searches the current track.
-    const saveTicked = prep.getByRole('button', { name: 'Save ticked' });
-    await expect(saveTicked).toBeEnabled();
-    await saveTicked.press('Enter');
-    await expect(prep.getByText('Saved to 50 files')).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(() => files.every((file) => readFileSync(file).includes(id3ArtistFrame)), {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    await page.keyboard.press('Control+z');
+    await expect
+      .poll(() => files.every((file) => !readFileSync(file).includes(id3ArtistFrame)), {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    // The undo puts the suggestions back, so the ticked tracks can be saved again.
+    await expect(selection).toContainText('50 selected');
+    await saveSuggestions.press('Enter');
+    await expect
+      .poll(() => files.every((file) => readFileSync(file).includes(id3ArtistFrame)), {
+        timeout: 30_000,
+      })
+      .toBe(true);
 
     // Verify all 50 mixed files on disk now hold their tags and have zero unwritten changes left.
     const verified = await page.evaluate(async () => {
@@ -2234,9 +2206,11 @@ test('a batch of 50 mixed files goes from untagged to tagged in Prep using the k
       pendingWrites: 0,
     });
 
-    // Return to Library with 1.
-    await page.keyboard.press('1');
-    await expect(page.getByRole('grid', { name: 'Tracks' })).toBeVisible();
+    await page.getByRole('button', { name: 'Tag', exact: true }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Tag', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   } finally {
     await page.evaluate(async () => {
       const socket = new WebSocket(new URL('/core', location.href));

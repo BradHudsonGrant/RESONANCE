@@ -295,23 +295,18 @@ describe('Sidebar', () => {
   };
 
   it('lists the spaces that work in order, with the active one current', () => {
-    render(Sidebar, { ...props, prepCount: 14 });
+    render(Sidebar, props);
 
-    expect(spaces.map((space) => space.name)).toEqual(['Library', 'Prep', 'Mix']);
+    expect(spaces.map((space) => space.name)).toEqual(['Library', 'Mix']);
     expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe(
       'page',
     );
     expect(screen.getByText('12,846')).toBeTruthy();
-    expect(screen.getByText('14')).toBeTruthy();
-    expect(tooltipTexts().some((text) => text?.includes('Prep · 14 pending'))).toBe(true);
   });
 
   it('opens a space that exists', async () => {
     const onSelectSpace = vi.fn();
     render(Sidebar, { ...props, onSelectSpace });
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Prep' }));
-    expect(onSelectSpace).toHaveBeenCalledWith('Prep');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Mix' }));
     expect(onSelectSpace).toHaveBeenCalledWith('Mix');
@@ -894,11 +889,8 @@ describe('App shell', () => {
     expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
   });
 
-  it('switches between Library, Prep and Mix with 1, 2 and 4', async () => {
+  it('switches between Library and Mix with 1 and 4', async () => {
     await renderApp();
-
-    await fireEvent.keyDown(window, { key: '2' });
-    expect(screen.getByRole('button', { name: 'Prep' }).getAttribute('aria-current')).toBe('page');
 
     await fireEvent.keyDown(window, { key: '4' });
     expect(screen.getByRole('button', { name: 'Mix' }).getAttribute('aria-current')).toBe('page');

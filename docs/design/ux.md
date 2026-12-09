@@ -6,14 +6,13 @@ The two concept boards are the design target, with `concept-dark.png` leading ([
 
 The v0.7.0 overhaul replaces this section and the layout below with [journey.md](journey.md) ([ADR 0036](../adr/0036-one-library-with-modes.md)). Each part changes here as its issue lands.
 
-The sidebar shows the spaces that work: Library and Prep today. Mix, Replay and Sets join it when their milestones build them. The activity line is in the middle of the top bar and Settings at its right.
+The sidebar shows the spaces that work: Library today. Prep became Library's Tag mode ([#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245)). Mix, Replay and Sets join it when their milestones build them. The activity line is in the middle of the top bar and Settings at its right.
 
 Each space is a job with a beginning and an end. Analysis, history and "intelligence" are properties of tracks and sessions, so they are shown where the track or session is shown and have no page of their own.
 
 | Space | Key | What it is for | Built in |
 | --- | --- | --- | --- |
 | Library | 1 | Every track, search and filters, with playlists listed under it in the sidebar | #51 and #52 for the shell and table, M2 for sources, search, playlists and preview |
-| Prep | 2 | Getting tracks ready to play: new tracks, identification, tags, quality checks, duplicates and missing files | M3 and M4 |
 | Sets | 3 | Building and generating sets | M10 |
 | Mix | 4 | The decks, the coach and recording | #52 restyles the spike, then M7, M8 and M12 |
 | Replay | 5 | Recorded mixes, their scores and progress over time | M9 |
@@ -24,7 +23,7 @@ Until its milestone, a space is not in the sidebar, its key does nothing and the
 | --- | --- |
 | Add folders, choose subfolders | Settings > Music folders, and the Library sidebar |
 | Browse, search, filter, playlists   | Library |
-| New tracks, identify, fix tags, quality flags, duplicates, missing files | Prep (the same tools are also on any track in Library) |
+| New tracks, identify, fix tags, quality flags, duplicates, missing files | Library in Tag mode, the inspector's Tags and File tabs, and the Ready filters |
 | Track details, grid and cue editing, replace | Inspector, expandable to a full track view |
 | Similar tracks, what mixes next | Inspector > Transition suggestions, and the Next panel in Mix |
 | Build and generate sets | Sets |
@@ -48,7 +47,7 @@ Selecting one track fills the inspector. Selecting many shows batch actions.
 |             +----------------------------------------+                   |
 | Library     |                                        | artwork, title    |
 |  playlists  |  workspace                             | details, tags     |
-| Prep        |  table / set timeline / decks / replay | audio traits      |
+|             |  table / set timeline / decks / replay | audio traits      |
 | Sets        |                                        | energy            |
 | Mix         |                                        | suggestions       |
 | Replay      |                                        |                   |
@@ -94,14 +93,14 @@ What that gives at common sizes:
 
 ## Keyboard
 
-Everything is reachable from the keyboard. `?` outside a text field opens Keyboard shortcuts, a sheet that lists every one under Everywhere, Library, Beat grid, Prep and Mix, with a search over what they do and their keys. Mix shows only where the Mix space does. Tooltips show the shortcut of the control they describe.
+Everything is reachable from the keyboard. `?` outside a text field opens Keyboard shortcuts, a sheet that lists every one under Everywhere, Library, Tag mode, Beat grid and Mix, with a search over what they do and their keys. Mix shows only where the Mix space does. Tooltips show the shortcut of the control they describe.
 
 The list is `ui/src/lib/shell/shortcuts.ts`. The key handlers, the tooltips and the sheet all read it, and a test fails when a handler reads a key that isn't in it. A shortcut answers to its exact modifiers, and `Ctrl` is also Command on a Mac. The main ones:
 
 | Key | Does |
 | --- | --- |
 | Ctrl+K, or / outside a text field | Focus the command bar |
-| 1 and 2, or Ctrl+1 and Ctrl+2 | Library and Prep. The other spaces' keys work once they are built |
+| 1, or Ctrl+1 | Library. The other spaces' keys work once they are built |
 | ? | Show every shortcut |
 | `[` | Collapse or expand the sidebar |
 | I | Show or hide the inspector |
@@ -122,7 +121,7 @@ Focus shows as a 2 px outline in the control border colour, and in the system te
 
 - No chains of modals. Anything that changes files uses one confirm sheet that shows the diff.
 - Ctrl+Z works for every journaled operation. The activity line says what was undone, and History lists past operations with an undo on each.
-- Background work never blocks. A job that needs the user becomes a Prep item.
+- Background work never blocks. A track a job needs the user for shows in a Ready filter or a Tag mode pill.
 - Every view has designed empty, loading and error states. An error says what happened and what to do next.
 - Dense by default: 33 px rows and tabular numerals. Don't swap tables for decorative cards.
 - Honour the OS settings for reduced motion, more contrast and Windows high contrast.
@@ -132,15 +131,15 @@ Focus shows as a 2 px outline in the control border colour, and in the system te
 - Measured: plain.
 - Estimated by an algorithm or model: the value with a small hollow dot. Hover shows the source, version and confidence.
 - Confirmed by the user: a small tick.
-- Low confidence: a muted value, plus a Prep item.
+- Low confidence: a muted value, and the track's Ready status asks for a check.
 
 One component does this, `Provenance.svelte`. Every data field uses it.
 
 ## Names
 
-Use plain words: Library, Prep, Sets, Mix, Replay, History, Settings, Playlists, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
+Use plain words: Library, Tag mode, Sets, Mix, Replay, History, Settings, Playlists, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
 
-Prep replaces the brief's Inbox and Replay replaces its Review ([#49](https://github.com/BradHudsonGrant/RESONANCE/issues/49)). The boards' own navigation names, such as Discover, Transitions, Set Builder, Practice, Listen and Explore, are not used.
+Tag mode replaces the brief's Inbox, by way of Prep, and Replay replaces its Review ([#49](https://github.com/BradHudsonGrant/RESONANCE/issues/49)). The boards' own navigation names, such as Discover, Transitions, Set Builder, Practice, Listen and Explore, are not used.
 
 Inbox and Review are retired as names. So are the names from the old chats: Job Orchestrator, Disk Steward, Sonic Constellations, Anchor, Catalyst, Intelligence.
 
