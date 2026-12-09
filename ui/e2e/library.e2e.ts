@@ -574,9 +574,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await chooser.click();
   await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
   await page.keyboard.press('Escape');
-  await expect
-    .poll(order)
-    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'ready']);
+  await expect.poll(order).toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'ready']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
