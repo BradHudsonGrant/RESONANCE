@@ -140,3 +140,21 @@ Method: 10 MP3s of 4 to 8 minutes, none analysed, with a job analysing them all.
 | 3 | 16.1 s | 27.0 s |
 
 The selected track was always the next one taken, and only one job ran. The wait is the rest of the track the job is on plus the analysis of the selected one. Before, it was the analysis of every track ahead of it. Stopping the track in progress would save up to 16 s of that and throw its work away, so the job finishes it.
+
+## 9 December 2026, several tracks at once ([#312](https://github.com/BradHudsonGrant/RESONANCE/issues/312))
+
+Machine as above: 16 cores and 63.4 GB of memory, with the beat model on the CPU. Release builds, nothing else running.
+
+Method: 430 tracks of a real house library scanned and identified into a fresh library, then copied once for each run so every run starts from the same queue. Each run is `resonance analyse` for 180 s, then stopped. Tracks are the `phrases` rows in `analysis_run`. Cores busy is the process's CPU time over wall-clock time, sampled each second, and memory is the peak working set.
+
+| Run | Tracks in 180 s | Per track | Cores busy | Peak working set |
+| --- | --- | --- | --- | --- |
+| Before: one track, the model on every core | 12 | 15.1 s | 4.3 | 1.96 GB |
+| 1 worker, the model on 2 threads | 8 | 22.6 s | 1.5 | 1.96 GB |
+| 8 workers | 32 | 5.6 s | 12.0 | 14.26 GB |
+| As many as are spare, first rule | 30 | 6.0 s | 12.4 | 24.56 GB |
+| As many as are spare, kept rule | 30 | 6.0 s | 10.7 | 14.20 GB |
+
+The first rule allowed one worker per core less one, and counted 1.2 GB a worker. It grew to more than 8 workers, which finished no more tracks and held 24.6 GB. A worker holds about 1.8 GB on these tracks, so the kept rule counts 2 GB a worker and allows at most half the cores. It starts at one worker and adds one every 2 s while the machine has room, so the 180 s include about 14 s of that.
+
+The library now analyses 2.5 times faster on an idle machine: about 43 minutes for these 430 tracks instead of 108. How the count falls when another program takes the CPU is covered by the rule's tests and was not measured here.

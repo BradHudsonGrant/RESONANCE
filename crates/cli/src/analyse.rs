@@ -1,11 +1,12 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use resonance_api::analysis::{LibraryAnalyser, LibraryAnalysisError};
-use resonance_core::analysis_stage::AnalysisStage;
+use resonance_api::analysis::{AnalysisPace, LibraryAnalyser, LibraryAnalysisError};
+use resonance_core::analysis_stage::{AnalysisStage, AnalysisUpdate};
 
 use crate::library_file::{self, OpenError};
 
@@ -26,35 +27,43 @@ impl fmt::Display for AnalyseCommandError {
 
 impl std::error::Error for AnalyseCommandError {}
 
-pub fn run(data_folder: Option<&Path>) -> Result<(), AnalyseCommandError> {
+pub fn run(data_folder: Option<&Path>, workers: Option<usize>) -> Result<(), AnalyseCommandError> {
     let data_folder = library_file::data_folder(data_folder).map_err(AnalyseCommandError::Open)?;
     let database = library_file::open(&data_folder).map_err(AnalyseCommandError::Open)?;
     let library = Mutex::new(database);
-    let mut analyser = LibraryAnalyser::open(&data_folder).map_err(AnalyseCommandError::Analyse)?;
-    let beat_model = analyser.beat_model();
-    for skipped in beat_model.skipped() {
+    let analyser = LibraryAnalyser::open(&data_folder).map_err(AnalyseCommandError::Analyse)?;
+    for skipped in analyser.skipped() {
         println!("{} skipped: {}", skipped.target.name(), skipped.reason);
     }
-    println!("Beat model on {}", beat_model.target().name());
+    println!("Beat model on {}", analyser.target().name());
+    let pace = workers.map_or(AnalysisPace::Spare, AnalysisPace::Fixed);
     let started = Instant::now();
-    // Each stage runs until the next one starts or the recording ends.
+    // Each stage runs until the track reaches the next one or is finished. With several tracks
+    // at once, a stage's time is the sum over the tracks.
     let mut stage_time = [Duration::ZERO; AnalysisStage::ORDER.len()];
-    let mut current: Option<(usize, Instant)> = None;
+    let mut current: HashMap<i64, (usize, Instant)> = HashMap::new();
     let report = analyser
         .analyse_library(
             &library,
             None,
             &Mutex::default(),
             &AtomicBool::new(false),
-            |report, total, step| {
+            pace,
+            |report, total, update| {
                 let now = Instant::now();
-                if let Some((index, since)) = current {
+                let (track_id, reached) = match update {
+                    AnalysisUpdate::Between => return Ok(()),
+                    AnalysisUpdate::Reached(step) => (step.track_id, Some(step.stage)),
+                    AnalysisUpdate::Finished { track_id } => (track_id, None),
+                };
+                if let Some((index, since)) = current.remove(&track_id) {
                     stage_time[index] += now - since;
                 }
-                current = step.and_then(|step| {
-                    let index = AnalysisStage::ORDER.iter().position(|s| *s == step.stage)?;
-                    Some((index, now))
-                });
+                if let Some(index) =
+                    reached.and_then(|stage| AnalysisStage::ORDER.iter().position(|s| *s == stage))
+                {
+                    current.insert(track_id, (index, now));
+                }
                 eprint!("\rAnalysed {} of {total}", report.done());
                 Ok(())
             },

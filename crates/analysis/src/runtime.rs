@@ -110,13 +110,18 @@ pub struct ModelSession {
 impl ModelSession {
     /// Opens the model on the fastest target that loads it. The CPU comes last, and its error is
     /// the one returned if nothing opens. `tensorrt_cache` keeps TensorRT's compiled engines.
-    pub fn open(weights: &Path, tensorrt_cache: &Path) -> Result<Self, AnalysisError> {
+    /// `threads` is how many threads the session's own CPU work may use.
+    pub fn open(
+        weights: &Path,
+        tensorrt_cache: &Path,
+        threads: usize,
+    ) -> Result<Self, AnalysisError> {
         let mut skipped = Vec::new();
         for &target in ExecutionTarget::PREFERENCE {
             if !target.uses_gpu() {
                 continue;
             }
-            match Self::open_on(weights, target, tensorrt_cache) {
+            match Self::open_on(weights, target, tensorrt_cache, threads) {
                 Ok(session) => return Ok(Self { skipped, ..session }),
                 Err(error) => skipped.push(SkippedTarget {
                     target,
@@ -124,7 +129,7 @@ impl ModelSession {
                 }),
             }
         }
-        let session = Self::open_on(weights, ExecutionTarget::Cpu, tensorrt_cache)?;
+        let session = Self::open_on(weights, ExecutionTarget::Cpu, tensorrt_cache, threads)?;
         Ok(Self { skipped, ..session })
     }
 
@@ -133,6 +138,7 @@ impl ModelSession {
         weights: &Path,
         target: ExecutionTarget,
         tensorrt_cache: &Path,
+        threads: usize,
     ) -> Result<Self, AnalysisError> {
         if target.uses_gpu() {
             fs::create_dir_all(tensorrt_cache).map_err(|source| AnalysisError::File {
@@ -140,7 +146,9 @@ impl ModelSession {
                 source,
             })?;
         }
-        let mut builder = Session::builder(environment()?)?;
+        let mut builder = Session::builder(environment()?)?
+            .with_intra_threads(threads.max(1))
+            .map_err(ort::Error::from)?;
         target.register(&mut builder, tensorrt_cache)?;
         let session = builder.commit_from_file(weights)?;
         Ok(Self {

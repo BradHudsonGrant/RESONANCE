@@ -22,7 +22,7 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Only the processor, memory and system facts for the bench record.
-sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

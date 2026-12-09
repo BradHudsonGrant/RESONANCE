@@ -13,6 +13,7 @@ mod filters;
 mod identity;
 mod inspector;
 mod jobs;
+mod load_gauge;
 pub mod mix_frame;
 mod online;
 pub mod overviews;
@@ -91,7 +92,7 @@ pub(crate) struct LibraryCore {
     /// Where models are kept. Unset for an in-memory library, which cannot analyse.
     pub(crate) data_folder: Mutex<Option<PathBuf>>,
     /// The track and stage each running analysis job is on, by job id.
-    pub(crate) analysis_steps: Mutex<HashMap<i64, AnalysisStep>>,
+    pub(crate) analysis_steps: Mutex<HashMap<i64, Vec<AnalysisStep>>>,
     /// What the user is looking at, which analysis takes first.
     pub(crate) analysis_focus: Mutex<AnalysisFocus>,
 }
