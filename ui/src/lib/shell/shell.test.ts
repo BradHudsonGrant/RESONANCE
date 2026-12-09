@@ -566,9 +566,9 @@ describe('Sidebar', () => {
     expect(onRenamePlaylist).toHaveBeenCalledWith(1, 'Opener');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Actions for Warm Up' }));
+    // A delete has undo, so it doesn't ask first.
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    expect(screen.getByText(/Tracks and files on disk will stay/)).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete playlist' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(onDeletePlaylist).toHaveBeenCalledWith(1);
   });
 

@@ -5,10 +5,11 @@ use resonance_core::search::FilterPill;
 use resonance_db::{Database, DbError, PlaylistContents, PlaylistSummary, SmartFilters};
 
 use crate::command::{
-    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackFilterPill, TrackQuery,
+    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackFilterPill, TrackQuery, UndoReport,
 };
 use crate::error::ApiError;
 use crate::filters::api_term;
+use crate::tag_writes::journal_operation;
 use crate::{Api, core_track_query};
 
 pub(crate) fn library_playlist(summary: PlaylistSummary) -> LibraryPlaylist {
@@ -53,7 +54,8 @@ fn playlist_error(error: DbError) -> ApiError {
         | DbError::MirrorPlaylist
         | DbError::SmartPlaylist
         | DbError::PlaylistFolder
-        | DbError::PlaylistMove(_) => ApiError::invalid_input(error),
+        | DbError::PlaylistMove(_)
+        | DbError::PlaylistUndo(_) => ApiError::invalid_input(error),
         other => ApiError::library_unreadable(other),
     }
 }
@@ -210,6 +212,17 @@ impl Api {
             self.playlist_library()
                 .remove_tracks_from_playlist(playlist_id, track_ids),
         )
+    }
+
+    pub(crate) fn undo_playlist_edit(&self, operation_id: i64) -> Result<UndoReport, ApiError> {
+        let operation = self
+            .playlist_library()
+            .undo_playlist_edit(operation_id)
+            .map_err(playlist_error)?;
+        Ok(UndoReport {
+            operation: journal_operation(operation),
+            restored: 0,
+        })
     }
 
     pub(crate) fn move_tracks_in_playlist(

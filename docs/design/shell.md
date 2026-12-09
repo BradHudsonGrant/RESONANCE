@@ -24,10 +24,10 @@ One line of 12 px text in Text 2, centred between the wordmark and the tools, cu
 4. Nothing. The place still opens the history: it says History on hover and on focus, and Open history is a command in the search box.
 
 - The words for jobs come from `crates/core/src/jobs.rs`, and the words for a change to files from its operation. The snapshot carries both, and the core tells the page when either changes. The line says nothing about what ended before the app opened, or about a folder check that went well, because those also run each time a file changes.
-- `Ctrl+Z` undoes the newest change to files and the line says what was undone. Pressed again during an undo, it waits its turn.
+- `Ctrl+Z` undoes the newest change to files or playlists and the line says what was undone, or why it couldn't be. Pressed again during an undo, it waits its turn.
 - The result and the name of the running job are a polite live region, without the counts, which change many times a second. An error is an alert.
 
-Clicking the line opens History, a sheet with the running jobs, the changes to files with their undo, and the finished jobs. It closes on a click outside. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases), and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
+Clicking the line opens History, a sheet with the running jobs, the changes to files and playlists with their undo, and the finished jobs. It closes on a click outside. A paused job stops at its next file or batch, keeps its progress and stays paused after a restart. An analysis job names the stage its current track has reached (Decoding, Finding beats, Reading the key, Measuring bars, Finding phrases), and its bar moves as each stage finishes, so a 1-track job does not sit at 0 / 1. The stage order and weights live in `crates/core/src/analysis_stage.rs`.
 
 ## Sidebar
 

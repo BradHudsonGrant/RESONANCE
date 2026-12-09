@@ -222,10 +222,9 @@
       ],
       moveGroup(playlist),
       [
-        {
-          label: playlist.mirror ? 'Stop following' : 'Delete',
-          run: () => askDelete(playlist),
-        },
+        playlist.mirror
+          ? { label: 'Stop following', run: () => askStopFollowing(playlist) }
+          : { label: 'Delete', run: () => onDeletePlaylist?.(playlist.id) },
       ],
     ];
   }
@@ -238,7 +237,7 @@
       ],
       [{ label: 'Rename', run: () => startRename(folder) }],
       moveGroup(folder),
-      [{ label: 'Delete', run: () => askDelete(folder) }],
+      [{ label: 'Delete', run: () => onDeletePlaylist?.(folder.id) }],
     ];
   }
 
@@ -358,18 +357,11 @@
     }
   }
 
-  function askDelete(playlist: LibraryPlaylist) {
+  /** Deletes have undo. Stopping following a playlist file doesn't, so it asks first. */
+  function askStopFollowing(playlist: LibraryPlaylist) {
     deleteTarget = playlist;
     deleteOpen = true;
   }
-
-  const deleteWords = $derived(
-    deleteTarget?.mirror
-      ? { title: 'Stop following playlist', action: 'Stop following' }
-      : deleteTarget?.folder
-        ? { title: 'Delete folder', action: 'Delete folder' }
-        : { title: 'Delete playlist', action: 'Delete playlist' },
-  );
 
   /** A playlist or folder being dragged to a new place, once the pointer has moved. */
   let dragging = $state.raw<LibraryPlaylist | null>(null);
@@ -762,24 +754,14 @@
   onclose={() => (menuTarget = null)}
 />
 
-<Sheet bind:open={deleteOpen} {busy} title={deleteWords.title}>
+<Sheet bind:open={deleteOpen} {busy} title="Stop following playlist">
   <p class="confirm-copy">
-    {#if deleteTarget?.folder}
-      Delete "{deleteTarget.name}"? The playlists and folders in it move up a level.
-    {:else if deleteTarget?.filters}
-      Delete "{deleteTarget.name}"? Only the saved filters go. Every track stays in your library.
-    {:else if deleteTarget?.mirror}
-      Stop following "{deleteTarget.name}"? It leaves the sidebar. The M3U file and your tracks stay
-      as they are.
-    {:else}
-      Delete "{deleteTarget?.name}"? Tracks and files on disk will stay in your library.
-    {/if}
+    Stop following "{deleteTarget?.name}"? It leaves the sidebar. The M3U file and your tracks stay
+    as they are.
   </p>
   {#snippet actions()}
     <Button onclick={() => (deleteOpen = false)} disabled={busy}>Cancel</Button>
-    <Button variant="danger" onclick={confirmDelete} disabled={busy}>
-      {deleteWords.action}
-    </Button>
+    <Button variant="danger" onclick={confirmDelete} disabled={busy}>Stop following</Button>
   {/snippet}
 </Sheet>
 

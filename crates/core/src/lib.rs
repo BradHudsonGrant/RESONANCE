@@ -22,6 +22,7 @@ pub mod library;
 pub mod m3u;
 pub mod meter;
 pub mod phrase;
+pub mod playlist_undo;
 pub mod playlists;
 pub mod prep;
 pub mod preview;

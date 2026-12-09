@@ -837,6 +837,11 @@ pub fn recover(database: &mut Database) -> Result<Vec<Recovered>, JournalError> 
             | OperationKind::AddFile
             | OperationKind::KeepCopy => recover_steps(database, &operation),
             OperationKind::UpdatePlaylist => playlist_update::recover(database, &operation),
+            // Written in the same transaction as the edit, so never left unfinished.
+            OperationKind::EditPlaylists => Ok((
+                OperationState::Applied,
+                "The playlist change was already complete.".to_owned(),
+            )),
         };
         match outcome {
             Ok((state, note)) => {

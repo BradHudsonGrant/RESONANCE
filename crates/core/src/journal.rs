@@ -1,5 +1,5 @@
-//! The journal of changes made to files on disk. Each change is one operation that holds what it
-//! did and what it takes to put things back.
+//! The journal of changes made to files on disk and to playlists. Each change is one operation
+//! that holds what it did and what it takes to put things back.
 
 /// What an operation changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -19,6 +19,8 @@ pub enum OperationKind {
     /// Kept one copy of a recording, moved the others to the bin and folded their tracks into
     /// the kept one.
     KeepCopy,
+    /// Changed playlists or folders in the library, which touches no file.
+    EditPlaylists,
 }
 
 impl OperationKind {
@@ -32,6 +34,7 @@ impl OperationKind {
             Self::AddFile => "add_file",
             Self::UpdatePlaylist => "update_playlist",
             Self::KeepCopy => "keep_copy",
+            Self::EditPlaylists => "edit_playlists",
         }
     }
 
@@ -45,6 +48,7 @@ impl OperationKind {
             "add_file" => Some(Self::AddFile),
             "update_playlist" => Some(Self::UpdatePlaylist),
             "keep_copy" => Some(Self::KeepCopy),
+            "edit_playlists" => Some(Self::EditPlaylists),
             _ => None,
         }
     }
@@ -230,6 +234,7 @@ mod tests {
             OperationKind::AddFile,
             OperationKind::UpdatePlaylist,
             OperationKind::KeepCopy,
+            OperationKind::EditPlaylists,
         ] {
             assert_eq!(OperationKind::from_name(kind.name()), Some(kind));
         }

@@ -498,9 +498,8 @@
 
   async function duplicatePlaylist(playlistId: number) {
     try {
-      const copy = await core.call('duplicate_playlist', { playlist_id: playlistId });
+      await core.call('duplicate_playlist', { playlist_id: playlistId });
       await loadPlaylists();
-      activityLine.say(`Made ${copy.name}`);
     } catch (error) {
       activityLine.fail(error);
     }
@@ -569,12 +568,16 @@
   }
 
   async function deletePlaylist(playlistId: number) {
-    const remaining = await core.call('delete_playlist', {
-      playlist_id: playlistId,
-    });
-    if (activePlaylist?.id === playlistId) selectPlaylist(null);
-    playlists = remaining;
-    pages.removeLocalPlaylist(playlistId);
+    try {
+      const remaining = await core.call('delete_playlist', {
+        playlist_id: playlistId,
+      });
+      if (activePlaylist?.id === playlistId) selectPlaylist(null);
+      playlists = remaining;
+      pages.removeLocalPlaylist(playlistId);
+    } catch (error) {
+      activityLine.fail(error);
+    }
   }
 
   function trackCount(count: number): string {
@@ -583,13 +586,15 @@
 
   async function addTracksToPlaylist(playlistId: number, trackIds: number[]) {
     if (trackIds.length === 0) return;
+    const before = playlists.find((playlist) => playlist.id === playlistId)?.track_count;
     const updated = await core.call('add_tracks_to_playlist', {
       playlist_id: playlistId,
       track_ids: trackIds,
     });
     mergePlaylistSummary(updated);
     pages.addTracksToLocalPlaylist(trackIds, { id: updated.id, name: updated.name });
-    activityLine.say(`Added ${trackCount(trackIds.length)} to ${updated.name}`);
+    // The core names a change with Undo on the activity line. Adding nothing isn't one.
+    if (updated.track_count === before) activityLine.say(`Already in ${updated.name}`);
     if (activePlaylistId === playlistId) {
       await pages.refresh();
     }
@@ -603,7 +608,6 @@
     });
     mergePlaylistSummary(updated);
     pages.removeTracksFromLocalPlaylist(playlistId, trackIds);
-    activityLine.say(`Removed ${trackCount(trackIds.length)} from ${updated.name}`);
     if (activePlaylistId === playlistId) {
       if (track && trackIds.includes(track.id)) {
         pages.selected = null;
@@ -754,7 +758,7 @@
 
   function changeUndone() {
     void pages.refresh();
-    void refreshPlaylistChanges();
+    void loadPlaylists();
   }
 
   function openBatchTag(trackIds: number[]) {

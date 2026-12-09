@@ -33,6 +33,7 @@ pub(crate) fn journal_operation(operation: StoredOperation) -> JournalOperation 
             OperationKind::AddFile => OperationKindName::AddFile,
             OperationKind::UpdatePlaylist => OperationKindName::UpdatePlaylist,
             OperationKind::KeepCopy => OperationKindName::KeepCopy,
+            OperationKind::EditPlaylists => OperationKindName::EditPlaylists,
         },
         state: match operation.state {
             OperationState::Pending => OperationStateName::Pending,
@@ -285,6 +286,7 @@ impl Api {
                 return self.undo_replacement(operation_id);
             }
             Some(OperationKind::UpdatePlaylist) => return self.undo_playlist_update(operation_id),
+            Some(OperationKind::EditPlaylists) => return self.undo_playlist_edit(operation_id),
             _ => {}
         }
         let write_tags::UndoReport {
