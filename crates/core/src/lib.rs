@@ -19,6 +19,7 @@ pub mod jobs;
 pub mod journal;
 pub mod key;
 pub mod library;
+pub mod library_mode;
 pub mod m3u;
 pub mod meter;
 pub mod phrase;

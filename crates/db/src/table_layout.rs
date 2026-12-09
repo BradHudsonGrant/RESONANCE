@@ -2,6 +2,7 @@ use resonance_core::columns::{
     LibraryColumn, ShownColumn, SortColumn, SortKey, TableLayout, generic_tag_fields,
 };
 use resonance_core::library::TagField;
+use resonance_core::library_mode::LibraryMode;
 use resonance_core::search::SortDirection;
 use rusqlite::{OptionalExtension, params};
 
@@ -9,6 +10,7 @@ use crate::{Database, DbError};
 
 const WRAP: &str = "wrap";
 const KEEP_FITTED: &str = "keep_fitted";
+const MODE: &str = "mode";
 
 const LIBRARY: &str = "library";
 const PLAYLIST: &str = "playlist";
@@ -44,6 +46,10 @@ impl Database {
             self.table_setting(KEEP_FITTED)?,
             self.kept_sort(LIBRARY)?,
             self.kept_sort(PLAYLIST)?,
+            u8::try_from(self.table_number(MODE)?)
+                .ok()
+                .and_then(LibraryMode::from_rank)
+                .unwrap_or_default(),
         ))
     }
 
@@ -72,6 +78,11 @@ impl Database {
     }
 
     fn table_setting(&self, name: &str) -> Result<bool, DbError> {
+        Ok(self.table_number(name)? != 0)
+    }
+
+    /// The stored value, or 0 when none is stored.
+    fn table_number(&self, name: &str) -> Result<i64, DbError> {
         let value: Option<i64> = self
             .connection
             .query_row(
@@ -80,7 +91,7 @@ impl Database {
                 |row| row.get(0),
             )
             .optional()?;
-        Ok(value.is_some_and(|value| value != 0))
+        Ok(value.unwrap_or(0))
     }
 
     pub fn save_table_layout(&mut self, layout: &TableLayout) -> Result<(), DbError> {
@@ -114,11 +125,15 @@ impl Database {
                 }
             }
         }
-        for (name, on) in [(WRAP, layout.wrap), (KEEP_FITTED, layout.keep_fitted)] {
+        for (name, value) in [
+            (WRAP, i64::from(layout.wrap)),
+            (KEEP_FITTED, i64::from(layout.keep_fitted)),
+            (MODE, i64::from(layout.mode.rank())),
+        ] {
             transaction.execute(
                 "INSERT INTO table_setting (name, value) VALUES (?1, ?2)
                  ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-                params![name, i64::from(on)],
+                params![name, value],
             )?;
         }
         transaction.commit()?;
@@ -138,5 +153,22 @@ impl Database {
             }
         }
         Ok(present)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use resonance_core::columns::LayoutChange;
+
+    use super::*;
+
+    #[test]
+    fn the_mode_is_kept_with_the_table() {
+        let mut db = Database::open_in_memory().expect("db");
+        assert_eq!(db.table_layout().expect("layout").mode, LibraryMode::Library);
+        let mut layout = db.table_layout().expect("layout");
+        layout.apply(LayoutChange::SetMode(LibraryMode::Analyse));
+        db.save_table_layout(&layout).expect("save");
+        assert_eq!(db.table_layout().expect("layout").mode, LibraryMode::Analyse);
     }
 }

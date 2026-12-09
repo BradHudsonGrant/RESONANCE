@@ -24,18 +24,53 @@ macro_rules! analysed_sql {
     };
 }
 
-/// A listed track's analysis columns: whether it is analysed, its energy, and its analysed BPM
-/// and key.
+/// Whether the user has checked the track's grid in the editor.
+macro_rules! grid_checked_sql {
+    () => {
+        "EXISTS (SELECT 1 FROM beat_grid_user WHERE beat_grid_user.track_id = asset.track_id)"
+    };
+}
+
+macro_rules! auto_grid_confidence_sql {
+    () => {
+        "(SELECT confidence FROM beat_grid_auto WHERE beat_grid_auto.audio_hash = asset.audio_hash)"
+    };
+}
+
+/// A listed track's analysis columns: whether it is analysed, its energy, its analysed BPM and
+/// key, whether its grid is checked and how sure the analyser was of it.
 macro_rules! analysis_columns_sql {
     () => {
         concat!(
             $crate::analysis::analysed_sql!(),
             ", (SELECT energy FROM energy_auto WHERE energy_auto.audio_hash = asset.audio_hash)",
-            ", asset.analysed_bpm, asset.analysed_key"
+            ", asset.analysed_bpm, asset.analysed_key, ",
+            $crate::analysis::grid_checked_sql!(),
+            ", ",
+            $crate::analysis::auto_grid_confidence_sql!()
         )
     };
 }
-pub(crate) use {analysed_sql, analysis_columns_sql};
+pub(crate) use {analysed_sql, analysis_columns_sql, auto_grid_confidence_sql, grid_checked_sql};
+
+/// How sure the track's grid is, from 0 to 1. A grid the user checked counts as sure.
+pub(crate) const GRID_CONFIDENCE_SQL: &str = concat!(
+    "(CASE WHEN ",
+    grid_checked_sql!(),
+    " THEN 1.0 ELSE ",
+    auto_grid_confidence_sql!(),
+    " END)"
+);
+
+/// Analysed tracks whose grid the analyser is unsure of and the user hasn't checked, as Ready's
+/// Check the grid has it. `{below}` is the confidence under which a grid needs a check.
+pub(crate) fn needs_grid_check_sql(below: &str) -> String {
+    format!(
+        "({ANALYSED_SQL} AND NOT {checked} AND COALESCE({auto}, 0) < {below})",
+        checked = grid_checked_sql!(),
+        auto = auto_grid_confidence_sql!(),
+    )
+}
 
 pub(crate) const ANALYSED_SQL: &str = analysed_sql!();
 
@@ -676,6 +711,47 @@ mod tests {
             .map(|track| (track.analysed, track.energy_level))
             .collect();
         assert_eq!(shown, [(true, Some(3)), (true, Some(3)), (false, None)]);
+
+        // Without a grid, both analysed tracks need a check, as Ready's Check the grid has it.
+        assert_eq!(paths(&db, FilterPill::NeedsCheck), ["a.flac", "b.flac"]);
+        let grid = BeatGrid {
+            bpm: 120.0,
+            beats_s: vec![0.0, 0.5],
+            first_downbeat: 0,
+        };
+        db.store_beat_grid_auto(&hash, &grid, 0.9).expect("grid");
+        assert!(paths(&db, FilterPill::NeedsCheck).is_empty());
+        db.store_beat_grid_auto(&hash, &grid, 0.5).expect("grid");
+        let a = db.tracks().expect("tracks")[0].track_id;
+        db.set_beat_grid_user(a, &grid).expect("user grid");
+        assert_eq!(paths(&db, FilterPill::NeedsCheck), ["b.flac"]);
+        let confidence: Vec<(bool, Option<f32>)> = db
+            .tracks()
+            .expect("tracks")
+            .iter()
+            .map(|track| (track.grid_checked, track.grid_confidence))
+            .collect();
+        assert_eq!(
+            confidence,
+            [(true, Some(1.0)), (false, Some(0.5)), (false, None)]
+        );
+        let below = |percent: f64| TrackQuery {
+            filters: vec![resonance_core::filter::FilterTerm::one(
+                resonance_core::filter::FieldFilter::new(
+                    resonance_core::columns::LibraryColumn::GridConfidence,
+                    resonance_core::filter::Condition::Below(percent),
+                )
+                .expect("filter"),
+            )],
+            ..TrackQuery::default()
+        };
+        let found: Vec<String> = db
+            .query_tracks_page(&below(75.0), 0, 10)
+            .expect("page")
+            .into_iter()
+            .map(|track| track.file.path)
+            .collect();
+        assert_eq!(found, ["b.flac"]);
     }
 
     fn analysed_library() -> (Database, ContentHash) {

@@ -295,6 +295,10 @@ pub struct TrackRow {
     pub analysed_bpm: Option<f64>,
     /// The recording's estimated key, shown where its tags have none.
     pub analysed_key: Option<Key>,
+    /// The user checked the grid in the editor.
+    pub grid_checked: bool,
+    /// How sure the grid is, from 0 to 1. A checked grid is sure.
+    pub grid_confidence: Option<f32>,
     pub ready: ReadyStatus,
     /// Where the look-up of its tags stands.
     pub tag_stage: PrepStage,
@@ -774,12 +778,14 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
     let energy: Option<f64> = row.get(18)?;
     let analysed_bpm: Option<f64> = row.get(19)?;
     let analysed_key: Option<String> = row.get(20)?;
-    let ready: u8 = row.get(21)?;
+    let grid_checked: bool = row.get(21)?;
+    let auto_grid_confidence: Option<f64> = row.get(22)?;
+    let ready: u8 = row.get(23)?;
     let ready = ReadyStatus::from_rank(ready).ok_or_else(|| DbError::UnknownName {
         column: "asset.ready",
         name: ready.to_string(),
     })?;
-    let tag_stage = ready::parse_stage(row.get(22)?)?;
+    let tag_stage = ready::parse_stage(row.get(24)?)?;
     let track = TrackRow {
         track_id: row.get(1)?,
         source_folder: row.get(2)?,
@@ -803,6 +809,12 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
         energy_level: energy.map(|value| energy_level(value as f32)),
         analysed_bpm,
         analysed_key: analysed_key.and_then(|code| code.parse().ok()),
+        grid_checked,
+        grid_confidence: if grid_checked {
+            Some(1.0)
+        } else {
+            auto_grid_confidence.map(|value| value as f32)
+        },
         ready,
         tag_stage,
     };

@@ -183,7 +183,8 @@ impl LibraryColumn {
             | Self::SampleRate
             | Self::BitDepth
             | Self::Channels
-            | Self::FileSize => FieldKind::Number,
+            | Self::FileSize
+            | Self::GridConfidence => FieldKind::Number,
             Self::Added | Self::Modified => FieldKind::Date,
             Self::Key | Self::Format | Self::Quality | Self::Ready => FieldKind::Choice,
             Self::Artwork | Self::Waveform | Self::Energy => FieldKind::Picture,

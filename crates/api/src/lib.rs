@@ -1027,6 +1027,36 @@ fn mix_state(status: MixStatus) -> MixState {
     }
 }
 
+pub(crate) fn core_pill(pill: TrackFilterPill) -> CoreFilterPill {
+    match pill {
+        TrackFilterPill::All => CoreFilterPill::All,
+        TrackFilterPill::Favourites => CoreFilterPill::Favourites,
+        TrackFilterPill::Recent => CoreFilterPill::Recent,
+        TrackFilterPill::Analysed => CoreFilterPill::Analysed,
+        TrackFilterPill::Unanalysed => CoreFilterPill::Unanalysed,
+        TrackFilterPill::NeedsCheck => CoreFilterPill::NeedsCheck,
+        TrackFilterPill::ToReview => CoreFilterPill::ToReview,
+        TrackFilterPill::NotLookedUp => CoreFilterPill::NotLookedUp,
+        TrackFilterPill::NoMatch => CoreFilterPill::NoMatch,
+        TrackFilterPill::TagsDone => CoreFilterPill::TagsDone,
+    }
+}
+
+pub(crate) fn api_pill(pill: CoreFilterPill) -> TrackFilterPill {
+    match pill {
+        CoreFilterPill::All => TrackFilterPill::All,
+        CoreFilterPill::Favourites => TrackFilterPill::Favourites,
+        CoreFilterPill::Recent => TrackFilterPill::Recent,
+        CoreFilterPill::Analysed => TrackFilterPill::Analysed,
+        CoreFilterPill::Unanalysed => TrackFilterPill::Unanalysed,
+        CoreFilterPill::NeedsCheck => TrackFilterPill::NeedsCheck,
+        CoreFilterPill::ToReview => TrackFilterPill::ToReview,
+        CoreFilterPill::NotLookedUp => TrackFilterPill::NotLookedUp,
+        CoreFilterPill::NoMatch => TrackFilterPill::NoMatch,
+        CoreFilterPill::TagsDone => TrackFilterPill::TagsDone,
+    }
+}
+
 /// The query the core runs. Filters that do not suit their columns are refused.
 pub(crate) fn core_track_query(query: Option<TrackQuery>) -> Result<CoreTrackQuery, ApiError> {
     let Some(query) = query else {
@@ -1034,13 +1064,7 @@ pub(crate) fn core_track_query(query: Option<TrackQuery>) -> Result<CoreTrackQue
     };
     Ok(CoreTrackQuery {
         text: query.text,
-        pill: match query.pill.unwrap_or_default() {
-            TrackFilterPill::All => CoreFilterPill::All,
-            TrackFilterPill::Favourites => CoreFilterPill::Favourites,
-            TrackFilterPill::Recent => CoreFilterPill::Recent,
-            TrackFilterPill::Analysed => CoreFilterPill::Analysed,
-            TrackFilterPill::Unanalysed => CoreFilterPill::Unanalysed,
-        },
+        pill: core_pill(query.pill.unwrap_or_default()),
         filters: filters::core_terms(query.filters.unwrap_or_default())?,
         playlist_id: query.playlist_id,
         missing_only: query.missing_only.unwrap_or(false),
@@ -1165,6 +1189,8 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
         analysed: row.analysed,
         ready: track_ready(row.ready),
         energy_level: row.energy_level,
+        grid_confidence: row.grid_confidence,
+        grid_checked: row.grid_checked,
     }
 }
 

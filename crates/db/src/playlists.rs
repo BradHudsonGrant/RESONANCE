@@ -106,6 +106,11 @@ fn pill_name(pill: FilterPill) -> Option<&'static str> {
         FilterPill::Recent => Some("recent"),
         FilterPill::Analysed => Some("analysed"),
         FilterPill::Unanalysed => Some("unanalysed"),
+        FilterPill::NeedsCheck => Some("needs_check"),
+        FilterPill::ToReview => Some("to_review"),
+        FilterPill::NotLookedUp => Some("not_looked_up"),
+        FilterPill::NoMatch => Some("no_match"),
+        FilterPill::TagsDone => Some("tags_done"),
     }
 }
 
@@ -115,6 +120,11 @@ fn pill_from_name(name: Option<&str>) -> FilterPill {
         Some("recent") => FilterPill::Recent,
         Some("analysed") => FilterPill::Analysed,
         Some("unanalysed") => FilterPill::Unanalysed,
+        Some("needs_check") => FilterPill::NeedsCheck,
+        Some("to_review") => FilterPill::ToReview,
+        Some("not_looked_up") => FilterPill::NotLookedUp,
+        Some("no_match") => FilterPill::NoMatch,
+        Some("tags_done") => FilterPill::TagsDone,
         _ => FilterPill::All,
     }
 }

@@ -8,6 +8,7 @@
 use std::fmt;
 
 use crate::library::TagField;
+use crate::library_mode::LibraryMode;
 use crate::search::{SortDirection, TrackSortField};
 
 /// The narrowest a column can be dragged.
@@ -36,6 +37,8 @@ pub enum LibraryColumn {
     Time,
     /// The track's analysed energy, as a meter.
     Energy,
+    /// How sure the analyser is of the beat grid, or that the user checked it.
+    GridConfidence,
     /// What the track still needs, its one status.
     Ready,
     Composer,
@@ -66,13 +69,14 @@ pub enum LibraryColumn {
     Tag(TagField),
 }
 
-const FIXED: [LibraryColumn; 29] = [
+const FIXED: [LibraryColumn; 30] = [
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
     LibraryColumn::Time,
     LibraryColumn::Energy,
+    LibraryColumn::GridConfidence,
     LibraryColumn::Ready,
     LibraryColumn::Composer,
     LibraryColumn::Remixer,
@@ -154,6 +158,7 @@ impl LibraryColumn {
             Self::Key => "key",
             Self::Time => "time",
             Self::Energy => "energy",
+            Self::GridConfidence => "grid_confidence",
             Self::Ready => "ready",
             Self::Composer => "composer",
             Self::Remixer => "remixer",
@@ -207,6 +212,7 @@ impl LibraryColumn {
             Self::Key => "Key",
             Self::Time => "Time",
             Self::Energy => "Energy",
+            Self::GridConfidence => "Grid confidence",
             Self::Ready => "Ready",
             Self::Composer => "Composer",
             Self::Remixer => "Remixer",
@@ -242,6 +248,7 @@ impl LibraryColumn {
             | Self::Key
             | Self::Time
             | Self::Energy
+            | Self::GridConfidence
             | Self::Ready
             | Self::Composer
             | Self::Remixer
@@ -278,7 +285,7 @@ impl LibraryColumn {
             Self::Format | Self::Year => Some(64),
             Self::Bitrate | Self::SampleRate | Self::FileSize => Some(84),
             Self::Added | Self::Modified => Some(96),
-            Self::CatNo | Self::Quality | Self::Ready => Some(112),
+            Self::CatNo | Self::Quality | Self::Ready | Self::GridConfidence => Some(112),
             Self::Path => Some(280),
             Self::Comment | Self::Folder => Some(180),
             Self::Composer
@@ -320,6 +327,7 @@ impl LibraryColumn {
                 | Self::FileSize
                 | Self::Added
                 | Self::Modified
+                | Self::GridConfidence
         )
     }
 
@@ -333,6 +341,7 @@ impl LibraryColumn {
             Self::Key => TrackSortField::Key,
             Self::Time => TrackSortField::Duration,
             Self::Ready => TrackSortField::Ready,
+            Self::GridConfidence => TrackSortField::GridConfidence,
             Self::Composer => TrackSortField::Composer,
             Self::Remixer => TrackSortField::Remixer,
             Self::Mix => TrackSortField::Mix,
@@ -464,6 +473,7 @@ pub struct TableLayout {
     pub sort: Vec<SortKey>,
     /// The sort playlists open with. Empty means each playlist's own order.
     pub playlist_sort: Vec<SortKey>,
+    pub mode: LibraryMode,
 }
 
 impl Default for TableLayout {
@@ -481,6 +491,7 @@ impl Default for TableLayout {
             keep_fitted: false,
             sort: Vec::new(),
             playlist_sort: Vec::new(),
+            mode: LibraryMode::Library,
         }
     }
 }
@@ -512,6 +523,9 @@ pub enum LayoutChange {
     Fit(Vec<(LibraryColumn, u16)>),
     SetKeepFitted(bool),
     SetWrap(bool),
+    /// Switch the library into a mode, or back to the plain library. The mode's columns come and
+    /// go with it, and a sort on one of them goes when it does.
+    SetMode(LibraryMode),
     /// A header click. `add` is a Shift click, which adds or changes the secondary sort.
     Sort {
         list: SortedList,
@@ -530,6 +544,7 @@ impl TableLayout {
         keep_fitted: bool,
         sort: Vec<SortKey>,
         playlist_sort: Vec<SortKey>,
+        mode: LibraryMode,
     ) -> Self {
         let mut layout = Self {
             columns: Vec::new(),
@@ -537,6 +552,7 @@ impl TableLayout {
             keep_fitted,
             sort: Vec::new(),
             playlist_sort: Vec::new(),
+            mode,
         };
         for shown in columns {
             if layout.position(shown.column).is_none() {
@@ -570,7 +586,7 @@ impl TableLayout {
             let sortable = key.column.sort_field().is_some();
             let shown = match key.column {
                 SortColumn::Index => sort.is_empty(),
-                SortColumn::Column(column) => self.position(column).is_some(),
+                SortColumn::Column(column) => self.shows(column),
             };
             let repeated = sort.iter().any(|existing| existing.column == key.column);
             let after_index = sort
@@ -585,6 +601,21 @@ impl TableLayout {
 
     pub fn position(&self, column: LibraryColumn) -> Option<usize> {
         self.columns.iter().position(|shown| shown.column == column)
+    }
+
+    /// The columns the mode adds after the user's own: those the user doesn't show already.
+    pub fn mode_columns(&self) -> Vec<LibraryColumn> {
+        self.mode
+            .columns()
+            .iter()
+            .copied()
+            .filter(|column| self.position(*column).is_none())
+            .collect()
+    }
+
+    /// Whether the table draws the column, as the user's own or the mode's.
+    pub fn shows(&self, column: LibraryColumn) -> bool {
+        self.position(column).is_some() || self.mode.columns().contains(&column)
     }
 
     /// Applies a change and reports whether anything changed.
@@ -608,8 +639,22 @@ impl TableLayout {
             LayoutChange::Fit(widest) => self.fit(&widest),
             LayoutChange::SetKeepFitted(keep) => self.keep_fitted = keep,
             LayoutChange::SetWrap(wrap) => self.wrap = wrap,
+            LayoutChange::SetMode(mode) => {
+                self.mode = mode;
+                let sort = std::mem::take(&mut self.sort);
+                self.sort = self.usable_sort(sort);
+                let playlist_sort = std::mem::take(&mut self.playlist_sort);
+                self.playlist_sort = self.usable_sort(playlist_sort);
+            }
             LayoutChange::Sort { list, column, add } => self.sort_by(list, column, add),
-            LayoutChange::Reset => *self = Self::default(),
+            // Reset puts back the user's columns and sort. The mode is where the user is, not a
+            // part of the table's look.
+            LayoutChange::Reset => {
+                *self = Self {
+                    mode: self.mode,
+                    ..Self::default()
+                }
+            }
         }
         *self != before
     }
@@ -664,7 +709,7 @@ impl TableLayout {
             return;
         }
         if let SortColumn::Column(shown) = column
-            && self.position(shown).is_none()
+            && !self.shows(shown)
         {
             return;
         }
@@ -1146,6 +1191,7 @@ mod tests {
                 },
             ],
             Vec::new(),
+            LibraryMode::Library,
         );
         assert_eq!(ids(&layout), ["title", "genre"]);
         assert_eq!(layout.columns[1].width_px, Some(MAX_COLUMN_WIDTH_PX));
@@ -1162,5 +1208,52 @@ mod tests {
         assert!(tag_sort_value("2/12").unwrap() < tag_sort_value("11/12").unwrap());
         assert_eq!(tag_sort_value("  "), None);
         assert_eq!(tag_sort_value(" Deep "), Some("Deep".to_owned()));
+    }
+
+    #[test]
+    fn a_mode_adds_its_columns_after_the_users_without_changing_them() {
+        let mut layout = TableLayout::default();
+        layout.apply(LayoutChange::Toggle(LibraryColumn::Genre));
+        let users = layout.columns.clone();
+        assert!(layout.apply(LayoutChange::SetMode(LibraryMode::Tag)));
+        assert_eq!(layout.columns, users);
+        assert_eq!(
+            layout.mode_columns(),
+            [LibraryColumn::Label, LibraryColumn::Year]
+        );
+        layout.apply(LayoutChange::SetMode(LibraryMode::Analyse));
+        assert_eq!(layout.mode_columns(), [LibraryColumn::GridConfidence]);
+        layout.apply(LayoutChange::SetMode(LibraryMode::Library));
+        assert!(layout.mode_columns().is_empty());
+        assert_eq!(layout.columns, users);
+    }
+
+    #[test]
+    fn a_sort_on_a_mode_column_goes_with_the_mode() {
+        let mut layout = TableLayout::default();
+        let sort_by = |column| LayoutChange::Sort {
+            list: SortedList::Library,
+            column: SortColumn::Column(column),
+            add: false,
+        };
+        assert!(!layout.apply(sort_by(LibraryColumn::GridConfidence)));
+        layout.apply(LayoutChange::SetMode(LibraryMode::Analyse));
+        layout.apply(sort_by(LibraryColumn::GridConfidence));
+        assert_eq!(
+            layout.query_sort(),
+            [(TrackSortField::GridConfidence, SortDirection::Asc)]
+        );
+        layout.apply(LayoutChange::SetMode(LibraryMode::Library));
+        assert!(layout.query_sort().is_empty());
+    }
+
+    #[test]
+    fn reset_keeps_the_mode() {
+        let mut layout = TableLayout::default();
+        layout.apply(LayoutChange::SetMode(LibraryMode::Tag));
+        layout.apply(LayoutChange::SetWrap(true));
+        layout.apply(LayoutChange::Reset);
+        assert_eq!(layout.mode, LibraryMode::Tag);
+        assert!(!layout.wrap);
     }
 }

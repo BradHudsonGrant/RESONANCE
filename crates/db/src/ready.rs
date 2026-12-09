@@ -315,6 +315,37 @@ mod tests {
     }
 
     #[test]
+    fn tag_modes_pills_split_on_the_look_up_stage() {
+        use resonance_core::search::FilterPill;
+
+        let db = ready_library();
+        run(
+            &db,
+            "INSERT INTO track_identification (track_id, online, audio_matched, known_json,
+                 best_json, steps_json, updated_ns)
+             VALUES (1, 1, 0, '{}', '{}', '[]', 1), (2, 1, 0, '{}', NULL, '[]', 1);
+             INSERT INTO proposed_tag
+             VALUES (1, 'label', 'Other', 'discogs', 0.9, 0, 'pending', 1);",
+        );
+        let ids = |pill| -> Vec<i64> {
+            let query = TrackQuery {
+                pill,
+                ..TrackQuery::default()
+            };
+            db.query_tracks_page(&query, 0, 10)
+                .expect("page")
+                .into_iter()
+                .map(|track| track.track_id)
+                .collect()
+        };
+        assert_eq!(ids(FilterPill::ToReview), [1]);
+        assert_eq!(ids(FilterPill::NoMatch), [2]);
+        assert_eq!(ids(FilterPill::NotLookedUp), [3]);
+        run(&db, "UPDATE proposed_tag SET status = 'skipped'");
+        assert_eq!(ids(FilterPill::TagsDone), [1]);
+    }
+
+    #[test]
     fn two_files_of_one_recording_are_duplicates_until_one_goes() {
         let db = ready_library();
         run(

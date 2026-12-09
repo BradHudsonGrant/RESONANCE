@@ -1731,6 +1731,12 @@ pub enum TrackFilterPill {
     Recent,
     Analysed,
     Unanalysed,
+    /// Analysed tracks whose grid needs a check.
+    NeedsCheck,
+    ToReview,
+    NotLookedUp,
+    NoMatch,
+    TagsDone,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1763,6 +1769,7 @@ pub enum TrackSortField {
     FileSize,
     Modified,
     Ready,
+    GridConfidence,
     Path,
     /// A tag with no column of its own.
     Tag(TagName),
@@ -1906,6 +1913,10 @@ pub struct LibraryTrack {
     pub ready: TrackReady,
     /// The analysed energy as a meter level from 1 to 5.
     pub energy_level: Option<u8>,
+    /// How sure the beat grid is, from 0 to 1. A grid the user checked is sure.
+    pub grid_confidence: Option<f32>,
+    /// The user checked the grid in the editor.
+    pub grid_checked: bool,
 }
 
 /// What a filter asks of its column. Numbers are in seconds for Time, bytes for File size,
@@ -2145,6 +2156,59 @@ pub struct LibraryTableLayout {
     pub drop_order: Vec<String>,
     pub min_width_px: u16,
     pub max_width_px: u16,
+    pub mode: LibraryModeView,
+    /// The columns the mode adds after `columns`, which go when it is left.
+    pub mode_columns: Vec<TableColumn>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LibraryModeName {
+    #[default]
+    Library,
+    Tag,
+    Analyse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ModeActionName {
+    AddMusicFolder,
+    LookUpTags,
+    Analyse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum InspectorTabName {
+    Overview,
+    Tags,
+    Analysis,
+    File,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ModePill {
+    pub pill: TrackFilterPill,
+    pub label: String,
+}
+
+/// What the library's mode changes: its pills, its action and the inspector tab it opens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LibraryModeView {
+    pub mode: LibraryModeName,
+    /// All first.
+    pub pills: Vec<ModePill>,
+    pub action: ModeActionName,
+    pub action_label: String,
+    /// The tracks in view the action works on, counted on its button.
+    pub action_pill: Option<TrackFilterPill>,
+    pub inspector_tab: InspectorTabName,
 }
 
 /// The width a column's widest value in view takes, its header included.
@@ -2184,6 +2248,10 @@ pub enum TableLayoutChange {
     },
     SetWrap {
         wrap: bool,
+    },
+    /// Switches into a mode, or back to the plain library.
+    SetMode {
+        mode: LibraryModeName,
     },
     /// A header click. `add` is a Shift click, for the secondary sort.
     Sort {

@@ -5,7 +5,7 @@ use resonance_core::search::FilterPill;
 use resonance_db::{Database, DbError, PlaylistContents, PlaylistSummary, SmartFilters};
 
 use crate::command::{
-    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackFilterPill, TrackQuery, UndoReport,
+    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackQuery, UndoReport,
 };
 use crate::error::ApiError;
 use crate::filters::api_term;
@@ -35,13 +35,7 @@ pub(crate) fn library_playlist(summary: PlaylistSummary) -> LibraryPlaylist {
 fn smart_query(filters: SmartFilters) -> TrackQuery {
     TrackQuery {
         text: filters.search,
-        pill: match filters.pill {
-            FilterPill::All => None,
-            FilterPill::Favourites => Some(TrackFilterPill::Favourites),
-            FilterPill::Recent => Some(TrackFilterPill::Recent),
-            FilterPill::Analysed => Some(TrackFilterPill::Analysed),
-            FilterPill::Unanalysed => Some(TrackFilterPill::Unanalysed),
-        },
+        pill: (filters.pill != FilterPill::All).then(|| crate::api_pill(filters.pill)),
         filters: (!filters.terms.is_empty()).then(|| filters.terms.iter().map(api_term).collect()),
         ..TrackQuery::default()
     }
