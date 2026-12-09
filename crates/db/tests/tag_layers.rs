@@ -42,7 +42,7 @@ fn proposal(field: TagField, value: &str, confidence: f64) -> Proposal {
 #[test]
 fn a_refused_file_replacement_rolls_back_the_decision_and_undo_record() {
     use resonance_core::journal::OperationKind;
-    use resonance_db::{DbError, FileDecision};
+    use resonance_db::{DbError, DecisionSource, FileDecision};
     let mut db = library(&[scanned("Track.flac", &[])]);
     let track_id = db.tracks().unwrap()[0].track_id;
     db.store_proposals(track_id, &[proposal(TagField::Title, "Suggested", 0.95)])
@@ -57,7 +57,8 @@ fn a_refused_file_replacement_rolls_back_the_decision_and_undo_record() {
         None,
         op,
         "{\"library_tracks\":[1]}",
-        FileDecision::Accept {
+        FileDecision::Save {
+            source: DecisionSource::Proposal,
             fields: &fields,
             cover: None,
         },

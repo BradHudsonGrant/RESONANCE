@@ -14,7 +14,7 @@ Most DJs will keep playing on their own hardware. Resonance is where they prepar
 
 Five rules shape every feature:
 
-1. The files belong to the user. Opening the app changes nothing on disk. Any change to a file (tags, rename, replace, move) is previewed, written to a journal, and can be undone.
+1. The files belong to the user. Opening the app changes nothing on disk. Any change to a file (tags, rename, replace, move) is written to a journal and can be undone. Renames, replaces and moves are previewed first, and so are tags when Settings says to ask.
 2. The app does the slog and the user approves. Proposals come in batches with a confidence figure, and one key accepts them.
 3. A guess never looks like a fact. Measured, estimated and user-confirmed values are drawn differently everywhere.
 4. Each job has one home. No feature reachable from three menus, no second screen that does nearly the same thing.

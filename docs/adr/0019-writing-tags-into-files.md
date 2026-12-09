@@ -1,6 +1,6 @@
 # 0019: Writing tags into files
 
-Date: 18 November 2026. Status: accepted.
+Date: 18 November 2026. Status: accepted. [ADR 0037](0037-save-writes-the-file.md) changes when files are written and what undo does to the user's values.
 
 ## Context
 

@@ -34,3 +34,4 @@ pub mod search;
 pub mod staging;
 pub mod template;
 pub mod waveform;
+pub mod write_rule;

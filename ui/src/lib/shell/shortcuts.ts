@@ -122,7 +122,6 @@ const table = {
   },
   lookUpTags: { group: 'Prep', does: 'Look up tags', keys: ['F'] },
   editTags: { group: 'Prep', does: 'Edit tags', keys: ['E', 'B'] },
-  writeTags: { group: 'Prep', does: 'Write tags to the files', keys: ['W'] },
   previewInPrep: { group: 'Prep', does: 'Preview the focused track', keys: ['Space'] },
   undoPrep: { group: 'Prep', does: 'Undo the last save', keys: ['Ctrl+Z'] },
   clearFind: { group: 'Prep', does: 'Clear the text in Find', keys: ['Escape'] },

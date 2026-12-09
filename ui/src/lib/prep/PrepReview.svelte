@@ -50,7 +50,6 @@
     onusestorepage?: () => void;
     onsearch: () => void;
     onedit: () => void;
-    onwrite: () => void;
     onrename?: () => void;
     onpreview?: () => void;
     onback: () => void;
@@ -81,7 +80,6 @@
     onusestorepage,
     onsearch,
     onedit,
-    onwrite,
     onrename,
     onpreview,
     onback,
@@ -518,9 +516,6 @@
       </Button>
     {/if}
     <Button size="sm" title="Edit tags (E)" onclick={onedit}>Edit tags</Button>
-    {#if item.has_unwritten}
-      <Button size="sm" title="Write edits to the file (W)" onclick={onwrite}>Write edits</Button>
-    {/if}
     {#if onrename}
       <Button size="sm" onclick={onrename}>Rename file</Button>
     {/if}

@@ -19,7 +19,6 @@ const CONTROLS = [
   'dismiss.ts',
   'CommandBar.svelte',
   'Sidebar.svelte',
-  'WriteTagsSheet.svelte',
   'shortcuts.ts',
 ];
 

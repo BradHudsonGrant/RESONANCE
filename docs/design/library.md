@@ -193,7 +193,7 @@ The column on the right, 420 px at the reference size, on Surface with a 1 px bo
 
 - 72 px artwork with 8 px corners, the title in 20 px Space Grotesk 600 over 2 lines at most, the artist in 14 px Text 2 on one line, then BPM, key and time in 13 px mono. A BPM or key the user set carries the confirmed tick, and a value the track doesn't have takes no room.
 - Under them the Ready status, a button that opens the fix until the track is ready. On the right are preview, star, more and hide.
-- The artwork is the user's picture, else the file's front cover, and a track with neither shows a still frame of the dot wave seeded from the track. The artwork is a button: it opens a picker for a JPEG or PNG, and takes one dropped on it, with a dashed control border while a file is over it. A picked picture shows at once and goes into the file with the next tag write ([ADR 0021](../adr/0021-artwork-store-and-layers.md)). An error from a picked picture shows under the header.
+- The artwork is the user's picture, else the file's front cover, and a track with neither shows a still frame of the dot wave seeded from the track. The artwork is a button: it opens a picker for a JPEG or PNG, and takes one dropped on it, with a dashed control border while a file is over it. A picked picture goes into the file at once, or after the changes are shown when Settings says to ask ([ADR 0037](../adr/0037-save-writes-the-file.md)). An error from a picked picture shows under the header.
 
 ### Tabs
 

@@ -125,6 +125,102 @@ test('a picked cover replaces the dot wave in the inspector, served by the core'
   await expect(cover).toHaveAttribute('data-artwork', 'image');
 });
 
+test('an edit goes into the file at once, or after the changes were shown', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const activity = page.locator('header.topbar');
+  const edit = page.getByRole('dialog', { name: 'Batch tag tools' });
+  const review = page.getByRole('dialog', { name: 'Save changes to files' });
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const setLabel = async (value: string) => {
+    await table.getByText('Kofi Bell - Third Rail').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit tags' }).click();
+    await edit.getByLabel('Field', { exact: true }).selectOption('label');
+    await edit.getByLabel('Value').fill(value);
+    await edit.getByRole('button', { name: 'Apply to 1 track' }).click();
+  };
+  const writeRule = async (rule: string) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await settings.getByRole('tab', { name: rule }).click();
+    await expect(settings.getByRole('tab', { name: rule })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+  };
+
+  await setLabel('Warehouse');
+  await expect(edit).toBeHidden();
+  await expect(activity).toContainText('Saved tags on 1 track');
+  const path = join(
+    musicFolder,
+    readdirSync(musicFolder, { recursive: true, encoding: 'utf8' }).find((name) =>
+      name.includes('Third Rail'),
+    )!,
+  );
+  // ID3v2.3 keeps its text in UTF-16.
+  const inFile = (value: string) => readFileSync(path).includes(Buffer.from(value, 'utf16le'));
+  expect(inFile('Warehouse')).toBe(true);
+
+  await writeRule('Ask each time');
+  await setLabel('Basement');
+  await expect(review).toContainText('Warehouse');
+  await expect(review.getByRole('button', { name: 'Save to 1 file' })).toBeFocused();
+  await review.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(review).toBeHidden();
+  await expect(edit.getByLabel('Value')).toHaveValue('Basement');
+  expect(inFile('Basement')).toBe(false);
+  await edit.getByRole('button', { name: 'Apply to 1 track' }).click();
+  await review.getByRole('button', { name: 'Save to 1 file' }).click();
+  await expect(edit).toBeHidden();
+  await expect.poll(() => inFile('Basement')).toBe(true);
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => inFile('Warehouse')).toBe(true);
+  await expect(activity).toContainText('Undone');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => inFile('Warehouse')).toBe(false);
+  await writeRule('Always');
+
+  // An edit that is only in the library is written from Settings.
+  const setWaitingLabel = (value: string | null) =>
+    page.evaluate(async (label) => {
+      const socket = new WebSocket(new URL('/core', location.href));
+      await new Promise((ready) => (socket.onopen = ready));
+      let next = 0;
+      const call = (command: string, params: unknown) =>
+        new Promise<{ response: { result: unknown } }>((resolve) => {
+          const id = ++next;
+          socket.addEventListener('message', (event) => {
+            if (typeof event.data !== 'string') return;
+            const reply = JSON.parse(event.data);
+            if (reply.id === id) resolve(reply);
+          });
+          socket.send(JSON.stringify({ id, request: { command, params } }));
+        });
+      const found = await call('tracks', { offset: 0, limit: 1, query: { text: 'Third Rail' } });
+      const ids = (found.response.result as { tracks: Array<{ id: number }> }).tracks.map(
+        (track) => track.id,
+      );
+      await call('set_user_tag', { track_ids: ids, edits: [{ field: 'label', value: label }] });
+      socket.close();
+    }, value);
+  await setWaitingLabel('Cellar');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings.getByRole('button', { name: 'Write them now' }).click();
+  const waiting = page.getByRole('dialog', { name: 'Edits waiting from before' });
+  await expect(waiting).toContainText('Cellar');
+  await waiting.getByRole('button', { name: 'Write them now' }).click();
+  await expect(waiting).toBeHidden();
+  expect(inFile('Cellar')).toBe(true);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => inFile('Cellar')).toBe(false);
+  await setWaitingLabel(null);
+});
+
 test("every menu is the app's own, by pointer and by keyboard", async ({ page }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
   await page.goto('/');

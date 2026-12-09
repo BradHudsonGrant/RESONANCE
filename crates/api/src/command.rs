@@ -463,17 +463,12 @@ pub enum Request {
         #[ts(type = "number")]
         track_id: i64,
     },
-    /// Makes the proposed picture the track's picture. It reaches the file with the next tag
-    /// write.
-    AcceptProposedArtwork {
-        #[ts(type = "number")]
-        track_id: i64,
-    },
     SkipProposedArtwork {
         #[ts(type = "number")]
         track_id: i64,
     },
-    /// Makes a JPEG or PNG the user picked the track's picture, sent as base64.
+    /// Makes a JPEG or PNG the user picked the track's picture and the file's front cover. It is
+    /// sent as base64.
     SetTrackArtwork {
         #[ts(type = "number")]
         track_id: i64,
@@ -509,6 +504,20 @@ pub enum Request {
         #[ts(optional)]
         expected_review: Option<String>,
     },
+    /// What saving would change in the files, when the user has asked to see it first. Nothing
+    /// is saved.
+    ReviewSave {
+        #[ts(type = "Array<number>")]
+        track_ids: Vec<i64>,
+        save: TagSave,
+    },
+    /// When Save writes files, and the edits still waiting from before it did.
+    TagWriteSettings,
+    SetTagWriteRule {
+        rule: WriteRuleName,
+    },
+    /// The waiting edits were shown, so the library does not list them on its own again.
+    WaitingEditsListed,
     /// The journal of changes to files, newest first.
     RecentOperations {
         limit: u32,
@@ -622,13 +631,14 @@ pub enum Request {
         #[serde(default)]
         fields: Vec<TagName>,
     },
-    /// Previews how many tracks and fields a batch tag tool will update in the user tag layer.
+    /// How many tracks and fields a batch tag tool would change.
     PreviewBatchTag {
         #[ts(type = "Array<number>")]
         track_ids: Vec<i64>,
         tool: BatchTagTool,
     },
-    /// Applies a batch tag tool across `track_ids` (or a release folder) in the user tag layer.
+    /// Saves what a batch tag tool changes across `track_ids` (or a release folder), in the
+    /// library and in the files, as one journaled operation.
     ApplyBatchTag {
         #[ts(type = "Array<number>")]
         track_ids: Vec<i64>,
@@ -759,13 +769,16 @@ pub enum Response {
     ResetBeatGrid(TrackBeatGrid),
     PreviewMetronome(bool),
     TrackArtwork(TrackArtwork),
-    AcceptProposedArtwork(TrackArtwork),
     SkipProposedArtwork(TrackArtwork),
-    SetTrackArtwork(TrackArtwork),
+    SetTrackArtwork(AcceptedTagWriteReport),
     SetUserTag(UserTagReport),
     PreviewTagWrites(Vec<FileTagWrite>),
     ApplyTagWrites(TagWriteReport),
     AcceptAndWrite(AcceptedTagWriteReport),
+    ReviewSave(SaveReview),
+    TagWriteSettings(TagWriteSettings),
+    SetTagWriteRule(TagWriteSettings),
+    WaitingEditsListed(TagWriteSettings),
     PreviewRename(RenamePreview),
     ApplyRename(RenameReport),
     RecentOperations(Vec<JournalOperation>),
@@ -780,7 +793,7 @@ pub enum Response {
     SkipPrepArtwork(Box<PrepItem>),
     SkipPrepItems(AcceptedProposals),
     PreviewBatchTag(AcceptedProposals),
-    ApplyBatchTag(AcceptedProposals),
+    ApplyBatchTag(AcceptedTagWriteReport),
     IdentificationSettings(IdentificationSettings),
     SetIdentificationSettings(IdentificationSettings),
 }
@@ -824,6 +837,51 @@ pub struct TagWriteReport {
     pub operation_id: Option<i64>,
     pub written: u32,
     pub failed: Vec<FailedTagWrite>,
+}
+
+/// What a save takes, for `ReviewSave`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum TagSave {
+    /// The same choice `AcceptAndWrite` takes.
+    Suggestions {
+        fields: Option<Vec<TagName>>,
+        include_artwork: bool,
+    },
+    Edits {
+        tool: BatchTagTool,
+    },
+    Cover {
+        image_base64: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SaveReview {
+    /// Whether the user sees `files` and agrees before the save.
+    pub ask: bool,
+    /// Empty when there is nothing to ask about.
+    pub files: Vec<FileTagWrite>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WriteRuleName {
+    Always,
+    Ask,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct TagWriteSettings {
+    pub rule: WriteRuleName,
+    /// Tracks with edits saved in the library that their files do not hold.
+    pub waiting_tracks: u32,
+    /// Whether the waiting edits have still to be shown once.
+    pub list_waiting: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

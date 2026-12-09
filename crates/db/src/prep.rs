@@ -10,10 +10,11 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::artwork::{accept_proposed_artwork_in_tx, skip_proposed_artwork_in_tx};
 use crate::search::now_unix_ns;
-use crate::tags::{
-    AcceptReport, accept_in_tx, refresh_track, tag_layers_of, track_exists, write_user_tag,
-};
+use crate::tags::{AcceptReport, accept_in_tx, tag_layers_of};
 use crate::{Database, DbError};
+
+/// A track and the new value of each field an edit changes on it.
+pub type TrackEdits = (i64, Vec<(TagField, String)>);
 
 /// A batch tag tool run across a selection, release or Prep batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,30 +234,28 @@ impl Database {
         Ok(vec![track_id])
     }
 
-    /// Runs (or previews when `dry_run` is true) a batch tag operation across `track_ids`.
+    /// What a batch tag operation would change on each of `track_ids`, leaving out tracks it
+    /// would not. An empty value clears the field.
     /// For `ApplyReleaseFields`, uses `track_ids` when multiple tracks were passed, or discovers
     /// every track in the same release folder as `source_track_id` when `track_ids` has 0 or 1.
-    pub fn run_batch_tag_operation(
-        &mut self,
+    pub fn batch_tag_edits(
+        &self,
         track_ids: &[i64],
         operation: &BatchTagOperation,
-        dry_run: bool,
-    ) -> Result<AcceptReport, DbError> {
+    ) -> Result<Vec<TrackEdits>, DbError> {
         let targets: Vec<i64> = match operation {
             BatchTagOperation::ApplyReleaseFields {
                 source_track_id, ..
             } if track_ids.len() <= 1 => self.tracks_in_same_release(*source_track_id)?,
             _ => track_ids.to_vec(),
         };
-
-        let tx = self.connection.transaction()?;
         let release_values: Vec<(TagField, String)> = match operation {
             BatchTagOperation::ApplyReleaseFields {
                 source_track_id,
                 fields,
             } => {
-                let Some(layers) = tag_layers_of(&tx, *source_track_id)? else {
-                    return Ok(AcceptReport::default());
+                let Some(layers) = self.tag_layers(*source_track_id)? else {
+                    return Ok(Vec::new());
                 };
                 let effective = effective_tags(&layers.file, &layers.user);
                 release_edits_from(&effective, &layers.proposals, fields)
@@ -264,91 +263,34 @@ impl Database {
             _ => Vec::new(),
         };
 
-        let now = now_unix_ns();
-        let mut report = AcceptReport::default();
-
-        for &track_id in &targets {
-            if !track_exists(&tx, track_id)? {
-                continue;
-            }
-            let Some(layers) = tag_layers_of(&tx, track_id)? else {
+        let mut changed = Vec::new();
+        for track_id in targets {
+            let Some(layers) = self.tag_layers(track_id)? else {
                 continue;
             };
             let effective = effective_tags(&layers.file, &layers.user);
-            let current_of = |wanted: TagField| {
-                effective
-                    .iter()
-                    .find(|(field, _)| *field == wanted)
-                    .map(|(_, value)| value.as_str())
-            };
-
-            let mut track_changed_fields = 0u32;
-
-            match operation {
-                BatchTagOperation::SetFields { edits } => {
-                    for (field, next) in set_edits(&effective, edits) {
-                        track_changed_fields += 1;
-                        if !dry_run {
-                            write_user_tag(&tx, track_id, field, &next, now)?;
-                        }
-                    }
-                }
-                BatchTagOperation::ClearFields { fields } => {
-                    for (field, blank) in clear_edits(&effective, fields) {
-                        track_changed_fields += 1;
-                        if !dry_run {
-                            write_user_tag(&tx, track_id, field, &blank, now)?;
-                        }
-                    }
-                }
+            let edits = match operation {
+                BatchTagOperation::SetFields { edits } => set_edits(&effective, edits),
+                BatchTagOperation::ClearFields { fields } => clear_edits(&effective, fields),
                 BatchTagOperation::FindAndReplace {
                     fields,
                     find,
                     replace,
                     case_sensitive,
-                } => {
-                    for (field, next) in
-                        find_and_replace_edits(&effective, fields, find, replace, *case_sensitive)
-                    {
-                        track_changed_fields += 1;
-                        if !dry_run {
-                            write_user_tag(&tx, track_id, field, &next, now)?;
-                        }
-                    }
-                }
+                } => find_and_replace_edits(&effective, fields, find, replace, *case_sensitive),
                 BatchTagOperation::FixCase { fields, case } => {
-                    for (field, next) in fix_case_edits(&effective, fields, *case) {
-                        track_changed_fields += 1;
-                        if !dry_run {
-                            write_user_tag(&tx, track_id, field, &next, now)?;
-                        }
-                    }
+                    fix_case_edits(&effective, fields, *case)
                 }
-                BatchTagOperation::ApplyReleaseFields { .. } => {
-                    for (field, next) in &release_values {
-                        if current_of(*field) == Some(next.as_str()) {
-                            continue;
-                        }
-                        track_changed_fields += 1;
-                        if !dry_run {
-                            write_user_tag(&tx, track_id, *field, next, now)?;
-                        }
-                    }
-                }
-            }
-
-            if track_changed_fields > 0 {
-                report.tracks += 1;
-                report.fields += track_changed_fields;
-                if !dry_run {
-                    refresh_track(&tx, track_id)?;
-                }
+                BatchTagOperation::ApplyReleaseFields { .. } => release_values
+                    .iter()
+                    .filter(|edit| !effective.contains(edit))
+                    .cloned()
+                    .collect(),
+            };
+            if !edits.is_empty() {
+                changed.push((track_id, edits));
             }
         }
-
-        if !dry_run && report.fields > 0 {
-            tx.commit()?;
-        }
-        Ok(report)
+        Ok(changed)
     }
 }

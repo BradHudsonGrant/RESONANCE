@@ -3,6 +3,9 @@
     reason = "every function in this file is test code"
 )]
 
+use std::fs;
+use std::path::PathBuf;
+
 use resonance_api::Api;
 use resonance_api::command::{
     ProposalState, Request, Response, TagName, TagProvenance, TrackQuery, TrackStagingDiff,
@@ -11,6 +14,7 @@ use resonance_api::error::ErrorCode;
 use resonance_core::library::{AudioFormat, ScannedFile, TagField};
 use resonance_core::staging::Proposal;
 use resonance_db::Database;
+use resonance_fixtures::signal::Signal;
 use serde_json::json;
 
 fn library() -> (Api, Vec<i64>) {
@@ -241,31 +245,20 @@ fn accepting_above_a_threshold_and_skipping_report_what_they_did() {
 
 #[test]
 fn prep_queue_and_batch_tools_fix_case_replace_text_and_apply_release_fields() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("batch_tools");
+    let _ = fs::remove_dir_all(&folder);
+    let release = folder.join("[VEC001] Vector Recordings - Horizon EP (2024)");
+    fs::create_dir_all(&release).unwrap();
+    for name in [
+        "01 - dj kaden - echo chamber (uk vip mix).wav",
+        "02 - mc conrad - night drive [www.promo.test].wav",
+    ] {
+        Signal::tone(330.0, 1.0, -9.0, 44_100)
+            .write_wav(&release.join(name))
+            .unwrap();
+    }
     let mut database = Database::open_in_memory().unwrap();
-    let source = database.source("D:\\Club").unwrap();
-    let file = |path: &str, tags: Vec<(TagField, String)>| ScannedFile {
-        path: path.to_owned(),
-        size_bytes: 1,
-        modified_ns: 0,
-        format: AudioFormat::Wav,
-        audio: None,
-        tags,
-    };
-    database
-        .record_scan(
-            source,
-            &[
-                file(
-                    "[VEC001] Vector Recordings - Horizon EP (2024)/01 - dj kaden - echo chamber (uk vip mix).wav",
-                    vec![],
-                ),
-                file(
-                    "[VEC001] Vector Recordings - Horizon EP (2024)/02 - mc conrad - night drive [www.promo.test].wav",
-                    vec![],
-                ),
-            ],
-        )
-        .unwrap();
+    resonance_library::scan::scan(&mut database, &folder, &[]).unwrap();
     let api = Api::new_silent(database);
 
     let Response::PrepQueue(snapshot) = api
@@ -309,7 +302,7 @@ fn prep_queue_and_batch_tools_fix_case_replace_text_and_apply_release_fields() {
     else {
         panic!("expected batch tag report");
     };
-    assert_eq!(case_report.tracks, 1);
+    assert_eq!(case_report.files.written, 1);
 
     let Response::ApplyBatchTag(release_report) = api
         .handle(request(json!({
@@ -323,8 +316,10 @@ fn prep_queue_and_batch_tools_fix_case_replace_text_and_apply_release_fields() {
     else {
         panic!("expected release batch report");
     };
-    assert_eq!(release_report.tracks, 1, "copied release fields to track 2");
-    assert_eq!(release_report.fields, 4);
+    assert_eq!(
+        release_report.files.written, 1,
+        "copied release fields to track 2"
+    );
 
     let after_first = diff(&api, ids[0]);
     fn value_of(d: &TrackStagingDiff, name: TagName) -> Option<&str> {

@@ -4,6 +4,7 @@
 
   import { keepsSystemMenu } from './lib/design/context-menu';
   import Sheet from './lib/design/Sheet.svelte';
+  import type { AcceptedTagWriteReport } from './lib/ipc/bindings/AcceptedTagWriteReport';
   import type { ActivitySnapshot } from './lib/ipc/bindings/ActivitySnapshot';
   import type { LibraryCollection } from './lib/ipc/bindings/LibraryCollection';
   import type { InspectorWidth } from './lib/ipc/bindings/InspectorWidth';
@@ -18,6 +19,9 @@
   import { pictureBase64 } from './lib/ipc/artwork';
   import { fetchOverviews } from './lib/ipc/waveforms';
   import BatchTagSheet from './lib/prep/BatchTagSheet.svelte';
+  import { failuresText } from './lib/prep/prep-view';
+  import { TagSaveReview } from './lib/prep/save-review.svelte';
+  import WriteTagsSheet from './lib/prep/WriteTagsSheet.svelte';
   import type { PrepClient } from './lib/prep/Prep.svelte';
   import { CoreError } from './lib/ipc/client';
   import { core } from './lib/ipc/core';
@@ -56,7 +60,10 @@
   import { PreviewPlayer } from './lib/shell/preview.svelte';
   import { keyFor, pressed, type ShortcutGroup, type ShortcutId } from './lib/shell/shortcuts';
   import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte';
-  import SettingsSheet, { type AnalysisTagsClient } from './lib/shell/SettingsSheet.svelte';
+  import SettingsSheet, {
+    type AnalysisTagsClient,
+    type TagWriteClient,
+  } from './lib/shell/SettingsSheet.svelte';
   import type { ProviderKeysClient } from './lib/shell/ProviderKeysSettings.svelte';
   import Sidebar, { spaces, type SpaceName } from './lib/shell/Sidebar.svelte';
   import InspectorHandle from './lib/shell/InspectorHandle.svelte';
@@ -199,6 +206,13 @@
     retry: (job_id) => core.call('retry_job', { job_id }),
     clearFinished: () => core.call('clear_finished_jobs'),
   };
+  const tagSaves = new TagSaveReview((track_ids, save) =>
+    core.call('review_save', { track_ids, save }),
+  );
+  const tagWriteClient: TagWriteClient = {
+    load: () => core.call('tag_write_settings'),
+    save: (rule) => core.call('set_tag_write_rule', { rule }),
+  };
   const prepClient: PrepClient = {
     trackIds: (query, track_ids, stage) =>
       core.call('prep_track_ids', {
@@ -216,12 +230,14 @@
       (await core.call('prep_queue', { query: null, proposals_only: false, track_ids })).items,
     skipItems: (track_ids, fields) => core.call('skip_prep_items', { track_ids, fields }),
     acceptAndWrite: (track_ids, fields, include_artwork, expected_review) =>
-      core.call('accept_and_write', {
-        track_ids,
-        fields,
-        include_artwork,
-        ...(expected_review == null ? {} : { expected_review }),
-      }),
+      tagSaves.save(track_ids, { kind: 'suggestions', fields, include_artwork }, () =>
+        core.call('accept_and_write', {
+          track_ids,
+          fields,
+          include_artwork,
+          ...(expected_review == null ? {} : { expected_review }),
+        }),
+      ),
     selectCandidate: (track_id, candidate_index, expected_review) =>
       core.call('select_prep_candidate', { track_id, candidate_index, expected_review }),
     useCandidateArtwork: (track_id, candidate_index, accept, expected_review) =>
@@ -239,9 +255,10 @@
     identifyWithUrl: (track_id, url) => core.call('identify_with_url', { track_id, url }),
     storeSearchPage: (track_id, site) => core.call('store_search_page', { track_id, site }),
     previewBatchTag: (track_ids, tool) => core.call('preview_batch_tag', { track_ids, tool }),
-    applyBatchTag: (track_ids, tool) => core.call('apply_batch_tag', { track_ids, tool }),
-    previewTagWrites: (track_ids) => core.call('preview_tag_writes', { track_ids }),
-    applyTagWrites: (track_ids) => core.call('apply_tag_writes', { track_ids }),
+    applyBatchTag: (track_ids, tool) =>
+      tagSaves.save(track_ids, { kind: 'edits', tool }, () =>
+        core.call('apply_batch_tag', { track_ids, tool }),
+      ),
     undoOperation: (operation_id) => core.call('undo_operation', { operation_id }),
     trackCopies: (track_id) => core.call('track_copies', { track_id }),
     keepCopy: (track_id, asset_id) => core.call('keep_copy', { track_id, asset_id }),
@@ -272,6 +289,7 @@
   });
   const activityLine = new ActivityLineState(historyClient, changeUndone);
   let settingsOpen = $state(false);
+  let waitingEditsOpen = $state(false);
   let settingsMounted = $state(false);
   let shortcutsOpen = $state(false);
   let shortcutsMounted = $state(false);
@@ -564,6 +582,17 @@
     historyOpen = true;
   }
 
+  /** Edits saved before Save wrote files are shown once, when the library first opens. */
+  async function listWaitingEdits() {
+    try {
+      if (!(await core.call('tag_write_settings')).list_waiting) return;
+      waitingEditsOpen = true;
+      await core.call('waiting_edits_listed');
+    } catch {
+      // Settings lists them too.
+    }
+  }
+
   function openSettings() {
     settingsFocusSection = null;
     settingsMounted = true;
@@ -776,11 +805,17 @@
     }
   }
 
-  async function changeArtwork(trackId: number, change: () => Promise<TrackArtwork>) {
+  async function saveArtwork(
+    trackId: number,
+    change: () => Promise<AcceptedTagWriteReport | null>,
+  ) {
     artworkError = null;
     try {
-      const changed = await change();
-      if (track?.id === trackId) trackArtwork = changed;
+      const report = await change();
+      if (track?.id === trackId && report?.failed.length) {
+        artworkError = failuresText(report.failed);
+      }
+      await loadArtwork(trackId);
     } catch (error) {
       if (track?.id === trackId) {
         artworkError =
@@ -790,20 +825,23 @@
   }
 
   function pickArtwork(trackId: number, file: File) {
-    void changeArtwork(trackId, async () =>
-      core.call('set_track_artwork', {
-        track_id: trackId,
-        image_base64: await pictureBase64(file),
-      }),
-    );
+    void saveArtwork(trackId, async () => {
+      const image_base64 = await pictureBase64(file);
+      return tagSaves.save([trackId], { kind: 'cover', image_base64 }, () =>
+        core.call('set_track_artwork', { track_id: trackId, image_base64 }),
+      );
+    });
   }
 
   function acceptArtwork(trackId: number) {
-    void changeArtwork(trackId, () => core.call('accept_proposed_artwork', { track_id: trackId }));
+    void saveArtwork(trackId, () => prepClient.acceptAndWrite([trackId], [], true));
   }
 
   function skipArtwork(trackId: number) {
-    void changeArtwork(trackId, () => core.call('skip_proposed_artwork', { track_id: trackId }));
+    void saveArtwork(trackId, async () => {
+      await core.call('skip_proposed_artwork', { track_id: trackId });
+      return null;
+    });
   }
 
   $effect(() => {
@@ -1057,6 +1095,7 @@
 
   function reload() {
     void pages.load();
+    void listWaitingEdits();
     void loadCollections();
     void refreshPrepCount();
   }
@@ -1155,6 +1194,7 @@
 
   pages.load();
   void loadInspectorWidth();
+  void listWaitingEdits();
 </script>
 
 <svelte:window
@@ -1568,9 +1608,35 @@
       preview: (ids, tool) => prepClient.previewBatchTag(ids, tool),
       apply: (ids, tool) => prepClient.applyBatchTag(ids, tool),
     }}
-    onapplied={() => void pages.refresh()}
+    onapplied={(report) => {
+      if (report.failed.length > 0) activityLine.fail(failuresText(report.failed));
+      void pages.refresh();
+    }}
   />
 {/if}
+
+<WriteTagsSheet
+  bind:open={() => tagSaves.open, (open) => open || tagSaves.cancel()}
+  title="Save changes to files"
+  note="Each file is checked before it is replaced, and the audio stays as it is. Settings can save without asking."
+  action={(files) => `Save to ${files}`}
+  preview={() => tagSaves.files}
+  write={async () => {
+    await tagSaves.confirm();
+    return true;
+  }}
+/>
+
+<WriteTagsSheet
+  bind:open={waitingEditsOpen}
+  title="Edits waiting from before"
+  note="These edits are in the library but not in the files. New edits go into the file when you save them. You can also write these from Settings."
+  action={() => 'Write them now'}
+  cancelLabel="Not now"
+  preview={() => core.call('preview_tag_writes', { track_ids: [] })}
+  write={async (track_ids) =>
+    (await core.call('apply_tag_writes', { track_ids })).failed.length === 0}
+/>
 
 {#if historyMounted}
   <HistorySheet
@@ -1593,6 +1659,11 @@
     {sourcesClient}
     {providerKeysClient}
     {analysisTagsClient}
+    {tagWriteClient}
+    onwaitingedits={() => {
+      settingsOpen = false;
+      waitingEditsOpen = true;
+    }}
     {renameClient}
     {sourcesRevision}
     focusSection={settingsFocusSection}

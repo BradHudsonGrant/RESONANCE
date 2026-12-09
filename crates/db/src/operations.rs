@@ -382,6 +382,27 @@ impl Database {
         rows.next()?.map(operation_from).transpose()
     }
 
+    /// The applied tag writes whose undo data names a file last changed at `modified_ns`.
+    pub fn applied_tag_writes_naming(
+        &self,
+        modified_ns: i64,
+    ) -> Result<Vec<StoredOperation>, DbError> {
+        let mut statement = self.connection.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM operation
+             WHERE kind = ?1 AND state = ?2 AND instr(inverse_json, ?3) > 0"
+        ))?;
+        let mut rows = statement.query(params![
+            OperationKind::WriteTags.name(),
+            OperationState::Applied.name(),
+            format!("\"modified_ns\":{modified_ns}"),
+        ])?;
+        let mut operations = Vec::new();
+        while let Some(row) = rows.next()? {
+            operations.push(operation_from(row)?);
+        }
+        Ok(operations)
+    }
+
     /// The newest operations first.
     pub fn recent_operations(&self, limit: u32) -> Result<Vec<StoredOperation>, DbError> {
         let mut statement = self.connection.prepare_cached(&format!(

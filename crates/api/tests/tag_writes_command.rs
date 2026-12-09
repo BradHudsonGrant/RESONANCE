@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use resonance_api::Api;
 use resonance_api::command::{
-    FieldChange, OperationStateName, Request, Response, TagName, TrackQuery,
+    FieldChange, OperationStateName, Request, Response, TagName, TrackQuery, WriteRuleName,
 };
 use resonance_api::error::ErrorCode;
 use resonance_db::Database;
@@ -138,4 +138,62 @@ fn previews_writes_and_undoes_through_the_journal() {
         .handle(Request::UndoOperation { operation_id })
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::BadRequest);
+}
+
+#[test]
+fn asking_first_shows_what_a_save_changes_and_saves_nothing() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("tag_writes_ask");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("tone.wav");
+    Signal::tone(440.0, 1.0, -6.0, 44_100)
+        .write_wav(&path)
+        .unwrap();
+    let mut database = Database::open_in_memory().unwrap();
+    resonance_library::scan::scan(&mut database, &folder, &[]).unwrap();
+    let track_id = database.tracks().unwrap()[0].track_id;
+    let api = Api::new_silent(database);
+    let bytes = fs::read(&path).unwrap();
+
+    let review = |field: &str| {
+        let Response::ReviewSave(review) = api
+            .handle(request(json!({
+                "command": "review_save",
+                "params": { "track_ids": [track_id], "save": { "kind": "edits", "tool": {
+                    "kind": "set_fields", "edits": [{ "field": field, "value": "House" }]
+                } } }
+            })))
+            .unwrap()
+        else {
+            panic!("expected a review");
+        };
+        review
+    };
+    let at_once = review("genre");
+    assert!(!at_once.ask && at_once.files.is_empty());
+
+    let Response::SetTagWriteRule(settings) = api
+        .handle(request(
+            json!({ "command": "set_tag_write_rule", "params": { "rule": "ask" } }),
+        ))
+        .unwrap()
+    else {
+        panic!("expected the settings");
+    };
+    assert_eq!(settings.rule, WriteRuleName::Ask);
+    let asked = review("genre");
+    assert!(asked.ask);
+    assert_eq!(
+        asked.files[0].fields,
+        [FieldChange {
+            field: TagName::Genre,
+            from: None,
+            to: Some("House".to_owned()),
+        }]
+    );
+    assert!(
+        !review("mix").ask,
+        "no file holds a mix, so there is nothing to ask about"
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

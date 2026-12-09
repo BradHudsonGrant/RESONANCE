@@ -24,8 +24,8 @@ use resonance_fixtures::silence::{write_silent_m4a, write_silent_mp3};
 use resonance_library::identity::compute_identity;
 use resonance_library::scan::scan;
 use resonance_library::write_tags::{
-    FileProblem, TagWriteError, accept_and_write, accept_reviewed_and_write, apply_tag_writes,
-    preview_tag_writes, undo_operation,
+    FileProblem, TagSave, TagWriteError, TagWriteReport, apply_tag_writes, preview_tag_save,
+    preview_tag_writes, save_tags, undo_operation,
 };
 
 const PRIVATE_OWNER: &str = "com.example.dj";
@@ -33,6 +33,23 @@ const PRIVATE_DATA: [u8; 6] = [0, 1, 2, 3, 254, 255];
 const CUSTOM_NAME: &str = "DJ NOTES";
 const CUSTOM_VALUE: &str = "keep this";
 const COVER: [u8; 8] = [0xff, 0xd8, 0xff, 0xd9, 1, 2, 3, 4];
+
+fn accept(
+    database: &Mutex<Database>,
+    track_ids: &[i64],
+    fields: Option<&[TagField]>,
+    include_artwork: bool,
+) -> Result<TagWriteReport, TagWriteError> {
+    save_tags(
+        database,
+        track_ids,
+        &TagSave::Suggestions {
+            fields,
+            include_artwork,
+            expected_review: None,
+        },
+    )
+}
 
 fn cover() -> Picture {
     Picture::unchecked(COVER.to_vec())
@@ -470,15 +487,13 @@ fn accepting_and_undoing_a_field_keeps_other_drafts_and_tracks_untouched() {
     let before = read_tags(&path);
     let untouched = fs::read(&other).expect("second file");
     let database = Mutex::new(library);
-    let save = accept_and_write(&database, &[first, first], Some(&[TagField::Title]), false)
-        .expect("accept");
+    let save = accept(&database, &[first, first], Some(&[TagField::Title]), false).expect("accept");
     assert_eq!(save.written, 1, "{:?}", save.failed);
     let saved = read_tags(&path);
     assert_eq!(tag(&saved, TagField::Title), Some("Suggested"));
     assert_eq!(tag(&saved, TagField::Artist), None);
     assert_eq!(tag(&saved, TagField::Comment), None);
-    let retry =
-        accept_and_write(&database, &[first], Some(&[TagField::Title]), false).expect("retry");
+    let retry = accept(&database, &[first], Some(&[TagField::Title]), false).expect("retry");
     assert_eq!(retry.operation_id, None);
     undo_operation(&database, save.operation_id.expect("id")).expect("undo");
     assert_eq!(read_tags(&path), before);
@@ -494,7 +509,7 @@ fn accepting_and_undoing_a_field_keeps_other_drafts_and_tracks_untouched() {
     assert_eq!(fs::read(&other).expect("second file"), untouched);
     let snapshot = fs::read(&path).expect("first file");
     let library_only =
-        accept_and_write(&database, &[first], Some(&[TagField::Mix]), false).expect("accept mix");
+        accept(&database, &[first], Some(&[TagField::Mix]), false).expect("accept mix");
     assert_eq!((library_only.written, library_only.library_fields), (0, 1));
     assert_eq!(fs::read(&path).expect("first file"), snapshot);
     assert_eq!(
@@ -522,7 +537,7 @@ fn accepting_and_undoing_a_field_keeps_other_drafts_and_tracks_untouched() {
     );
 
     fs::remove_file(&other).expect("remove test copy");
-    let batch = accept_and_write(&database, &[first, second], None, false).expect("batch");
+    let batch = accept(&database, &[first, second], None, false).expect("batch");
     assert_eq!(
         (batch.written, batch.library_fields, batch.failed.len()),
         (1, 1, 1)
@@ -834,8 +849,7 @@ fn accept_reviewed_protects_embedded_cover_in_bulk_and_replaces_when_explicitly_
         .expect("proposed art 2");
 
     let database = Mutex::new(database);
-    let bulk = accept_reviewed_and_write(&database, &[id_with, id_without], None, true, None)
-        .expect("bulk accept");
+    let bulk = accept(&database, &[id_with, id_without], None, true).expect("bulk accept");
     assert_eq!(bulk.written, 2, "{:?}", bulk.failed);
     assert!(bulk.failed.is_empty());
     assert_eq!(front_cover(&with_path).as_deref(), Some(COVER.as_slice()));
@@ -844,8 +858,7 @@ fn accept_reviewed_protects_embedded_cover_in_bulk_and_replaces_when_explicitly_
         Some(ALT_COVER.as_slice())
     );
 
-    let replace = accept_reviewed_and_write(&database, &[id_with], Some(&[]), true, None)
-        .expect("explicit artwork accept");
+    let replace = accept(&database, &[id_with], Some(&[]), true).expect("explicit artwork accept");
     assert_eq!(replace.written, 1, "{:?}", replace.failed);
     assert_eq!(
         front_cover(&with_path).as_deref(),
@@ -876,7 +889,7 @@ fn accept_reviewed_m4a_writes_supported_and_rounded_bpm_and_keeps_unsupported_in
         .expect("proposals stored");
 
     let database = Mutex::new(database);
-    let report = accept_reviewed_and_write(
+    let report = accept(
         &database,
         &[track_id],
         Some(&[
@@ -887,7 +900,6 @@ fn accept_reviewed_m4a_writes_supported_and_rounded_bpm_and_keeps_unsupported_in
             TagField::Mix,
         ]),
         false,
-        None,
     )
     .expect("m4a accept");
     assert_eq!(report.written, 1, "{:?}", report.failed);
@@ -918,12 +930,11 @@ fn accept_reviewed_m4a_writes_supported_and_rounded_bpm_and_keeps_unsupported_in
             .expect("second proposals");
     }
 
-    let follow_up = accept_reviewed_and_write(
+    let follow_up = accept(
         &database,
         &[track_id],
         Some(&[TagField::Title, TagField::TrackNumber]),
         false,
-        None,
     )
     .expect("second accept");
     assert_eq!(follow_up.written, 1, "{:?}", follow_up.failed);
@@ -966,12 +977,11 @@ fn accept_reviewed_m4a_writes_supported_and_rounded_bpm_and_keeps_unsupported_in
         .expect("lock")
         .store_proposals(track_id, &[proposal(TagField::TrackNumber, "0")])
         .expect("zero track number proposal");
-    let lib_only = accept_reviewed_and_write(
+    let lib_only = accept(
         &database,
         &[track_id],
         Some(&[TagField::TrackNumber]),
         false,
-        None,
     )
     .expect("zero accept");
     assert_eq!(lib_only.written, 0, "{:?}", lib_only.failed);
@@ -1028,14 +1038,8 @@ fn accept_reviewed_reverting_dirty_user_tag_clears_dirty_and_undoes_cleanly() {
         .expect("proposal stored");
 
     let database = Mutex::new(database);
-    let report = accept_reviewed_and_write(
-        &database,
-        &[track_id],
-        Some(&[TagField::Artist]),
-        false,
-        None,
-    )
-    .expect("revert accept");
+    let report =
+        accept(&database, &[track_id], Some(&[TagField::Artist]), false).expect("revert accept");
     assert_eq!(report.written, 0);
     assert_eq!(report.library_fields, 0);
     assert_eq!(report.reverted_fields, 1);
@@ -1073,4 +1077,179 @@ fn accept_reviewed_reverting_dirty_user_tag_clears_dirty_and_undoes_cleanly() {
             .iter()
             .any(|(f, v)| *f == TagField::Artist && v == "Manual Edit")
     );
+}
+
+fn scanned_mp3s(name: &str, files: &[&str]) -> (PathBuf, Database, Vec<i64>) {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).expect("sandbox");
+    for file in files {
+        write_silent_mp3(&folder.join(file), 1.0).expect("mp3");
+    }
+    let mut database = Database::open_in_memory().expect("database");
+    scan(&mut database, &folder, &[]).expect("scan");
+    let mut tracks = database.tracks().expect("tracks");
+    tracks.sort_by(|a, b| a.file.path.cmp(&b.file.path));
+    let ids = tracks.iter().map(|row| row.track_id).collect();
+    (folder, database, ids)
+}
+
+fn genre(ids: &[i64], value: &str) -> Vec<(i64, Vec<(TagField, String)>)> {
+    ids.iter()
+        .map(|id| (*id, vec![(TagField::Genre, value.to_owned())]))
+        .collect()
+}
+
+fn genre_in(path: &Path) -> Option<String> {
+    tag(&read_tags(path), TagField::Genre).map(str::to_owned)
+}
+
+#[test]
+fn an_edit_is_written_at_once_and_every_save_undoes_in_turn() {
+    let (folder, database, ids) = scanned_mp3s("edit-undo", &["01.mp3", "02.mp3"]);
+    let paths = [folder.join("01.mp3"), folder.join("02.mp3")];
+    let untouched = database.tag_layers(ids[0]).expect("layers");
+    let house = genre(&ids, "House");
+    let before = fs::read(&paths[0]).expect("file");
+    let preview = preview_tag_save(&database, &ids, &TagSave::Edits(&house)).expect("preview");
+    assert_eq!(preview.len(), 2);
+    assert!(preview.iter().all(|file| file.blocked.is_none()));
+    assert_eq!(fs::read(&paths[0]).expect("file"), before);
+
+    let database = Mutex::new(database);
+    let first = save_tags(&database, &ids, &TagSave::Edits(&house)).expect("house");
+    assert_eq!(first.written, 2, "{:?}", first.failed);
+    assert_eq!(genre_in(&paths[1]).as_deref(), Some("House"));
+    let second = save_tags(
+        &database,
+        &ids[..1],
+        &TagSave::Edits(&genre(&ids[..1], "Techno")),
+    )
+    .expect("techno");
+    let cleared =
+        save_tags(&database, &ids[..1], &TagSave::Edits(&genre(&ids[..1], ""))).expect("cleared");
+    assert_eq!(genre_in(&paths[0]), None);
+    {
+        let library = database.lock().expect("lock");
+        assert_eq!(library.count_unwritten_tracks().expect("count"), 0);
+        let newest = &library.recent_operations(5).expect("journal");
+        assert_eq!(newest[0].summary, "Saved tags on 1 track");
+        assert_eq!(newest[2].summary, "Saved tags on 2 tracks");
+    }
+
+    undo_operation(&database, cleared.operation_id.expect("id")).expect("undo the clear");
+    assert_eq!(genre_in(&paths[0]).as_deref(), Some("Techno"));
+    undo_operation(&database, second.operation_id.expect("id")).expect("undo the second");
+    assert_eq!(genre_in(&paths[0]).as_deref(), Some("House"));
+    undo_operation(&database, first.operation_id.expect("id")).expect("undo the first");
+    assert_eq!((genre_in(&paths[0]), genre_in(&paths[1])), (None, None));
+    assert_eq!(
+        database
+            .lock()
+            .expect("lock")
+            .tag_layers(ids[0])
+            .expect("layers"),
+        untouched
+    );
+}
+
+#[test]
+fn an_edit_a_file_cannot_take_is_not_kept_in_the_library_either() {
+    let (folder, database, ids) = scanned_mp3s("edit-missing", &["01.mp3", "02.mp3"]);
+    fs::remove_file(folder.join("02.mp3")).expect("remove test file");
+    let database = Mutex::new(database);
+    let report = save_tags(&database, &ids, &TagSave::Edits(&genre(&ids, "House"))).expect("save");
+    assert_eq!((report.written, report.failed.len()), (1, 1));
+    let library = database.lock().expect("lock");
+    let failed = library.tag_layers(ids[1]).expect("layers").expect("track");
+    assert!(failed.user.is_empty());
+    assert_eq!(library.count_unwritten_tracks().expect("count"), 0);
+}
+
+#[test]
+fn a_cleared_field_takes_a_suggestion_again() {
+    let (folder, database, ids) = scanned_mp3s("edit-cleared", &["01.mp3"]);
+    let path = folder.join("01.mp3");
+    let database = Mutex::new(database);
+    for value in ["House", ""] {
+        save_tags(&database, &ids, &TagSave::Edits(&genre(&ids, value))).expect("edit");
+    }
+    database
+        .lock()
+        .expect("lock")
+        .store_proposals(
+            ids[0],
+            &[Proposal {
+                field: TagField::Genre,
+                value: "Techno".to_owned(),
+                provider: "discogs".to_owned(),
+                confidence: 0.9,
+                audio_matched: false,
+            }],
+        )
+        .expect("proposal");
+    let saved = accept(&database, &ids, Some(&[TagField::Genre]), false).expect("accept");
+    assert_eq!(saved.written, 1, "{:?}", saved.failed);
+    assert_eq!(genre_in(&path).as_deref(), Some("Techno"));
+    undo_operation(&database, saved.operation_id.expect("id")).expect("undo");
+    assert_eq!(genre_in(&path), None);
+}
+
+#[test]
+fn replacing_any_field_in_any_format_undoes_to_the_value_before() {
+    let folder = test_folder("write_tags_replace_fields");
+    tone().write_wav(&folder.join("1.wav")).expect("wav");
+    tone().write_flac(&folder.join("2.flac")).expect("flac");
+    tone().write_aiff(&folder.join("3.aiff")).expect("aiff");
+    write_silent_mp3(&folder.join("4.mp3"), 1.0).expect("mp3");
+    write_silent_m4a(&folder.join("5.m4a"), 1.0).expect("m4a");
+    let mut database = Database::open_in_memory().expect("database");
+    scan(&mut database, &folder, &[]).expect("scan");
+    let ids: Vec<i64> = database
+        .tracks()
+        .expect("tracks")
+        .iter()
+        .map(|row| row.track_id)
+        .collect();
+    let values = |round: usize| -> Vec<(TagField, String)> {
+        TagField::ALL
+            .into_iter()
+            .filter(|field| field.is_written_to_files())
+            .map(|field| {
+                let value = match field {
+                    TagField::Year => ["2019", "2024"][round].to_owned(),
+                    TagField::Bpm => ["124", "128"][round].to_owned(),
+                    TagField::Key => ["8A", "9A"][round].to_owned(),
+                    TagField::TrackNumber => ["3", "4"][round].to_owned(),
+                    other => format!("{} {}", ["First", "Second"][round], other.name()),
+                };
+                (field, value)
+            })
+            .collect()
+    };
+    let database = Mutex::new(database);
+    let save = |round: usize| {
+        let edits: Vec<_> = ids.iter().map(|id| (*id, values(round))).collect();
+        let report = save_tags(&database, &ids, &TagSave::Edits(&edits)).expect("save");
+        assert_eq!(report.written, 5, "{:?}", report.failed);
+        report.operation_id.expect("journaled")
+    };
+    let holds = |round: Option<usize>| {
+        for name in ["1.wav", "2.flac", "3.aiff", "4.mp3", "5.m4a"] {
+            let held = read_tags(&folder.join(name));
+            for (field, value) in values(round.unwrap_or(0)) {
+                let expected = round.map(|_| value.as_str());
+                assert_eq!(tag(&held, field), expected, "{name} {field:?}");
+            }
+        }
+    };
+
+    let first = save(0);
+    holds(Some(0));
+    let second = save(1);
+    holds(Some(1));
+    undo_operation(&database, second).expect("undo the second");
+    holds(Some(0));
+    undo_operation(&database, first).expect("undo the first");
+    holds(None);
 }

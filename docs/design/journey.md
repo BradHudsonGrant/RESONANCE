@@ -124,7 +124,7 @@ The tabs are Overview, Tags, Analysis and File, in that order. Inside each, the 
 
 Edit tags as a sheet stays only for batch edits from the selection actions.
 
-Save writes into the file at once by default, and the activity line says so with Undo. Settings can switch that to asking each time with the diff. There is no second kind of saved, and no Write edits button ([#258](https://github.com/BradHudsonGrant/RESONANCE/issues/258)).
+Save writes into the file at once by default, and the activity line says so with Undo. Settings can switch that to asking each time with the diff. There is no second kind of saved, and no Write edits button ([ADR 0037](../adr/0037-save-writes-the-file.md)). Edits still waiting from before are listed once with Write them now, and Settings keeps that button while any are left.
 
 ## Activity line
 

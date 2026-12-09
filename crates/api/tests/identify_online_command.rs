@@ -559,7 +559,7 @@ fn use_prep_candidate_artwork_stages_cover_and_exposes_summary_metadata() {
     );
 
     // Setting a local cover clears any pending proposed_artwork so the queue does not stall.
-    let Response::SetTrackArtwork(after_local) = api
+    let Response::SetTrackArtwork(saved) = api
         .handle(Request::SetTrackArtwork {
             track_id: item.track.id,
             image_base64: "/9j/4AAQSkY=".to_owned(),
@@ -568,8 +568,18 @@ fn use_prep_candidate_artwork_stages_cover_and_exposes_summary_metadata() {
     else {
         panic!("expected SetTrackArtwork response");
     };
+    assert_eq!(saved.files.written, 1, "{:?}", saved.files.failed);
+    let Response::TrackArtwork(after_local) = api
+        .handle(Request::TrackArtwork {
+            track_id: item.track.id,
+        })
+        .unwrap()
+    else {
+        panic!("expected the track's artwork");
+    };
     assert!(after_local.artwork.is_some());
     assert!(after_local.proposed.is_none());
+    assert!(!after_local.dirty_on_disk);
 }
 
 #[test]

@@ -1,16 +1,25 @@
 <script lang="ts" module>
   import type { AnalysisTagSettings } from '../ipc/bindings/AnalysisTagSettings';
+  import type { TagWriteSettings } from '../ipc/bindings/TagWriteSettings';
+  import type { WriteRuleName } from '../ipc/bindings/WriteRuleName';
 
   /** Reads and saves how analysed values are proposed for files' tags. */
   export interface AnalysisTagsClient {
     load(): Promise<AnalysisTagSettings>;
     save(settings: AnalysisTagSettings): Promise<AnalysisTagSettings>;
   }
+
+  /** Reads and saves whether Save asks before it changes files. */
+  export interface TagWriteClient {
+    load(): Promise<TagWriteSettings>;
+    save(rule: WriteRuleName): Promise<TagWriteSettings>;
+  }
 </script>
 
 <script lang="ts">
   import { tick } from 'svelte';
 
+  import Button from '../design/Button.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
   import MonoLabel from '../design/MonoLabel.svelte';
   import SegmentedTabs, { type SegmentedTabItem } from '../design/SegmentedTabs.svelte';
@@ -45,6 +54,9 @@
     /** Scrolls a named section into view when the sheet opens. */
     focusSection?: 'providers' | null;
     analysisTagsClient?: AnalysisTagsClient;
+    tagWriteClient?: TagWriteClient;
+    /** Opens the edits that were saved before Save wrote files. */
+    onwaitingedits?: () => void;
   }
 
   let {
@@ -62,7 +74,36 @@
     focusSection = null,
     ffmpegStatus,
     analysisTagsClient,
+    tagWriteClient,
+    onwaitingedits,
   }: Props = $props();
+
+  let tagWrites = $state<TagWriteSettings | null>(null);
+
+  $effect(() => {
+    if (!open || !tagWriteClient) return;
+    void tagWriteClient
+      .load()
+      .then((settings) => (tagWrites = settings))
+      .catch(() => (tagWrites = null));
+  });
+
+  const writeTabs: SegmentedTabItem[] = [
+    { id: 'always', label: 'Always' },
+    { id: 'ask', label: 'Ask each time' },
+  ];
+
+  async function chooseWriteRule(id: string) {
+    if (!tagWriteClient || !tagWrites) return;
+    const before = tagWrites;
+    const rule: WriteRuleName = id === 'ask' ? 'ask' : 'always';
+    tagWrites = { ...before, rule };
+    try {
+      tagWrites = await tagWriteClient.save(rule);
+    } catch {
+      tagWrites = before;
+    }
+  }
 
   let analysisTags = $state<AnalysisTagSettings | null>(null);
 
@@ -204,6 +245,36 @@
         files are written in it too.
       </p>
     </section>
+
+    {#if tagWrites}
+      <ModularDivider />
+
+      <section class="section">
+        <div class="section-head">
+          <MonoLabel text="Write changes into files" tone="secondary" />
+        </div>
+        <SegmentedTabs
+          items={writeTabs}
+          value={tagWrites.rule}
+          ariaLabel="Write changes into files"
+          onChange={(id) => void chooseWriteRule(id)}
+        />
+        <p class="note">
+          Always saves tags and covers into the file at once, with Undo. Ask each time shows what
+          would change first.
+        </p>
+        {#if tagWrites.waiting_tracks > 0}
+          <div class="waiting">
+            <span>
+              <span class="numeric">{tagWrites.waiting_tracks.toLocaleString('en-GB')}</span>
+              {tagWrites.waiting_tracks === 1 ? 'track has' : 'tracks have'} edits that are not in the
+              file
+            </span>
+            <Button size="sm" onclick={() => onwaitingedits?.()}>Write them now</Button>
+          </div>
+        {/if}
+      </section>
+    {/if}
 
     {#if analysisTags}
       <ModularDivider />
@@ -365,6 +436,15 @@
   .note {
     margin: 0;
     color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+
+  .waiting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2-5);
+    color: var(--color-text-2);
     font-size: var(--text-sm);
   }
 

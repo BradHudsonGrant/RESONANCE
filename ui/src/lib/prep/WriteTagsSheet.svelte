@@ -3,31 +3,31 @@
 
   import Button from '../design/Button.svelte';
   import ModularDivider from '../design/ModularDivider.svelte';
-  import MonoLabel from '../design/MonoLabel.svelte';
   import Sheet from '../design/Sheet.svelte';
   import type { FileTagWrite } from '../ipc/bindings/FileTagWrite';
   import type { TagName } from '../ipc/bindings/TagName';
-  import type { TagWriteReport } from '../ipc/bindings/TagWriteReport';
-
-  export interface WriteTagsClient {
-    preview: (trackIds: number[]) => Promise<FileTagWrite[]>;
-    apply: (trackIds: number[]) => Promise<TagWriteReport>;
-  }
 
   interface Props {
     open: boolean;
-    trackIds?: number[];
-    scopeLabel?: string | null;
-    client: WriteTagsClient;
-    onwritten?: (report: TagWriteReport) => void;
+    title: string;
+    note: string;
+    /** What the button says, given the files as `3 files`. */
+    action: (files: string) => string;
+    cancelLabel?: string;
+    /** The files that would change, worked out again after a write that some of them refused. */
+    preview: () => Promise<FileTagWrite[]> | FileTagWrite[];
+    /** Writes them. Whether the sheet is done with. */
+    write: (trackIds: number[]) => Promise<boolean>;
   }
 
   let {
     open = $bindable(false),
-    trackIds = [],
-    scopeLabel = null,
-    client,
-    onwritten,
+    title,
+    note,
+    action,
+    cancelLabel = 'Cancel',
+    preview,
+    write,
   }: Props = $props();
 
   const FIELD_LABELS: Record<TagName, string> = {
@@ -49,11 +49,13 @@
     remixer: 'Remixer',
   };
 
+  const formId = $props.id();
+  const submitId = `${formId}-submit`;
+
   let files = $state<FileTagWrite[]>([]);
   let loading = $state(false);
   let applying = $state(false);
   let error = $state<string | null>(null);
-  let formEl = $state<HTMLFormElement | undefined>();
 
   const readyFiles = $derived(files.filter((file) => file.blocked == null));
   const blockedFiles = $derived(files.filter((file) => file.blocked != null));
@@ -67,15 +69,14 @@
     return parts.slice(-2).join('/');
   }
 
-  async function loadPreview(ids: number[]) {
+  async function loadPreview() {
     loading = true;
     error = null;
     try {
-      files = await client.preview(ids);
+      files = await preview();
       loading = false;
       await tick();
-      const submitBtn = document.querySelector<HTMLButtonElement>('#write-tags-submit');
-      submitBtn?.focus();
+      document.getElementById(submitId)?.focus();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       files = [];
@@ -84,72 +85,41 @@
   }
 
   $effect(() => {
-    if (!open) return;
-    const ids = [...trackIds];
-    untrack(() => {
-      void loadPreview(ids);
-    });
+    if (open) untrack(() => void loadPreview());
   });
 
-  async function applyWrites() {
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
     if (applying || loading || readyFiles.length === 0) return;
     applying = true;
     error = null;
     try {
-      const readyIds = readyFiles.map((file) => file.track_id);
-      const report = await client.apply(readyIds);
-      onwritten?.(report);
-      if (report.failed.length === 0) {
-        open = false;
-      } else {
-        await loadPreview(trackIds);
-      }
+      if (await write(readyFiles.map((file) => file.track_id))) open = false;
+      else await loadPreview();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     } finally {
       applying = false;
     }
   }
-
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    await applyWrites();
-  }
-
-  function onDialogKeyDown(event: KeyboardEvent) {
-    if (!open || event.key !== 'Enter' || loading || applying || readyFiles.length === 0) return;
-    event.preventDefault();
-    void applyWrites();
-  }
 </script>
 
-<svelte:window onkeydown={onDialogKeyDown} />
-
-<Sheet bind:open busy={applying} title="Write tags to files">
-  <form bind:this={formEl} id="write-tags-form" class="write-body" onsubmit={submit}>
+<Sheet bind:open busy={applying} {title}>
+  <form id={formId} class="write-body" onsubmit={submit}>
     <div class="summary">
-      <div class="summary-head">
-        <MonoLabel text="Pending file writes" tone="secondary" />
-        {#if scopeLabel}
-          <span class="scope-note">{scopeLabel}</span>
-        {/if}
-      </div>
       <p class="summary-line" aria-live="polite">
         {#if loading}
           Checking files…
         {:else if files.length === 0}
-          No unwritten tag changes waiting on disk
+          Nothing to write
         {:else}
           {fileCount(readyFiles.length)} ready
           {#if blockedFiles.length > 0}
-            · {fileCount(blockedFiles.length)} blocked
+            · {fileCount(blockedFiles.length)} can't be written
           {/if}
         {/if}
       </p>
-      <p class="note">
-        Resonance verifies the decoded audio of each copy before replacing the file, so your audio
-        stays untouched. Ctrl+Z undoes the whole batch.
-      </p>
+      <p class="note">{note}</p>
     </div>
 
     <ModularDivider />
@@ -201,17 +171,15 @@
   </form>
 
   {#snippet actions()}
-    <Button onclick={() => (open = false)} disabled={applying}>Cancel</Button>
+    <Button onclick={() => (open = false)} disabled={applying}>{cancelLabel}</Button>
     <Button
-      id="write-tags-submit"
+      id={submitId}
       variant="primary"
       type="submit"
-      form="write-tags-form"
+      form={formId}
       disabled={loading || applying || readyFiles.length === 0}
     >
-      {readyFiles.length > 0
-        ? `Write tags to ${fileCount(readyFiles.length)}`
-        : 'Write tags to files'}
+      {applying ? 'Saving' : action(fileCount(readyFiles.length))}
     </Button>
   {/snippet}
 </Sheet>
@@ -225,19 +193,6 @@
   .summary {
     display: grid;
     gap: var(--space-1-5);
-  }
-
-  .summary-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .scope-note {
-    color: var(--color-text-2);
-    font-size: var(--text-xs);
   }
 
   .summary-line {

@@ -12,7 +12,9 @@ use resonance_fixtures::silence::{write_silent_m4a, write_silent_mp3};
 use resonance_library::file_tags;
 use resonance_library::identity::compute_identity;
 use resonance_library::scan::scan;
-use resonance_library::write_tags::{apply_tag_writes, preview_tag_writes, undo_operation};
+use resonance_library::write_tags::{
+    TagSave, apply_tag_writes, preview_tag_writes, save_tags, undo_operation,
+};
 
 const OLD_COVER: [u8; 12] = [0xff, 0xd8, 0xff, 0xe0, 0, 16, b'J', b'F', b'I', b'F', 0, 1];
 const OTHER_COVER: [u8; 12] = [0xff, 0xd8, 0xff, 0xe0, 0, 16, b'J', b'F', b'I', b'F', 0, 2];
@@ -113,8 +115,16 @@ fn accepting_only_a_cover_can_be_undone_in_the_file_and_library() {
     db.store_proposed_artwork(id, &art, "discogs", "https://example.test/cover")
         .expect("proposal");
     let database = Mutex::new(db);
-    let saved = resonance_library::write_tags::accept_and_write(&database, &[id], Some(&[]), true)
-        .expect("accept");
+    let saved = save_tags(
+        &database,
+        &[id],
+        &TagSave::Suggestions {
+            fields: Some(&[]),
+            include_artwork: true,
+            expected_review: None,
+        },
+    )
+    .expect("accept");
     assert_eq!(saved.written, 1, "{:?}", saved.failed);
     assert_eq!(front_cover(&path).as_deref(), Some(NEW_COVER.as_slice()));
     undo_operation(&database, saved.operation_id.expect("id")).expect("undo");
@@ -126,6 +136,35 @@ fn accepting_only_a_cover_can_be_undone_in_the_file_and_library() {
             .expect("proposed cover")
             .expect("proposal")
             .pending
+    );
+}
+
+#[test]
+fn a_picked_cover_goes_into_the_file_at_once_and_can_be_undone() {
+    let folders = folders("picked-cover");
+    let path = folders.music.join("Track.mp3");
+    write_silent_mp3(&path, 1.0).expect("mp3");
+    let mut db = Database::open(&folders.data.join("library.db")).expect("database");
+    scan(&mut db, &folders.music, &[]).expect("scan");
+    let id = db.tracks().expect("tracks")[0].track_id;
+    let picked = db
+        .artwork_store()
+        .expect("store")
+        .put(&NEW_COVER)
+        .expect("cover");
+    let database = Mutex::new(db);
+    let saved = save_tags(&database, &[id], &TagSave::Cover(&picked)).expect("save");
+    assert_eq!(saved.written, 1, "{:?}", saved.failed);
+    assert_eq!(front_cover(&path).as_deref(), Some(NEW_COVER.as_slice()));
+    let again = save_tags(&database, &[id], &TagSave::Cover(&picked)).expect("same again");
+    assert_eq!(again.operation_id, None);
+    undo_operation(&database, saved.operation_id.expect("id")).expect("undo");
+    assert_eq!(front_cover(&path), None);
+    let db = database.lock().expect("lock");
+    assert_eq!(db.user_cover_hash(id).expect("user cover"), None);
+    assert_eq!(
+        db.recent_operations(1).expect("journal")[0].summary,
+        "Saved the cover on 1 track"
     );
 }
 

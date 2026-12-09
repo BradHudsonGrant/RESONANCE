@@ -24,6 +24,7 @@ mod sources;
 mod table_layout;
 mod tags;
 mod waveform;
+mod write_rule;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -60,8 +61,8 @@ pub use identity::{
 };
 pub use operations::{AssetFile, StoredOperation, StoredStep};
 pub use phrases::TrackCueProposal;
-pub use prep::BatchTagOperation;
-pub use prep_writes::{FileDecision, FileRevision};
+pub use prep::{BatchTagOperation, TrackEdits};
+pub use prep_writes::{DecisionSource, FileDecision, FileRevision};
 pub use quality::StoredQuality;
 pub use renames::{RenameTarget, StoredRename};
 pub use replace::{Detachment, Replacement, StoredCue};
@@ -88,7 +89,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 35] = [
+const MIGRATIONS: [&str; 36] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -124,6 +125,7 @@ const MIGRATIONS: [&str; 35] = [
     include_str!("../migrations/0033_analysed_bpm_and_key.sql"),
     include_str!("../migrations/0034_no_index_header.sql"),
     include_str!("../migrations/0035_ready.sql"),
+    include_str!("../migrations/0036_waiting_edits.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -1326,6 +1328,36 @@ mod tests {
             .query_row("SELECT count(*) FROM asset_tag_value", [], |row| row.get(0))
             .expect("count reads");
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn migrating_from_v35_lists_edits_waiting_for_their_file_once() {
+        for (field, listed) in [("genre", true), ("mix", false)] {
+            let mut v35 = Connection::open_in_memory().expect("a database opens");
+            for migration in &MIGRATIONS[..35] {
+                v35.execute_batch(migration).expect("prior migration runs");
+            }
+            v35.pragma_update(None, "user_version", 35u32)
+                .expect("version 35 stamps");
+            v35.execute_batch("INSERT INTO track DEFAULT VALUES;")
+                .expect("track inserts");
+            v35.execute(
+                "INSERT INTO user_tag (track_id, field, value, updated_ns) VALUES (1, ?1, 'Dub', 1)",
+                [field],
+            )
+            .expect("edit inserts");
+
+            migrate(&mut v35).expect("v35 migrates");
+
+            let found: bool = v35
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM table_setting WHERE name = 'list_waiting_edits')",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("setting reads");
+            assert_eq!(found, listed, "{field}");
+        }
     }
 
     #[test]
