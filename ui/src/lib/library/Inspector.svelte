@@ -37,14 +37,14 @@
   import Thumb from '../design/Thumb.svelte';
   import Tooltip from '../design/Tooltip.svelte';
   import { artworkUrl } from '../ipc/artwork';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
   import type { TrackArtwork } from '../ipc/bindings/TrackArtwork';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import type { TrackQuality } from '../ipc/bindings/TrackQuality';
   import { keyFor } from '../shell/shortcuts';
   import AnalysisSection, { type AnalysisClient } from './AnalysisSection.svelte';
-  import CollectionMenu from './CollectionMenu.svelte';
+  import PlaylistMenu from './PlaylistMenu.svelte';
   import CopiesAndVersions from './CopiesAndVersions.svelte';
   import GridEditor, { type GridClient } from './GridEditor.svelte';
   import { copyGroup } from './copies';
@@ -70,8 +70,8 @@
     analysisActivity?: string;
     /** Plays the track from a time, in milliseconds. */
     onaudition?: (track: LibraryTrack, positionMs: number) => void;
-    collections?: LibraryCollection[];
-    activeCollection?: LibraryCollection | null;
+    playlists?: LibraryPlaylist[];
+    activePlaylist?: LibraryPlaylist | null;
     onclose: () => void;
     onpreview?: (track: LibraryTrack) => void;
     onrelink?: (track: LibraryTrack) => void;
@@ -85,9 +85,9 @@
     onidentifyonline?: (track: LibraryTrack) => void;
     identifying?: boolean;
     ontogglefavourite?: (track: LibraryTrack) => void;
-    onaddtocollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    onremovefromcollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    oncreatecollectionandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    onaddtoplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    onremovefromplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    oncreateplaylistandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
     /** The selected track's picture state, with any release picture waiting for a decision. */
     artwork?: TrackArtwork | null;
     artworkError?: string | null;
@@ -117,8 +117,8 @@
     analysisClient,
     analysisActivity = '',
     onaudition,
-    collections = [],
-    activeCollection = null,
+    playlists = [],
+    activePlaylist = null,
     onclose,
     onpreview,
     onrelink,
@@ -129,9 +129,9 @@
     onidentifyonline,
     identifying = false,
     ontogglefavourite,
-    onaddtocollection,
-    onremovefromcollection,
-    oncreatecollectionandadd,
+    onaddtoplaylist,
+    onremovefromplaylist,
+    oncreateplaylistandadd,
     artwork = null,
     artworkError = null,
     onpickartwork,
@@ -194,13 +194,13 @@
   const isPreviewTrack = $derived(Boolean(track && previewTrackId === track.id && !isMissing));
   const isPreviewPlaying = $derived(isPreviewTrack && previewPlaying);
 
-  let menu = $state<'track' | 'cover' | 'collections' | null>(null);
+  let menu = $state<'track' | 'cover' | 'playlists' | null>(null);
   let menuAt = $state.raw<MenuAnchor | null>(null);
   let menuAlign = $state<'start' | 'end'>('end');
   let menuButton = $state.raw<HTMLElement | null>(null);
   let coverOpen = $state(false);
 
-  function toggleMenu(which: 'track' | 'collections', button: HTMLElement) {
+  function toggleMenu(which: 'track' | 'playlists', button: HTMLElement) {
     if (menu === which) {
       menu = null;
       return;
@@ -230,10 +230,10 @@
       ];
     }
     return trackMenu(
-      { trackIds: [track.id], loaded: [track], activeCollection, previewing: isPreviewPlaying },
+      { trackIds: [track.id], loaded: [track], activePlaylist, previewing: isPreviewPlaying },
       {
         ...menuActions,
-        addToCollection: onaddtocollection ? () => (menu = 'collections') : undefined,
+        addToPlaylist: onaddtoplaylist ? () => (menu = 'playlists') : undefined,
       },
     );
   });
@@ -464,34 +464,34 @@
 
           <ModularDivider />
 
-          <div class="collections-section">
-            <div class="collections-head">
-              <MonoLabel text="Collections" size="xs" tone="muted" />
-              <Tooltip text="Add to collection" side="left">
+          <div class="playlists-section">
+            <div class="playlists-head">
+              <MonoLabel text="Playlists" size="xs" tone="muted" />
+              <Tooltip text="Add to playlist" side="left">
                 <Button
                   variant="circle"
                   size="sm"
-                  aria-label="Add to collection"
+                  aria-label="Add to playlist"
                   aria-haspopup="menu"
-                  aria-expanded={menu === 'collections'}
-                  onclick={(event) => toggleMenu('collections', event.currentTarget)}
+                  aria-expanded={menu === 'playlists'}
+                  onclick={(event) => toggleMenu('playlists', event.currentTarget)}
                 >
                   <Icon name="plus" size="xs" />
                 </Button>
               </Tooltip>
             </div>
-            {#if track.collections.length > 0}
-              <div class="collection-pills">
-                {#each track.collections as col (col.id)}
+            {#if track.playlists.length > 0}
+              <div class="playlist-pills">
+                {#each track.playlists as playlist (playlist.id)}
                   <DataTag
                     variant="removable"
-                    label={col.name}
-                    onRemove={() => track && onremovefromcollection?.(col.id, [track.id])}
+                    label={playlist.name}
+                    onRemove={() => track && onremovefromplaylist?.(playlist.id, [track.id])}
                   />
                 {/each}
               </div>
             {:else}
-              <p class="collection-empty">None</p>
+              <p class="playlist-empty">None</p>
             {/if}
           </div>
         {:else if tab === 'tags'}
@@ -615,7 +615,7 @@
 
           {#if isMissing}
             {@render relink(
-              'The file is no longer there. The track stays in your library and collections.',
+              'The file is no longer there. The track stays in your library and playlists.',
             )}
           {/if}
 
@@ -688,18 +688,18 @@
   onclose={() => (menu = null)}
 />
 
-<CollectionMenu
-  open={track != null && menu === 'collections'}
+<PlaylistMenu
+  open={track != null && menu === 'playlists'}
   anchor={menuAt}
-  {collections}
+  {playlists}
   trackIds={track ? [track.id] : []}
   loadedTracks={track ? [track] : []}
-  {activeCollection}
+  {activePlaylist}
   returnFocus={menuButton}
   opener={menuButton}
-  onAdd={onaddtocollection}
-  onRemove={onremovefromcollection}
-  onCreateAndAdd={oncreatecollectionandadd}
+  onAdd={onaddtoplaylist}
+  onRemove={onremovefromplaylist}
+  onCreateAndAdd={oncreateplaylistandadd}
   onClose={() => (menu = null)}
 />
 
@@ -911,25 +911,25 @@
 
   .quality,
   .copies,
-  .collections-section {
+  .playlists-section {
     display: grid;
     gap: var(--space-3-5);
   }
 
-  .collections-head {
+  .playlists-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
   }
 
-  .collection-pills {
+  .playlist-pills {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1-5);
   }
 
-  .collection-empty {
+  .playlist-empty {
     margin: 0;
     color: var(--color-muted);
     font-size: var(--text-sm);

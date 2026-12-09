@@ -203,7 +203,7 @@ impl fmt::Display for PlaylistTextError {
             Self::NotLatin1 { line } => write!(
                 f,
                 "Line {} needs characters this older playlist cannot store. Export the \
-                 collection to M3U8 instead.",
+                 playlist to M3U8 instead.",
                 line + 1
             ),
         }

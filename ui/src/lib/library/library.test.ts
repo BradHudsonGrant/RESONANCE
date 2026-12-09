@@ -240,7 +240,7 @@ describe('Library', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it('shows active collection breadcrumb, empty collection state and keeps collection when clearing filters', async () => {
+  it('shows active playlist breadcrumb, empty playlist state and keeps playlist when clearing filters', async () => {
     const pages = pagesFrom((_offset, _limit, query) =>
       Promise.resolve({
         total: query?.text ? 0 : 0,
@@ -250,20 +250,27 @@ describe('Library', () => {
       }),
     );
     await pages.load();
-    await pages.setQuery({ collection_id: 7 });
-    const onclearcollection = vi.fn();
-    const activeCollection = { id: 7, name: 'Warm Up', position: 0, track_count: 0, mirror: false };
+    await pages.setQuery({ playlist_id: 7 });
+    const onclearplaylist = vi.fn();
+    const activePlaylist = {
+      id: 7,
+      name: 'Warm Up',
+      position: 0,
+      track_count: 0,
+      mirror: false,
+      filters: null,
+    };
 
-    render(Library, { pages, activeCollection, onscan: vi.fn(), onclearcollection });
+    render(Library, { pages, activePlaylist, onscan: vi.fn(), onclearplaylist });
 
     expect(screen.getByRole('heading', { name: 'Warm Up' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'This collection is empty' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'This playlist is empty' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Show all tracks' }));
-    expect(onclearcollection).toHaveBeenCalledOnce();
+    expect(onclearplaylist).toHaveBeenCalledOnce();
 
-    await pages.setQuery({ collection_id: 7, text: 'zzz' });
+    await pages.setQuery({ playlist_id: 7, text: 'zzz' });
     await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(pages.query.collection_id).toBe(7);
+    expect(pages.query.playlist_id).toBe(7);
     expect(pages.query.text).toBeUndefined();
   });
 
@@ -273,34 +280,34 @@ describe('Library', () => {
       library_total: 3,
       offset: 0,
       tracks: [
-        { ...fakeTrack(0), collections: [{ id: 1, name: 'Warm Up' }] },
+        { ...fakeTrack(0), playlists: [{ id: 1, name: 'Warm Up' }] },
         fakeTrack(1),
         fakeTrack(2),
       ],
     }));
     await pages.load();
-    const collections = [
-      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false },
-      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false },
+    const playlists = [
+      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false, filters: null },
+      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false, filters: null },
     ];
-    const onaddtocollection = vi.fn(async () => {});
-    const onremovefromcollection = vi.fn(async () => {});
-    const oncreatecollectionandadd = vi.fn(async () => {});
+    const onaddtoplaylist = vi.fn(async () => {});
+    const onremovefromplaylist = vi.fn(async () => {});
+    const oncreateplaylistandadd = vi.fn(async () => {});
 
     render(Library, {
       pages,
-      collections,
-      activeCollection: collections[0],
+      playlists,
+      activePlaylist: playlists[0],
       onscan: vi.fn(),
-      onaddtocollection,
-      onremovefromcollection,
-      oncreatecollectionandadd,
+      onaddtoplaylist,
+      onremovefromplaylist,
+      oncreateplaylistandadd,
     });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Actions for Track 0' }));
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Add to collection' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Add to playlist' }));
     await fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Peak Hour/ }));
-    expect(onaddtocollection).toHaveBeenCalledWith(2, [1]);
+    expect(onaddtoplaylist).toHaveBeenCalledWith(2, [1]);
 
     const grid = screen.getByRole('grid', { name: 'Tracks' });
     grid.focus();
@@ -316,7 +323,7 @@ describe('Library', () => {
     const removeActiveItem = screen.getByRole('menuitem', { name: 'Remove from Warm Up' });
     const warmItem = screen.getByRole('menuitemcheckbox', { name: /Warm Up/ });
     const peakItem = screen.getByRole('menuitemcheckbox', { name: /Peak Hour/ });
-    const newItem = screen.getByRole('menuitem', { name: 'New collection…' });
+    const newItem = screen.getByRole('menuitem', { name: 'New playlist…' });
     expect(document.activeElement).toBe(removeActiveItem);
     await fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(warmItem);
@@ -333,15 +340,15 @@ describe('Library', () => {
     await fireEvent.keyDown(grid, { key: 'ArrowDown', shiftKey: true });
     expect(screen.getByText('2 selected')).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'New collection…' }));
-    const nameInput = screen.getByRole('textbox', { name: 'New collection name' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add to playlist' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'New playlist…' }));
+    const nameInput = screen.getByRole('textbox', { name: 'New playlist name' });
     await fireEvent.input(nameInput, { target: { value: 'Closing' } });
     await fireEvent.submit(nameInput.closest('form')!);
-    expect(oncreatecollectionandadd).toHaveBeenCalledWith('Closing', [1, 2]);
+    expect(oncreateplaylistandadd).toHaveBeenCalledWith('Closing', [1, 2]);
 
     await fireEvent.keyDown(grid, { key: 'Delete' });
-    expect(onremovefromcollection).toHaveBeenCalledWith(1, [1, 2]);
+    expect(onremovefromplaylist).toHaveBeenCalledWith(1, [1, 2]);
   });
 
   it('plays from the row artwork and a double click while keeping Enter for open', async () => {
@@ -680,33 +687,33 @@ describe('Inspector and track formatting', () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 
-  it('displays collection pills and wires inspector add and remove controls', async () => {
-    const onaddtocollection = vi.fn(async () => {});
-    const onremovefromcollection = vi.fn(async () => {});
+  it('displays playlist pills and wires inspector add and remove controls', async () => {
+    const onaddtoplaylist = vi.fn(async () => {});
+    const onremovefromplaylist = vi.fn(async () => {});
     const track = {
       ...fakeTrack(4),
-      collections: [{ id: 1, name: 'Warm Up' }],
+      playlists: [{ id: 1, name: 'Warm Up' }],
     };
-    const collections = [
-      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false },
-      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false },
+    const playlists = [
+      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false, filters: null },
+      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false, filters: null },
     ];
 
     render(Inspector, {
       track,
-      collections,
+      playlists,
       onclose: vi.fn(),
-      onaddtocollection,
-      onremovefromcollection,
+      onaddtoplaylist,
+      onremovefromplaylist,
     });
 
     const aside = screen.getByRole('complementary', { name: 'Inspector' });
     await fireEvent.click(within(aside).getByRole('button', { name: 'Remove Warm Up' }));
-    expect(onremovefromcollection).toHaveBeenCalledWith(1, [track.id]);
+    expect(onremovefromplaylist).toHaveBeenCalledWith(1, [track.id]);
 
-    await fireEvent.click(within(aside).getByRole('button', { name: 'Add to collection' }));
+    await fireEvent.click(within(aside).getByRole('button', { name: 'Add to playlist' }));
     await fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Peak Hour/ }));
-    expect(onaddtocollection).toHaveBeenCalledWith(2, [track.id]);
+    expect(onaddtoplaylist).toHaveBeenCalledWith(2, [track.id]);
   });
 
   it('shows the stored cover, takes a picked one and offers a proposed release cover', async () => {

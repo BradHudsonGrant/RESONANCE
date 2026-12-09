@@ -138,7 +138,7 @@ impl Database {
     }
 
     /// Puts a new file in a track's place in one transaction, and records step `position` of
-    /// operation `operation_id` done with it. The new file keeps the track, so its collections,
+    /// operation `operation_id` done with it. The new file keeps the track, so its playlists,
     /// sets, favourite and the user's values stay as they are. The old file is left for the
     /// operation's own steps to hide and move to the bin.
     pub fn attach_replacement(
@@ -287,10 +287,7 @@ impl Database {
             if let Some((asset_id, track_id)) = added {
                 tx.execute("DELETE FROM asset_fts WHERE rowid = ?1", [asset_id])?;
                 tx.execute("DELETE FROM asset WHERE id = ?1", [asset_id])?;
-                tx.execute(
-                    "DELETE FROM collection_item WHERE track_id = ?1",
-                    [track_id],
-                )?;
+                tx.execute("DELETE FROM playlist_item WHERE track_id = ?1", [track_id])?;
                 tx.execute("DELETE FROM user_tag WHERE track_id = ?1", [track_id])?;
                 delete_track_without_files(&tx, track_id)?;
             }

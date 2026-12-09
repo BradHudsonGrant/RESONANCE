@@ -26,7 +26,7 @@
   interface Props {
     open: boolean;
     scope: RenameScope;
-    /** Where the files come from: "Selected tracks", a collection's name, "Whole library". */
+    /** Where the files come from: "Selected tracks", a playlist's name, "Whole library". */
     scopeLabel: string;
     client: RenameClient;
     onrenamed?: () => void;

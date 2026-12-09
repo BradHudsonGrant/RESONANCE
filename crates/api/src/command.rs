@@ -41,52 +41,68 @@ pub enum Request {
         track_id: i64,
         favourite: bool,
     },
-    /// Every manual collection in sidebar display order, with its included track count.
-    Collections,
-    /// Creates a manual collection at the end of the list.
-    CreateCollection {
+    /// Every playlist in sidebar order, the smart ones and the ones that follow a file included.
+    Playlists,
+    /// Creates an empty playlist at the end of the list.
+    CreatePlaylist {
         name: String,
     },
-    /// Renames a manual collection.
-    RenameCollection {
+    /// Saves the query's search text, pill and filters as a smart playlist.
+    SaveSmartPlaylist {
+        name: String,
+        query: TrackQuery,
+    },
+    /// Copies a playlist to the place after it.
+    DuplicatePlaylist {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
+    },
+    RenamePlaylist {
+        #[ts(type = "number")]
+        playlist_id: i64,
         name: String,
     },
-    /// Deletes a manual collection without deleting its tracks or files on disk.
-    DeleteCollection {
+    /// Deletes a playlist without deleting its tracks or files on disk.
+    DeletePlaylist {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
     },
-    /// Adds one or more tracks to a manual collection.
-    AddTracksToCollection {
+    /// Adds tracks to the end of a playlist.
+    AddTracksToPlaylist {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
         #[ts(type = "Array<number>")]
         track_ids: Vec<i64>,
     },
-    /// Removes one or more tracks from a manual collection.
-    RemoveTracksFromCollection {
+    RemoveTracksFromPlaylist {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
         #[ts(type = "Array<number>")]
         track_ids: Vec<i64>,
     },
-    /// Reads an M3U or M3U8 playlist into a read-only collection that mirrors it.
+    /// Changes where tracks are in a playlist.
+    MoveTracksInPlaylist {
+        #[ts(type = "number")]
+        playlist_id: i64,
+        #[ts(type = "Array<number>")]
+        track_ids: Vec<i64>,
+        to: PlaylistPlace,
+    },
+    /// Reads an M3U or M3U8 file into a read-only playlist that follows it.
     ImportPlaylist {
         path: String,
     },
-    /// Reads a mirrored playlist again, so its collection follows the file.
+    /// Reads the file a playlist follows again.
     ReadPlaylistAgain {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
     },
     /// Playlist files inside the library's sources, for the import sheet.
     FindPlaylists,
-    /// Writes a collection's tracks to a new M3U8 playlist file.
-    ExportCollection {
+    /// Writes a playlist's tracks to a new M3U8 playlist file.
+    ExportPlaylist {
         #[ts(type = "number")]
-        collection_id: i64,
+        playlist_id: i64,
         path: String,
     },
     /// The dry run of every path change other libraries are waiting for.
@@ -116,22 +132,6 @@ pub enum Request {
     QuickFilters,
     ChangeQuickFilters {
         change: QuickFilterChange,
-    },
-    /// Every smart view in sidebar order.
-    SmartViews,
-    /// Saves the query's search text, pill and filters as a smart view.
-    SaveSmartView {
-        name: String,
-        query: TrackQuery,
-    },
-    RenameSmartView {
-        #[ts(type = "number")]
-        view_id: i64,
-        name: String,
-    },
-    DeleteSmartView {
-        #[ts(type = "number")]
-        view_id: i64,
     },
     /// The library table's columns, wrap setting and sort, and every column it can show.
     TableLayout,
@@ -168,12 +168,12 @@ pub enum Request {
         site: StoreSiteKind,
     },
     /// Says what the user is looking at, which analysis takes first: the selected track, the open
-    /// collection, then the tracks in view. It starts no job.
+    /// playlist, then the tracks in view. It starts no job.
     FocusAnalysis {
         #[ts(type = "number | null")]
         selected: Option<i64>,
         #[ts(type = "number | null")]
-        collection_id: Option<i64>,
+        playlist_id: Option<i64>,
         #[ts(type = "Array<number>")]
         in_view: Vec<i64>,
     },
@@ -656,7 +656,7 @@ fn default_true() -> bool {
     true
 }
 
-/// Which files a rename covers: the selected tracks, or every track a filter or collection
+/// Which files a rename covers: the selected tracks, or every track a filter or playlist
 /// shows. An empty query is the whole library.
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -680,16 +680,19 @@ pub enum Response {
     TrackIds(#[ts(type = "Array<number>")] Vec<i64>),
     TracksKeeping(KeptTrackPage),
     SetTrackFavourite(FavouriteState),
-    Collections(Vec<LibraryCollection>),
-    CreateCollection(LibraryCollection),
-    RenameCollection(LibraryCollection),
-    DeleteCollection(Vec<LibraryCollection>),
-    AddTracksToCollection(LibraryCollection),
-    RemoveTracksFromCollection(LibraryCollection),
+    Playlists(Vec<LibraryPlaylist>),
+    CreatePlaylist(LibraryPlaylist),
+    SaveSmartPlaylist(LibraryPlaylist),
+    DuplicatePlaylist(LibraryPlaylist),
+    RenamePlaylist(LibraryPlaylist),
+    DeletePlaylist(Vec<LibraryPlaylist>),
+    AddTracksToPlaylist(LibraryPlaylist),
+    RemoveTracksFromPlaylist(LibraryPlaylist),
+    MoveTracksInPlaylist(()),
     ImportPlaylist(PlaylistMirror),
     ReadPlaylistAgain(PlaylistMirror),
     FindPlaylists(Vec<FoundPlaylist>),
-    ExportCollection(ExportedPlaylist),
+    ExportPlaylist(ExportedPlaylist),
     ExternalChanges(Vec<ExternalChangePreview>),
     ApplyExternalChanges(AppliedExternalChanges),
     LibraryFacets(LibraryFacets),
@@ -699,10 +702,6 @@ pub enum Response {
     RecordFilterUse(QuickFilters),
     QuickFilters(QuickFilters),
     ChangeQuickFilters(QuickFilters),
-    SmartViews(Vec<SmartView>),
-    SaveSmartView(Vec<SmartView>),
-    RenameSmartView(Vec<SmartView>),
-    DeleteSmartView(Vec<SmartView>),
     TableLayout(LibraryTableLayout),
     ChangeTableLayout(LibraryTableLayout),
     Scan(ScanReport),
@@ -1768,7 +1767,7 @@ pub struct TrackQuery {
     pub filters: Option<Vec<FilterTerm>>,
     #[serde(default)]
     #[ts(optional = nullable, type = "number | null")]
-    pub collection_id: Option<i64>,
+    pub playlist_id: Option<i64>,
     #[serde(default)]
     #[ts(optional = nullable)]
     pub missing_only: Option<bool>,
@@ -1858,7 +1857,9 @@ pub struct LibraryTrack {
     pub size_bytes: u64,
     /// Missing when the file could not be read as audio.
     pub audio: Option<TrackAudio>,
-    pub collections: Vec<TrackCollection>,
+    pub playlists: Vec<TrackPlaylist>,
+    /// Its place in the playlist that was asked for, counted from 1.
+    pub playlist_position: Option<u32>,
     /// Unix epoch milliseconds when the file was found missing on disk, if missing.
     #[ts(type = "number | null")]
     pub missing_since: Option<i64>,
@@ -2006,7 +2007,7 @@ pub struct DescribedFilter {
 }
 
 /// One active filter term as the bar shows it. `count` is the tracks it keeps on its own inside
-/// the search, pill and collection, and is absent when it is the only filter, whose count is the
+/// the search, pill and playlist, and is absent when it is the only filter, whose count is the
 /// page's total.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -2056,16 +2057,6 @@ pub enum QuickFilterChange {
     SetRecommend {
         on: bool,
     },
-}
-
-/// A saved set of filters, search text and pill.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[ts(export)]
-pub struct SmartView {
-    #[ts(type = "number")]
-    pub id: i64,
-    pub name: String,
-    pub query: TrackQuery,
 }
 
 /// Where the column chooser lists a column.
@@ -2123,6 +2114,8 @@ pub struct LibraryTableLayout {
     pub keep_fitted: bool,
     /// Primary sort first. Empty means library order.
     pub sort: Vec<TableSortKey>,
+    /// The sort playlists open with. Empty means each playlist's own order.
+    pub playlist_sort: Vec<TableSortKey>,
     /// Column ids in the order they give way on a narrow table.
     pub drop_order: Vec<String>,
     pub min_width_px: u16,
@@ -2171,28 +2164,46 @@ pub enum TableLayoutChange {
     Sort {
         column: String,
         add: bool,
+        /// The sort is for playlists, not for Library.
+        in_playlist: bool,
     },
     Reset,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
-pub struct LibraryCollection {
+pub struct LibraryPlaylist {
     #[ts(type = "number")]
     pub id: i64,
     pub name: String,
     #[ts(type = "number")]
     pub position: i64,
-    pub track_count: u32,
+    /// Missing for a smart playlist.
+    pub track_count: Option<u32>,
     /// Follows a playlist file, so only that file changes which tracks it holds.
     pub mirror: bool,
+    /// What a smart playlist looks for. It holds no tracks of its own.
+    pub filters: Option<TrackQuery>,
 }
 
-/// What reading a playlist into its mirror collection found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+/// Where tracks go in their playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PlaylistPlace {
+    Up,
+    Down,
+    Top,
+    Bottom,
+    /// In front of the track with this ID.
+    Before(#[ts(type = "number")] i64),
+}
+
+/// What reading a playlist file into the library found.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct PlaylistMirror {
-    pub collection: LibraryCollection,
+    pub playlist: LibraryPlaylist,
     pub matched: u32,
     /// Entries naming files that are not in the library.
     pub not_in_library: u32,
@@ -2252,7 +2263,7 @@ pub struct AppliedExternalChanges {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
-pub struct TrackCollection {
+pub struct TrackPlaylist {
     #[ts(type = "number")]
     pub id: i64,
     pub name: String,

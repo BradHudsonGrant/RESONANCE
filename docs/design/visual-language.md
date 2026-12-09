@@ -45,7 +45,7 @@ Mono always uses `font-variant-numeric: tabular-nums`.
 | ------------- | ---- | ----------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `--text-2xs`  | 10px | 1.2         | 0.1em                                       | Index marks, provenance badges                                                                                    |
 | `--text-xs`   | 11px | 1.3         | 0.08em on labels, 0 on data                 | Mono labels, shortcut and slash badges, pills, scores, deck stats                                                 |
-| `--text-sm`   | 12px | 1.35        | 0                                           | Table headers, sidebar collections and counts, chip descriptions, filter pills, tags, trait rows, player readouts |
+| `--text-sm`   | 12px | 1.35        | 0                                           | Table headers, sidebar playlists and counts, chip descriptions, filter pills, tags, trait rows, player readouts |
 | `--text-md`   | 13px | 1.4         | 0                                           | Table cells, the track count, inspector values, suggestion titles                                                 |
 | `--text-base` | 14px | 1.4         | -0.005em                                    | The command bar, space labels, the inspector artist, deck titles                                                  |
 | `--text-lg`   | 16px | 1.25        | 0.32em on the wordmark, -0.01em on headings | The wordmark, sheet titles                                                               |
@@ -94,7 +94,7 @@ Regions at the reference size, with the rules for other sizes in [ux.md](ux.md#w
 | `--sidebar-width`             | 256px  |
 | `--sidebar-collapsed-width`   | 52px   |
 | `--sidebar-wave-height`       | 78px   |
-| `--sidebar-collection-indent` | 36px   |
+| `--sidebar-playlist-indent`   | 36px   |
 | `--workspace-min-width`       | 520px  |
 | `--workspace-min-height`      | 280px  |
 | `--command-bar-max-width`     | 1120px |

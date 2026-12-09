@@ -12,7 +12,7 @@ Each space is a job with a beginning and an end. Analysis, history and "intellig
 
 | Space | Key | What it is for | Built in |
 | --- | --- | --- | --- |
-| Library | 1 | Every track, search and filters, with collections listed under it in the sidebar | #51 and #52 for the shell and table, M2 for sources, search, collections and preview |
+| Library | 1 | Every track, search and filters, with playlists listed under it in the sidebar | #51 and #52 for the shell and table, M2 for sources, search, playlists and preview |
 | Prep | 2 | Getting tracks ready to play: new tracks, identification, tags, quality checks, duplicates and missing files | M3 and M4 |
 | Sets | 3 | Building and generating sets | M10 |
 | Mix | 4 | The decks, the coach and recording | #52 restyles the spike, then M7, M8 and M12 |
@@ -23,7 +23,7 @@ Until its milestone, a space is not in the sidebar, its key does nothing and the
 | Job | Where it lives |
 | --- | --- |
 | Add folders, choose subfolders | Settings > Music folders, and the Library sidebar |
-| Browse, search, filter, collections | Library |
+| Browse, search, filter, playlists   | Library |
 | New tracks, identify, fix tags, quality flags, duplicates, missing files | Prep (the same tools are also on any track in Library) |
 | Track details, grid and cue editing, replace | Inspector, expandable to a full track view |
 | Similar tracks, what mixes next | Inspector > Transition suggestions, and the Next panel in Mix |
@@ -47,7 +47,7 @@ Selecting one track fills the inspector. Selecting many shows batch actions.
 | sidebar     | command bar                            | inspector         |
 |             +----------------------------------------+                   |
 | Library     |                                        | artwork, title    |
-|  collections|  workspace                             | details, tags     |
+|  playlists  |  workspace                             | details, tags     |
 | Prep        |  table / set timeline / decks / replay | audio traits      |
 | Sets        |                                        | energy            |
 | Mix         |                                        | suggestions       |
@@ -138,7 +138,7 @@ One component does this, `Provenance.svelte`. Every data field uses it.
 
 ## Names
 
-Use plain words: Library, Prep, Sets, Mix, Replay, History, Settings, Collections, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
+Use plain words: Library, Prep, Sets, Mix, Replay, History, Settings, Playlists, Coach, Replace, Organise, Look up tags. [journey.md](journey.md#names) has one name for each action.
 
 Prep replaces the brief's Inbox and Replay replaces its Review ([#49](https://github.com/BradHudsonGrant/RESONANCE/issues/49)). The boards' own navigation names, such as Discover, Transitions, Set Builder, Practice, Listen and Explore, are not used.
 

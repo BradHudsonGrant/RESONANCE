@@ -35,11 +35,12 @@ Clicking the line opens History, a sheet with the running jobs, the changes to f
 
 - The two-line mono label MUSIC INTELLIGENCE / FOR DJS (11 px, Text 2, 15 px line height) and a quiet collapse button (`[`).
 - The spaces that work ([ux.md](ux.md#structure)) as 232 by 38 buttons with 8 px corners, a 16 px icon and a 14 px label. The active space sits on Raised with a 1 px border and the 2 px accent mark at its left. Library shows the track count in 12 px mono. Inactive spaces are clear, in Text 2, and turn Text on hover.
-- Under Library, the collections: a Collections row with an add button, then one 27 px row per collection with its count in 12 px mono and Muted. Live in M2. Below them, Playlists: the same rows for collections that mirror an M3U or M3U8 file, an import button, and an Update playlists button with a count while moved files wait to be written into them. Live in M4.
+- Under Library, the playlists: a Playlists row whose add button opens a menu with New playlist and Import M3U, then one 27 px row per playlist with its count in 12 px mono and Muted. A smart playlist has a 13 px filter icon in Muted where the count would be. Tooltips say when a playlist is smart or follows an M3U file. An Update playlists button with a count shows while moved files wait to be written into M3U files.
+- A playlist's menu, from its more button or a right click, has Open, Rename, Duplicate, Export as M3U and Delete. A smart playlist has no Export. One that follows a file has Read again in place of Rename, and Stop following in place of Delete. Its duplicate is an ordinary playlist with the same tracks.
 - An Active set block under the spaces: a divider, the ACTIVE SET label and the current set with a 6 px status dot in Text 2. It arrives with sets in M10.
 - The dot wave at the foot, full width and 78 px tall, fading upward into the surface.
 
-Collapsed, the sidebar is 52 px wide and shows only the five space icons as 38 px buttons, each with a tooltip. The label, collections, active set and wave are hidden.
+Collapsed, the sidebar is 52 px wide and shows only the five space icons as 38 px buttons, each with a tooltip. The label, playlists, active set and wave are hidden.
 
 ## Command bar
 
@@ -50,7 +51,7 @@ At the top of the workspace, closed by a 1 px border under it.
 - The core picks the slash filters and puts the columns filtered by most first, with recent use counting for more. Ones never used keep a fixed order.
 - Text searches as it is typed. From 3 letters, a command with a word that starts with the text is offered above the results, and Enter runs it. After `/` any length works.
 - Analyse and Look up tags act on the ticked tracks, or the selected one, as they were when the box took focus. The panel names the track or the count. With none it says to select a track first, and Enter goes to the results.
-- In a collection the text searches that collection. Search everywhere shows beside the box once there is text, and searches the whole library for it.
+- In a playlist the text searches that playlist. Search everywhere shows beside the box once there is text, and searches the whole library for it.
 
 ## Player bar
 

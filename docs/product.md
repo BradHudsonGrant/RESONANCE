@@ -59,7 +59,7 @@ Missing files are flagged and never removed automatically. If the same audio sho
 
 Support MP3, FLAC, WAV, AIFF and M4A (AAC and ALAC) at any sample rate and bit depth. Resampling happens at the engine and analysis boundary. Nothing on disk is converted unless the user asks.
 
-Collections come in three kinds: manual, smart (a saved filter or a saved natural-language search), and read-only mirrors of playlists from other DJ software.
+Playlists come in three kinds: tracks in an order the user sets, smart (a saved filter or a saved natural-language search), and read-only mirrors of playlists from other DJ software.
 
 The table is virtualised, with configurable columns, sort and filter on any field, an inline waveform, full keyboard navigation, and preview playback from any row.
 
@@ -105,7 +105,7 @@ Replace, step by step:
 1. The user picks "Replace file" on a track, or drags a file onto it.
 2. A compare sheet shows old against new: format, bitrate, sample rate, bit depth, duration, loudness, spectral cutoff, fingerprint similarity and the measured alignment offset.
 3. The app gives a verdict: same recording and better, same recording and not better, or a different version. For a different version the default is "add as a separate track". Replacing is still possible if the user chooses it.
-4. Apply runs as one journaled operation. The new file goes next to the old one under the templated name. Tags carry over and merge. Grid, cues and phrases are mapped onto the new file using the measured offset (and tempo ratio, if there is one) and are marked "carried over, check". Collections and sets keep pointing at the same track. Other DJ libraries are updated through their adapters, or the change is queued until the adapter exists. The old file goes to the trash.
+4. Apply runs as one journaled operation. The new file goes next to the old one under the templated name. Tags carry over and merge. Grid, cues and phrases are mapped onto the new file using the measured offset (and tempo ratio, if there is one) and are marked "carried over, check". Playlists and sets keep pointing at the same track. Other DJ libraries are updated through their adapters, or the change is queued until the adapter exists. The old file goes to the trash.
 5. Undo puts everything back, including the old file if it is still in the trash.
 
 Encodes of the same master differ by a few milliseconds of padding, and a vinyl rip can differ from the digital release in length, speed and start point. That is why step 2 measures alignment and step 3 can refuse.
@@ -116,7 +116,7 @@ Two smaller tools live here too. Convert makes a copy in another format from a n
 
 Off until the user opens it. It never runs by itself.
 
-It builds a plan from a template (`{genre}/{artist}/`, `{label}/{year}/`, by collection, or custom). It suggests templates from what the library actually contains, with numbers: "by genre gives 14 folders of 40 to 400 tracks; 62% of tracks have a label".
+It builds a plan from a template (`{genre}/{artist}/`, `{label}/{year}/`, by playlist, or custom). It suggests templates from what the library actually contains, with numbers: "by genre gives 14 folders of 40 to 400 tracks; 62% of tracks have a label".
 
 The user can add folders of their own to a plan, drag tracks between folders in it, and pin folders and tracks that must stay put.
 
@@ -149,13 +149,13 @@ Stems are large. Cache them compressed, under a size limit the user sets, evicti
 
 Text search is instant, over all tags (SQLite FTS).
 
-Filters: BPM range, key (Camelot, Open Key and musical, shown in the notation chosen in Settings), energy, year, label, format, quality flags, tags, collection.
+Filters: BPM range, key (Camelot, Open Key and musical, shown in the notation chosen in Settings), energy, year, label, format, quality flags, tags, playlist.
 
 "Similar to this" uses embedding neighbours, combined with any active filters.
 
 Natural-language search splits a sentence into hard filters ("around 130 BPM"), soft descriptors matched against a text-audio embedding ("rolling", "hypnotic"), and context ("after this track", which becomes transition compatibility). Show how the query was understood as editable chips, so a wrong reading takes one click to fix. It must work with a rule-based parser alone. If Ollama is running, use the local model for better parsing. No cloud calls.
 
-Suggested collections are clusters described by measured traits ("128 to 132 BPM, minor, sparse vocals, 61 tracks"). The user names them. Don't invent genre names.
+Suggested playlists are clusters described by measured traits ("128 to 132 BPM, minor, sparse vocals, 61 tracks"). The user names them. Don't invent genre names.
 
 A similarity map comes later. If it isn't useful for finding tracks, cut it.
 

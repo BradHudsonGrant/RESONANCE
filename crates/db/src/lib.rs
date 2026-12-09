@@ -1,7 +1,6 @@
 mod analysis;
 mod analysis_tag_settings;
 mod artwork;
-mod collections;
 mod copies;
 mod external;
 mod filters;
@@ -12,6 +11,7 @@ mod inspector;
 mod jobs;
 mod operations;
 mod phrases;
+mod playlists;
 mod prep;
 mod prep_writes;
 mod preview_settings;
@@ -45,12 +45,10 @@ pub use artwork::{
     ARTWORK_FOLDER, ArtworkError, ArtworkStore, CachedArtworkSource, ProposedArtwork,
     StoredArtwork, TrackArtworkState,
 };
-pub use collections::{CollectionSummary, TrackCollection};
 pub use copies::StoredCopy;
 pub use external::{
     ClearedExternalChange, MirrorReport, PendingExternalChange, StoredExternalLibrary,
 };
-pub use filters::SmartView;
 pub use identification::{
     AssetAudioIdentity, CachedResponse, IdentificationBatchItem, IdentificationInput,
     IdentificationPass, LocalIdentificationItem, StoredIdentification,
@@ -61,15 +59,16 @@ pub use identity::{
 };
 pub use operations::{AssetFile, StoredOperation, StoredStep};
 pub use phrases::TrackCueProposal;
+pub use playlists::{PlaylistContents, PlaylistSummary, SmartFilters, TrackPlaylist};
 pub use prep::{BatchTagOperation, TrackEdits};
 pub use prep_writes::{DecisionSource, FileDecision, FileRevision};
 pub use quality::StoredQuality;
 pub use renames::{RenameTarget, StoredRename};
 pub use replace::{Detachment, Replacement, StoredCue};
-use resonance_core::collections::CollectionNameError;
 use resonance_core::library::{
     AudioFacts, AudioFormat, ScannedFile, TagField, is_asset_path_included,
 };
+use resonance_core::playlists::PlaylistNameError;
 use resonance_core::staging::effective_tags;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 pub use search::{KeptTrackRows, LibraryFacets, now_unix_ms};
@@ -89,7 +88,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 36] = [
+const MIGRATIONS: [&str; 37] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -126,6 +125,7 @@ const MIGRATIONS: [&str; 36] = [
     include_str!("../migrations/0034_no_index_header.sql"),
     include_str!("../migrations/0035_ready.sql"),
     include_str!("../migrations/0036_waiting_edits.sql"),
+    include_str!("../migrations/0037_playlists.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -155,15 +155,14 @@ pub enum DbError {
         column: &'static str,
         name: String,
     },
-    InvalidCollectionName(CollectionNameError),
-    DuplicateCollectionName {
+    InvalidPlaylistName(PlaylistNameError),
+    DuplicatePlaylistName {
         name: String,
     },
-    DuplicateViewName {
-        name: String,
-    },
-    /// The collection mirrors another app's playlist, so only that playlist changes it.
-    MirrorCollection,
+    /// The playlist mirrors another app's playlist, so only that playlist changes it.
+    MirrorPlaylist,
+    /// The playlist holds filters, so it has no tracks of its own to change.
+    SmartPlaylist,
 }
 
 impl fmt::Display for DbError {
@@ -197,16 +196,16 @@ impl fmt::Display for DbError {
                     "The database holds \"{name}\" in {column}, which this build does not know"
                 )
             }
-            Self::InvalidCollectionName(error) => error.fmt(f),
-            Self::DuplicateCollectionName { name } => {
-                write!(f, "A collection named \"{name}\" already exists.")
+            Self::InvalidPlaylistName(error) => error.fmt(f),
+            Self::DuplicatePlaylistName { name } => {
+                write!(f, "A playlist named \"{name}\" already exists.")
             }
-            Self::DuplicateViewName { name } => {
-                write!(f, "A smart view named \"{name}\" already exists.")
-            }
-            Self::MirrorCollection => f.write_str(
-                "This collection follows a playlist file. Change the playlist, then read it again.",
+            Self::MirrorPlaylist => f.write_str(
+                "This playlist follows a playlist file. Change the playlist, then read it again.",
             ),
+            Self::SmartPlaylist => {
+                f.write_str("This playlist holds filters. It shows every track that matches them.")
+            }
         }
     }
 }
@@ -219,9 +218,9 @@ impl From<rusqlite::Error> for DbError {
     }
 }
 
-impl From<CollectionNameError> for DbError {
-    fn from(source: CollectionNameError) -> Self {
-        Self::InvalidCollectionName(source)
+impl From<PlaylistNameError> for DbError {
+    fn from(source: PlaylistNameError) -> Self {
+        Self::InvalidPlaylistName(source)
     }
 }
 
@@ -252,7 +251,9 @@ pub struct TrackRow {
     pub source_folder: String,
     pub file: ScannedFile,
     pub favourite: bool,
-    pub collections: Vec<TrackCollection>,
+    pub playlists: Vec<TrackPlaylist>,
+    /// Its place in the playlist that was asked for, counted from 1.
+    pub playlist_position: Option<u32>,
     pub missing_since: Option<i64>,
     /// Values the user typed or accepted, which the track shows in place of the file's.
     pub user_tags: Vec<(TagField, String)>,
@@ -312,6 +313,9 @@ fn migrate(connection: &mut Connection) -> Result<(), DbError> {
         }
         if index == 14 {
             search::backfill_v15_columns(&transaction)?;
+        }
+        if index == 36 {
+            playlists::take_in_smart_views(&transaction)?;
         }
         if broken_references(&transaction)? > broken_before {
             return Err(DbError::BrokenMigration {
@@ -627,7 +631,7 @@ impl Database {
             track.file.tags.sort();
             tracks.push(track);
         }
-        collections::populate_track_collections(&self.connection, &mut tracks)?;
+        playlists::populate_track_playlists(&self.connection, &mut tracks)?;
         tags::populate_user_tags(&self.connection, &mut tracks)?;
         artwork::populate_user_artwork(&self.connection, &mut tracks)?;
         Ok(tracks)
@@ -653,7 +657,7 @@ impl Database {
             track.file.tags.sort();
             tracks.push(track);
         }
-        collections::populate_track_collections(&self.connection, &mut tracks)?;
+        playlists::populate_track_playlists(&self.connection, &mut tracks)?;
         tags::populate_user_tags(&self.connection, &mut tracks)?;
         artwork::populate_user_artwork(&self.connection, &mut tracks)?;
         Ok(tracks)
@@ -762,7 +766,8 @@ pub(crate) fn track_row(row: &Row<'_>) -> Result<(i64, TrackRow), DbError> {
             tags: Vec::new(),
         },
         favourite: favourite_raw != 0,
-        collections: Vec::new(),
+        playlists: Vec::new(),
+        playlist_position: None,
         missing_since,
         user_tags: Vec::new(),
         artwork,
@@ -1086,7 +1091,7 @@ mod tests {
     }
 
     #[test]
-    fn migrating_from_v5_adds_collections_and_cascades_cleanly() {
+    fn migrating_from_v5_adds_playlists_and_cascades_cleanly() {
         let mut v5 = Connection::open_in_memory().expect("in-memory sqlite opens");
         v5.execute_batch("PRAGMA foreign_keys = ON;")
             .expect("foreign keys enable");
@@ -1113,10 +1118,10 @@ mod tests {
             artwork: None,
             settled_operations: Arc::default(),
         };
-        let col = db.create_collection("Warm Up").expect("collection creates");
-        db.add_tracks_to_collection(col.id, &[1])
-            .expect("track adds to collection");
-        assert_eq!(db.collections().expect("lists")[0].track_count, 1);
+        let col = db.create_playlist("Warm Up").expect("playlist creates");
+        db.add_tracks_to_playlist(col.id, &[1])
+            .expect("track adds to playlist");
+        assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(1));
 
         db.connection
             .execute("DELETE FROM asset WHERE track_id = 1", [])
@@ -1124,7 +1129,7 @@ mod tests {
         db.connection
             .execute("DELETE FROM track WHERE id = 1", [])
             .expect("track deletes");
-        assert_eq!(db.collections().expect("lists")[0].track_count, 0);
+        assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(0));
     }
 
     #[test]
@@ -1328,6 +1333,69 @@ mod tests {
             .query_row("SELECT count(*) FROM asset_tag_value", [], |row| row.get(0))
             .expect("count reads");
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn migrating_from_v36_turns_collections_and_smart_views_into_playlists() {
+        let v36 = Connection::open_in_memory().expect("a database opens");
+        for (index, migration) in MIGRATIONS[..36].iter().enumerate() {
+            v36.execute_batch(migration).expect("prior migration runs");
+            v36.pragma_update(None, "user_version", index as u32 + 1)
+                .expect("version stamps");
+        }
+        v36.execute_batch(
+            "INSERT INTO track (id) VALUES (1), (2), (3);
+             INSERT INTO external_library (id, kind, location, added_ns, read_ns)
+             VALUES (4, 'm3u', 'D:/Sets/Friday.m3u', 1, 1);
+             INSERT INTO collection (id, name, position, created_ns, external_library_id)
+             VALUES (5, 'Friday', 0, 1, 4), (6, 'Peak', 2, 1, NULL), (7, 'Warm up', 1, 1, NULL);
+             INSERT INTO collection_item (collection_id, track_id, position, added_ns)
+             VALUES (6, 3, 0, 1), (6, 1, 1, 1), (6, 2, 2, 1), (5, 2, 0, 1);
+             INSERT INTO smart_view (id, name, position, search, pill, terms, created_ns)
+             VALUES (6, 'peak', 1, 'dub', 'recent', 'genre:missing', 1),
+                    (9, 'To tag', 0, NULL, NULL, 'genre:missing', 1);
+             INSERT INTO table_sort (position, column_id, direction) VALUES (0, 'bpm', 'desc');",
+        )
+        .expect("rows insert");
+
+        let db = Database::prepared(v36).expect("v36 migrates");
+
+        let lists = db.playlists().expect("lists");
+        let named: Vec<(&str, Option<u32>)> = lists
+            .iter()
+            .map(|playlist| (playlist.name.as_str(), playlist.track_count()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("Warm up", Some(0)),
+                ("Peak", Some(0)),
+                ("Friday", Some(0)),
+                ("To tag", None),
+                ("peak 2", None),
+            ]
+        );
+        assert_eq!((lists[1].id, lists[2].id), (6, 5));
+        assert!(lists[2].is_mirror());
+        let PlaylistContents::Smart(filters) = &lists[4].contents else {
+            panic!("expected filters");
+        };
+        assert_eq!(filters.search.as_deref(), Some("dub"));
+        assert_eq!(filters.pill, resonance_core::search::FilterPill::Recent);
+        assert_eq!(filters.terms.len(), 1);
+
+        let order: Vec<i64> = db
+            .connection
+            .prepare("SELECT track_id FROM playlist_item WHERE playlist_id = 6 ORDER BY position")
+            .expect("reads")
+            .query_map([], |row| row.get(0))
+            .expect("reads")
+            .collect::<Result<_, _>>()
+            .expect("reads");
+        assert_eq!(order, [3, 1, 2]);
+        let layout = db.table_layout().expect("layout reads");
+        assert_eq!(layout.sort.len(), 1);
+        assert!(layout.playlist_sort.is_empty());
     }
 
     #[test]

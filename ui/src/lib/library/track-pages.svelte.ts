@@ -3,7 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 
 import type { KeptTrackPage } from '../ipc/bindings/KeptTrackPage';
 import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
-import type { TrackCollection } from '../ipc/bindings/TrackCollection';
+import type { TrackPlaylist } from '../ipc/bindings/TrackPlaylist';
 import type { TrackPage } from '../ipc/bindings/TrackPage';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
 
@@ -55,7 +55,7 @@ export function hasQueryFilters(query: TrackQuery): boolean {
 }
 
 export function isQueryNarrowed(query: TrackQuery): boolean {
-  return hasQueryFilters(query) || query.collection_id != null;
+  return hasQueryFilters(query) || query.playlist_id != null;
 }
 
 /**
@@ -90,8 +90,8 @@ export class TrackPages {
   #queryQueued = false;
   #queryWaiters: (() => void)[] = [];
   #refreshing = false;
-  /** The collection the rows come from, which is not the query's while a switch is being read. */
-  #shownCollection: number | null = null;
+  /** The playlist the rows come from, which is not the query's while a switch is being read. */
+  #shownPlaylist: number | null = null;
   /** The track to select once the rows are read. */
   #follow: number | undefined;
 
@@ -140,7 +140,7 @@ export class TrackPages {
    * Switches search, filter or sort criteria while keeping existing rows visible until a page of
    * the new query arrives, so rapid typing never blanks the table. Fires immediately when idle and
    * coalesces newer queries into a single follow-up read while one is already in flight. The
-   * selected track stays selected where the new query still has it, unless another collection opens.
+   * selected track stays selected where the new query still has it, unless another playlist opens.
    */
   async setQuery(next: TrackQuery) {
     this.query = next;
@@ -248,53 +248,53 @@ export class TrackPages {
     this.#mapTracks((track) => (track.id === trackId ? { ...track, favourite } : undefined));
   }
 
-  /** Adds a collection pill to cached tracks after membership changes. */
-  addTracksToLocalCollection(trackIds: number[], collection: TrackCollection) {
+  /** Adds a playlist pill to cached tracks after membership changes. */
+  addTracksToLocalPlaylist(trackIds: number[], playlist: TrackPlaylist) {
     if (trackIds.length === 0) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup set
     const ids = new Set(trackIds);
     this.#mapTracks((track) => {
-      if (!ids.has(track.id) || track.collections.some((c) => c.id === collection.id)) {
+      if (!ids.has(track.id) || track.playlists.some((c) => c.id === playlist.id)) {
         return undefined;
       }
-      return { ...track, collections: [...track.collections, collection] };
+      return { ...track, playlists: [...track.playlists, playlist] };
     });
   }
 
-  /** Removes a collection pill from cached tracks after membership removal. */
-  removeTracksFromLocalCollection(collectionId: number, trackIds: number[]) {
+  /** Removes a playlist pill from cached tracks after membership removal. */
+  removeTracksFromLocalPlaylist(playlistId: number, trackIds: number[]) {
     if (trackIds.length === 0) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup set
     const ids = new Set(trackIds);
     this.#mapTracks((track) => {
-      if (!ids.has(track.id) || !track.collections.some((c) => c.id === collectionId)) {
+      if (!ids.has(track.id) || !track.playlists.some((c) => c.id === playlistId)) {
         return undefined;
       }
       return {
         ...track,
-        collections: track.collections.filter((c) => c.id !== collectionId),
+        playlists: track.playlists.filter((c) => c.id !== playlistId),
       };
     });
   }
 
-  /** Updates a renamed collection's label on all cached tracks. */
-  renameLocalCollection(collectionId: number, name: string) {
+  /** Updates a renamed playlist's label on all cached tracks. */
+  renameLocalPlaylist(playlistId: number, name: string) {
     this.#mapTracks((track) => {
-      if (!track.collections.some((c) => c.id === collectionId)) return undefined;
+      if (!track.playlists.some((c) => c.id === playlistId)) return undefined;
       return {
         ...track,
-        collections: track.collections.map((c) => (c.id === collectionId ? { ...c, name } : c)),
+        playlists: track.playlists.map((c) => (c.id === playlistId ? { ...c, name } : c)),
       };
     });
   }
 
-  /** Strips a deleted collection from all cached tracks. */
-  removeLocalCollection(collectionId: number) {
+  /** Strips a deleted playlist from all cached tracks. */
+  removeLocalPlaylist(playlistId: number) {
     this.#mapTracks((track) => {
-      if (!track.collections.some((c) => c.id === collectionId)) return undefined;
+      if (!track.playlists.some((c) => c.id === playlistId)) return undefined;
       return {
         ...track,
-        collections: track.collections.filter((c) => c.id !== collectionId),
+        playlists: track.playlists.filter((c) => c.id !== playlistId),
       };
     });
   }
@@ -374,7 +374,7 @@ export class TrackPages {
   async #switchRows() {
     const generation = this.#generation;
     const query = this.query;
-    const keeps = (query.collection_id ?? null) === this.#shownCollection;
+    const keeps = (query.playlist_id ?? null) === this.#shownPlaylist;
     const wanted = () => this.#follow ?? this.#selectedTrack?.id;
     this.#reading.add(0);
     try {
@@ -396,7 +396,7 @@ export class TrackPages {
       this.total = page.total;
       this.libraryTotal = page.library_total;
       this.#refreshing = false;
-      this.#shownCollection = query.collection_id ?? null;
+      this.#shownPlaylist = query.playlist_id ?? null;
       this.#centre = (row ?? 0) / PAGE_SIZE;
       this.#selected = row;
       const track = row === null ? undefined : this.track(row);
@@ -431,7 +431,7 @@ export class TrackPages {
       if (generation !== this.#generation) return;
       if (this.#refreshing || this.state.kind === 'loading') {
         this.#refreshing = false;
-        this.#shownCollection = this.query.collection_id ?? null;
+        this.#shownPlaylist = this.query.playlist_id ?? null;
         this.viewRevision += 1;
       }
       this.total = reply.total;

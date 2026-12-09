@@ -3,7 +3,6 @@ mod analysis_tags;
 pub mod artwork;
 mod auto_preview;
 mod beat_grid;
-mod collections;
 pub mod command;
 mod copies;
 pub mod data_folder;
@@ -17,6 +16,7 @@ mod jobs;
 pub mod mix_frame;
 mod online;
 pub mod overviews;
+mod playlists;
 mod prep;
 mod providers;
 mod quality;
@@ -40,7 +40,7 @@ use std::time::Duration;
 use command::{
     AppInfo, FavouriteState, IdentifyReport, KeptTrackPage, LibraryFacets, LibraryTrack, MixDeck,
     MixDeckState, MixDevice, MixState, PreviewState, ReadyStatusName, Request, Response,
-    ScanReport, TagProvenance, TrackAudio, TrackCollection, TrackFilterPill, TrackKey, TrackPage,
+    ScanReport, TagProvenance, TrackAudio, TrackFilterPill, TrackKey, TrackPage, TrackPlaylist,
     TrackQuery, TrackReady,
 };
 use error::ApiError;
@@ -335,44 +335,51 @@ impl Api {
             } => self
                 .set_track_favourite(track_id, favourite)
                 .map(Response::SetTrackFavourite),
-            Request::Collections => self.collections().map(Response::Collections),
-            Request::CreateCollection { name } => self
-                .create_collection(&name)
-                .map(Response::CreateCollection),
-            Request::RenameCollection {
-                collection_id,
-                name,
-            } => self
-                .rename_collection(collection_id, &name)
-                .map(Response::RenameCollection),
-            Request::DeleteCollection { collection_id } => self
-                .delete_collection(collection_id)
-                .map(Response::DeleteCollection),
-            Request::AddTracksToCollection {
-                collection_id,
+            Request::Playlists => self.playlists().map(Response::Playlists),
+            Request::CreatePlaylist { name } => {
+                self.create_playlist(&name).map(Response::CreatePlaylist)
+            }
+            Request::SaveSmartPlaylist { name, query } => self
+                .save_smart_playlist(&name, query)
+                .map(Response::SaveSmartPlaylist),
+            Request::DuplicatePlaylist { playlist_id } => self
+                .duplicate_playlist(playlist_id)
+                .map(Response::DuplicatePlaylist),
+            Request::RenamePlaylist { playlist_id, name } => self
+                .rename_playlist(playlist_id, &name)
+                .map(Response::RenamePlaylist),
+            Request::DeletePlaylist { playlist_id } => self
+                .delete_playlist(playlist_id)
+                .map(Response::DeletePlaylist),
+            Request::AddTracksToPlaylist {
+                playlist_id,
                 track_ids,
             } => self
-                .add_tracks_to_collection(collection_id, &track_ids)
-                .map(Response::AddTracksToCollection),
-            Request::RemoveTracksFromCollection {
-                collection_id,
+                .add_tracks_to_playlist(playlist_id, &track_ids)
+                .map(Response::AddTracksToPlaylist),
+            Request::RemoveTracksFromPlaylist {
+                playlist_id,
                 track_ids,
             } => self
-                .remove_tracks_from_collection(collection_id, &track_ids)
-                .map(Response::RemoveTracksFromCollection),
+                .remove_tracks_from_playlist(playlist_id, &track_ids)
+                .map(Response::RemoveTracksFromPlaylist),
+            Request::MoveTracksInPlaylist {
+                playlist_id,
+                track_ids,
+                to,
+            } => self
+                .move_tracks_in_playlist(playlist_id, &track_ids, to)
+                .map(Response::MoveTracksInPlaylist),
             Request::ImportPlaylist { path } => {
                 self.import_playlist(&path).map(Response::ImportPlaylist)
             }
-            Request::ReadPlaylistAgain { collection_id } => self
-                .read_playlist_again(collection_id)
+            Request::ReadPlaylistAgain { playlist_id } => self
+                .read_playlist_again(playlist_id)
                 .map(Response::ReadPlaylistAgain),
             Request::FindPlaylists => self.find_playlists().map(Response::FindPlaylists),
-            Request::ExportCollection {
-                collection_id,
-                path,
-            } => self
-                .export_collection(collection_id, &path)
-                .map(Response::ExportCollection),
+            Request::ExportPlaylist { playlist_id, path } => self
+                .export_playlist(playlist_id, &path)
+                .map(Response::ExportPlaylist),
             Request::ExternalChanges => self.external_changes().map(Response::ExternalChanges),
             Request::ApplyExternalChanges { library_id } => self
                 .apply_external_changes(library_id)
@@ -390,16 +397,6 @@ impl Api {
             Request::ChangeQuickFilters { change } => self
                 .change_quick_filters(change)
                 .map(Response::ChangeQuickFilters),
-            Request::SmartViews => self.smart_views().map(Response::SmartViews),
-            Request::SaveSmartView { name, query } => self
-                .save_smart_view(&name, query)
-                .map(Response::SaveSmartView),
-            Request::RenameSmartView { view_id, name } => self
-                .rename_smart_view(view_id, &name)
-                .map(Response::RenameSmartView),
-            Request::DeleteSmartView { view_id } => self
-                .delete_smart_view(view_id)
-                .map(Response::DeleteSmartView),
             Request::TableLayout => self.table_layout().map(Response::TableLayout),
             Request::ChangeTableLayout { change } => self
                 .change_table_layout(change)
@@ -420,10 +417,10 @@ impl Api {
                 .map(Response::StoreSearchPage),
             Request::FocusAnalysis {
                 selected,
-                collection_id,
+                playlist_id,
                 in_view,
             } => self
-                .focus_analysis(selected, collection_id, in_view)
+                .focus_analysis(selected, playlist_id, in_view)
                 .map(Response::FocusAnalysis),
             Request::Analyse { track_ids } => self.analyse(&track_ids).map(Response::Analyse),
             Request::TrackAnalysis { track_id } => {
@@ -1036,7 +1033,7 @@ pub(crate) fn core_track_query(query: Option<TrackQuery>) -> Result<CoreTrackQue
             TrackFilterPill::Unanalysed => CoreFilterPill::Unanalysed,
         },
         filters: filters::core_terms(query.filters.unwrap_or_default())?,
-        collection_id: query.collection_id,
+        playlist_id: query.playlist_id,
         missing_only: query.missing_only.unwrap_or(false),
         sort: table_layout::core_sort_field(query.sort.unwrap_or_default()),
         direction: table_layout::core_direction(query.direction.unwrap_or_default()),
@@ -1140,14 +1137,15 @@ pub(crate) fn library_track(row: &TrackRow) -> LibraryTrack {
             bit_depth: audio.bit_depth,
             bitrate_kbps: audio.bitrate_kbps,
         }),
-        collections: row
-            .collections
+        playlists: row
+            .playlists
             .iter()
-            .map(|collection| TrackCollection {
-                id: collection.id,
-                name: collection.name.clone(),
+            .map(|playlist| TrackPlaylist {
+                id: playlist.id,
+                name: playlist.name.clone(),
             })
             .collect(),
+        playlist_position: row.playlist_position,
         missing_since: row.missing_since,
         artwork: row.artwork.clone(),
         quality: row.quality.as_ref().map(quality::quality_flag),
@@ -1225,31 +1223,31 @@ mod tests {
     }
 
     #[test]
-    fn a_focus_on_a_collection_holds_its_tracks_in_their_order() {
+    fn a_focus_on_a_playlist_holds_its_tracks_in_their_order() {
         let api = api_with(&["a.flac", "b.flac", "c.flac"].map(|path| file(path, &[])));
         let ids: Vec<i64> = page(&api, 0, 3)
             .tracks
             .iter()
             .map(|track| track.id)
             .collect();
-        let collection_id = {
+        let playlist_id = {
             let mut library = api.core.library.lock().unwrap();
-            let id = library.create_collection("Warm-up").unwrap().id;
-            library.add_tracks_to_collection(id, &[ids[2]]).unwrap();
-            library.add_tracks_to_collection(id, &[ids[0]]).unwrap();
+            let id = library.create_playlist("Warm-up").unwrap().id;
+            library.add_tracks_to_playlist(id, &[ids[2]]).unwrap();
+            library.add_tracks_to_playlist(id, &[ids[0]]).unwrap();
             id
         };
-        let focus = |collection_id| {
+        let focus = |playlist_id| {
             api.handle(Request::FocusAnalysis {
                 selected: Some(ids[1]),
-                collection_id,
+                playlist_id,
                 in_view: ids.clone(),
             })
             .unwrap();
             api.core.analysis_focus.lock().unwrap().clone()
         };
         assert_eq!(
-            focus(Some(collection_id)),
+            focus(Some(playlist_id)),
             AnalysisFocus {
                 selected: Some(ids[1]),
                 playlist: vec![ids[2], ids[0]],

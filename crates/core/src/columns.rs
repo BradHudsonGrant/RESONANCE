@@ -419,8 +419,7 @@ pub struct ShownColumn {
 /// What a sort key orders by: the library's own order, or a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortColumn {
-    /// The library's own order: the open collection's, else by folder and file. The table has no
-    /// header for it until playlists show each track's position.
+    /// The open playlist's own order, under the # header, else by folder and file.
     Index,
     Column(LibraryColumn),
 }
@@ -463,6 +462,8 @@ pub struct TableLayout {
     pub keep_fitted: bool,
     /// Empty means library order.
     pub sort: Vec<SortKey>,
+    /// The sort playlists open with. Empty means each playlist's own order.
+    pub playlist_sort: Vec<SortKey>,
 }
 
 impl Default for TableLayout {
@@ -479,8 +480,16 @@ impl Default for TableLayout {
             wrap: false,
             keep_fitted: false,
             sort: Vec::new(),
+            playlist_sort: Vec::new(),
         }
     }
+}
+
+/// Which of the two kept sorts a change is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortedList {
+    Library,
+    Playlist,
 }
 
 /// One change the user makes to the table.
@@ -505,6 +514,7 @@ pub enum LayoutChange {
     SetWrap(bool),
     /// A header click. `add` is a Shift click, which adds or changes the secondary sort.
     Sort {
+        list: SortedList,
         column: SortColumn,
         add: bool,
     },
@@ -519,12 +529,14 @@ impl TableLayout {
         wrap: bool,
         keep_fitted: bool,
         sort: Vec<SortKey>,
+        playlist_sort: Vec<SortKey>,
     ) -> Self {
         let mut layout = Self {
             columns: Vec::new(),
             wrap,
             keep_fitted,
             sort: Vec::new(),
+            playlist_sort: Vec::new(),
         };
         for shown in columns {
             if layout.position(shown.column).is_none() {
@@ -547,29 +559,28 @@ impl TableLayout {
                 },
             );
         }
-        for key in sort {
-            layout.push_sort(key);
-        }
+        layout.sort = layout.usable_sort(sort);
+        layout.playlist_sort = layout.usable_sort(playlist_sort);
         layout
     }
 
-    fn push_sort(&mut self, key: SortKey) {
-        let sortable = key.column.sort_field().is_some();
-        let shown = match key.column {
-            SortColumn::Index => self.sort.is_empty(),
-            SortColumn::Column(column) => self.position(column).is_some(),
-        };
-        let repeated = self
-            .sort
-            .iter()
-            .any(|existing| existing.column == key.column);
-        let after_index = self
-            .sort
-            .first()
-            .is_some_and(|first| first.column == SortColumn::Index);
-        if sortable && shown && !repeated && !after_index && self.sort.len() < MAX_SORT_KEYS {
-            self.sort.push(key);
+    fn usable_sort(&self, keys: Vec<SortKey>) -> Vec<SortKey> {
+        let mut sort: Vec<SortKey> = Vec::new();
+        for key in keys {
+            let sortable = key.column.sort_field().is_some();
+            let shown = match key.column {
+                SortColumn::Index => sort.is_empty(),
+                SortColumn::Column(column) => self.position(column).is_some(),
+            };
+            let repeated = sort.iter().any(|existing| existing.column == key.column);
+            let after_index = sort
+                .first()
+                .is_some_and(|first| first.column == SortColumn::Index);
+            if sortable && shown && !repeated && !after_index && sort.len() < MAX_SORT_KEYS {
+                sort.push(key);
+            }
         }
+        sort
     }
 
     pub fn position(&self, column: LibraryColumn) -> Option<usize> {
@@ -597,7 +608,7 @@ impl TableLayout {
             LayoutChange::Fit(widest) => self.fit(&widest),
             LayoutChange::SetKeepFitted(keep) => self.keep_fitted = keep,
             LayoutChange::SetWrap(wrap) => self.wrap = wrap,
-            LayoutChange::Sort { column, add } => self.sort_by(column, add),
+            LayoutChange::Sort { list, column, add } => self.sort_by(list, column, add),
             LayoutChange::Reset => *self = Self::default(),
         }
         *self != before
@@ -623,8 +634,9 @@ impl TableLayout {
         if let Some(at) = self.position(column) {
             if column != LibraryColumn::Title {
                 self.columns.remove(at);
-                self.sort
-                    .retain(|key| key.column != SortColumn::Column(column));
+                for sort in [&mut self.sort, &mut self.playlist_sort] {
+                    sort.retain(|key| key.column != SortColumn::Column(column));
+                }
             }
             return;
         }
@@ -645,9 +657,9 @@ impl TableLayout {
         });
     }
 
-    /// A click sorts by the column, then reverses it, then goes back to library order. A Shift
-    /// click does the same for the secondary sort and leaves the primary alone.
-    fn sort_by(&mut self, column: SortColumn, add: bool) {
+    /// A click sorts by the column, then reverses it, then goes back to the list's own order. A
+    /// Shift click does the same for the secondary sort and leaves the primary alone.
+    fn sort_by(&mut self, list: SortedList, column: SortColumn, add: bool) {
         if column.sort_field().is_none() {
             return;
         }
@@ -656,10 +668,14 @@ impl TableLayout {
         {
             return;
         }
-        // Library order is the default, so `#` reverses it from there and anything else goes
+        let sort = match list {
+            SortedList::Library => &mut self.sort,
+            SortedList::Playlist => &mut self.playlist_sort,
+        };
+        // The list's own order is the default, so `#` reverses it from there and anything else goes
         // back to it.
         if column == SortColumn::Index {
-            self.sort = if self.sort.is_empty() {
+            *sort = if sort.is_empty() {
                 vec![SortKey {
                     column,
                     direction: SortDirection::Desc,
@@ -669,27 +685,26 @@ impl TableLayout {
             };
             return;
         }
-        let primary_is_index = self
-            .sort
+        let primary_is_index = sort
             .first()
             .is_some_and(|key| key.column == SortColumn::Index);
         if primary_is_index {
-            self.sort.clear();
+            sort.clear();
         }
-        let slot = self.sort.iter().position(|key| key.column == column);
-        if !add || self.sort.is_empty() || slot == Some(0) {
+        let slot = sort.iter().position(|key| key.column == column);
+        if !add || sort.is_empty() || slot == Some(0) {
             match slot {
-                Some(0) if self.sort[0].direction == SortDirection::Asc => {
-                    self.sort[0].direction = SortDirection::Desc;
+                Some(0) if sort[0].direction == SortDirection::Asc => {
+                    sort[0].direction = SortDirection::Desc;
                 }
                 Some(0) => {
-                    self.sort.remove(0);
+                    sort.remove(0);
                     if !add {
-                        self.sort.clear();
+                        sort.clear();
                     }
                 }
                 _ => {
-                    self.sort = vec![SortKey {
+                    *sort = vec![SortKey {
                         column,
                         direction: SortDirection::Asc,
                     }];
@@ -698,15 +713,15 @@ impl TableLayout {
             return;
         }
         match slot {
-            Some(at) if self.sort[at].direction == SortDirection::Asc => {
-                self.sort[at].direction = SortDirection::Desc;
+            Some(at) if sort[at].direction == SortDirection::Asc => {
+                sort[at].direction = SortDirection::Desc;
             }
             Some(at) => {
-                self.sort.remove(at);
+                sort.remove(at);
             }
             None => {
-                self.sort.truncate(MAX_SORT_KEYS - 1);
-                self.sort.push(SortKey {
+                sort.truncate(MAX_SORT_KEYS - 1);
+                sort.push(SortKey {
                     column,
                     direction: SortDirection::Asc,
                 });
@@ -837,6 +852,7 @@ mod tests {
         let mut layout = TableLayout::default();
         layout.apply(LayoutChange::Toggle(LibraryColumn::Genre));
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Column(LibraryColumn::Genre),
             add: false,
         });
@@ -935,16 +951,19 @@ mod tests {
         let mut layout = TableLayout::default();
         let bpm = SortColumn::Column(LibraryColumn::Bpm);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: false,
         });
         assert_eq!(sort(&layout), [("bpm".to_owned(), SortDirection::Asc)]);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: false,
         });
         assert_eq!(sort(&layout), [("bpm".to_owned(), SortDirection::Desc)]);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: false,
         });
@@ -958,10 +977,12 @@ mod tests {
         let bpm = SortColumn::Column(LibraryColumn::Bpm);
         let time = SortColumn::Column(LibraryColumn::Time);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: key,
             add: true,
         });
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: true,
         });
@@ -973,11 +994,13 @@ mod tests {
             ]
         );
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: true,
         });
         assert_eq!(layout.sort[1].direction, SortDirection::Desc);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: time,
             add: true,
         });
@@ -989,20 +1012,24 @@ mod tests {
             ]
         );
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: time,
             add: true,
         });
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: time,
             add: true,
         });
         assert_eq!(sort(&layout), [("key".to_owned(), SortDirection::Asc)]);
 
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: bpm,
             add: true,
         });
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: time,
             add: false,
         });
@@ -1013,20 +1040,24 @@ mod tests {
     fn the_index_header_reverses_library_order_and_takes_no_secondary() {
         let mut layout = TableLayout::default();
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Index,
             add: true,
         });
         assert_eq!(sort(&layout), [("index".to_owned(), SortDirection::Desc)]);
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Index,
             add: false,
         });
         assert!(layout.sort.is_empty());
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Index,
             add: false,
         });
         layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Column(LibraryColumn::Bpm),
             add: true,
         });
@@ -1034,13 +1065,36 @@ mod tests {
     }
 
     #[test]
+    fn library_and_playlists_keep_a_sort_each() {
+        let mut layout = TableLayout::default();
+        let bpm = SortColumn::Column(LibraryColumn::Bpm);
+        let click = |list, column| LayoutChange::Sort {
+            list,
+            column,
+            add: false,
+        };
+        layout.apply(click(SortedList::Library, bpm));
+        assert!(layout.playlist_sort.is_empty());
+        layout.apply(click(SortedList::Playlist, bpm));
+        layout.apply(click(SortedList::Playlist, SortColumn::Index));
+        assert!(layout.playlist_sort.is_empty());
+        assert_eq!(sort(&layout), [("bpm".to_owned(), SortDirection::Asc)]);
+
+        layout.apply(click(SortedList::Playlist, bpm));
+        layout.apply(LayoutChange::Toggle(LibraryColumn::Bpm));
+        assert!(layout.sort.is_empty() && layout.playlist_sort.is_empty());
+    }
+
+    #[test]
     fn artwork_and_hidden_columns_do_not_sort() {
         let mut layout = TableLayout::default();
         assert!(!layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Column(LibraryColumn::Artwork),
             add: false,
         }));
         assert!(!layout.apply(LayoutChange::Sort {
+            list: SortedList::Library,
             column: SortColumn::Column(LibraryColumn::Genre),
             add: false,
         }));
@@ -1091,6 +1145,7 @@ mod tests {
                     direction: SortDirection::Asc,
                 },
             ],
+            Vec::new(),
         );
         assert_eq!(ids(&layout), ["title", "genre"]);
         assert_eq!(layout.columns[1].width_px, Some(MAX_COLUMN_WIDTH_PX));

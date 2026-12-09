@@ -18,6 +18,6 @@ It draws the surface as points in one draw call, displaces them in the vertex sh
 
 Settings > Appearance offers the presets (Still, Calm, Balanced, Lively), idle drift and reactivity, with the remaining controls under Advanced. With reduced motion set in the OS it starts on Still.
 
-Use it in empty states, the now-playing header, collection headers, and as artwork when a track has none (a still frame seeded from that track's own band energy, so each track gets a consistent tile). Never behind a table. The default preset is Balanced.
+Use it in empty states, the now-playing header, playlist headers, and as artwork when a track has none (a still frame seeded from that track's own band energy, so each track gets a consistent tile). Never behind a table. The default preset is Balanced.
 
 Budget: under 1 ms of UI-thread time per frame at 60 fps. Drop to 30 fps or pause while GPU analysis is running. Measure it and record the numbers. The numbers are in [benchmarks/wave.md](../benchmarks/wave.md).

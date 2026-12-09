@@ -317,39 +317,49 @@ describe('Sidebar', () => {
     expect(onSelectSpace).toHaveBeenCalledWith('Mix');
   });
 
-  it('shows empty collections and active set placeholder before collections exist', () => {
+  it('shows empty playlists and active set placeholder before playlists exist', () => {
     render(Sidebar, props);
 
-    expect(screen.getByText('No collections yet.')).toBeTruthy();
+    expect(screen.getByText('No playlists yet')).toBeTruthy();
     expect(screen.getByText('No set yet. Sets arrive in M10.')).toBeTruthy();
   });
 
-  it('lists mirrored playlists apart from collections, with read-only actions', async () => {
+  it('lists every kind of playlist in order, and one that follows a file is read-only', async () => {
     const onImportPlaylist = vi.fn();
     const onReadPlaylistAgain = vi.fn(async () => {});
-    const onExportCollection = vi.fn();
+    const onExportPlaylist = vi.fn();
     const onReviewPlaylistChanges = vi.fn();
-    const onDeleteCollection = vi.fn(async () => {});
-    const friday = { id: 4, name: 'Friday', position: 1, track_count: 2, mirror: true };
+    const onDeletePlaylist = vi.fn(async () => {});
+    const friday = {
+      id: 4,
+      name: 'Friday',
+      position: 1,
+      track_count: 2,
+      mirror: true,
+      filters: null,
+    };
     render(Sidebar, {
       ...props,
-      collections: [
-        { id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false },
+      playlists: [
+        { id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false, filters: null },
         friday,
       ],
       onImportPlaylist,
       onReadPlaylistAgain,
-      onExportCollection,
-      onDeleteCollection,
+      onExportPlaylist,
+      onDeletePlaylist,
       playlistChangeCount: 3,
       onReviewPlaylistChanges,
     });
 
-    const playlistList = screen.getByText('Playlists').closest('.collections') as HTMLElement;
-    expect(within(playlistList).getByRole('button', { name: /^Friday/ })).toBeTruthy();
-    expect(within(playlistList).queryByRole('button', { name: /^Warm Up/ })).toBeNull();
+    const rows = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('.label')?.textContent)).toEqual([
+      'Warm Up',
+      'Friday',
+    ]);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Import playlist' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add playlist' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Import M3U' }));
     expect(onImportPlaylist).toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: /^Update playlists/ }));
     expect(onReviewPlaylistChanges).toHaveBeenCalled();
@@ -363,55 +373,81 @@ describe('Sidebar', () => {
 
     await fireEvent.click(actions);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Export as M3U' }));
-    expect(onExportCollection).toHaveBeenCalledWith(friday);
+    expect(onExportPlaylist).toHaveBeenCalledWith(friday);
 
     await fireEvent.click(actions);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Stop following' }));
-    expect(onDeleteCollection).toHaveBeenCalledWith(4);
+    expect(onDeletePlaylist).toHaveBeenCalledWith(4);
   });
 
-  it('creates, selects, renames and confirms deleting collections', async () => {
+  it('shows a smart playlist without a count, which cannot be exported or dropped on', async () => {
+    const onDuplicatePlaylist = vi.fn();
+    const base = { position: 0, mirror: false };
+    render(Sidebar, {
+      ...props,
+      playlists: [
+        { ...base, id: 1, name: 'Warm Up', track_count: 12, filters: null },
+        { ...base, id: 2, name: 'To tag', track_count: null, filters: { pill: 'recent' } },
+      ],
+      onDuplicatePlaylist,
+    });
+    const row = (name: string) =>
+      screen.getByRole('button', { name: new RegExp(`^${name}`) }).closest('[data-playlist]');
+    expect(row('To tag')?.querySelector('.count')).toBeNull();
+    expect(row('To tag')?.hasAttribute('data-drop-playlist')).toBe(false);
+    expect(row('Warm Up')?.getAttribute('data-drop-playlist')).toBe('1');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Actions for To tag' }));
+    expect(screen.queryByRole('menuitem', { name: 'Export as M3U' })).toBeNull();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    expect(onDuplicatePlaylist).toHaveBeenCalledWith(2);
+  });
+
+  it('creates, selects, renames and confirms deleting playlists', async () => {
     const onSelectSpace = vi.fn();
-    const onSelectCollection = vi.fn();
-    const onCreateCollection = vi.fn(async () => {});
-    const onRenameCollection = vi.fn(async () => {});
-    const onDeleteCollection = vi.fn(async () => {});
-    const sample = [{ id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false }];
+    const onSelectPlaylist = vi.fn();
+    const onCreatePlaylist = vi.fn(async () => {});
+    const onRenamePlaylist = vi.fn(async () => {});
+    const onDeletePlaylist = vi.fn(async () => {});
+    const sample = [
+      { id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false, filters: null },
+    ];
 
     const { rerender } = render(Sidebar, {
       ...props,
-      collections: sample,
-      activeCollectionId: null,
+      playlists: sample,
+      activePlaylistId: null,
       onSelectSpace,
-      onSelectCollection,
-      onCreateCollection,
-      onRenameCollection,
-      onDeleteCollection,
+      onSelectPlaylist,
+      onCreatePlaylist,
+      onRenamePlaylist,
+      onDeletePlaylist,
     });
 
-    await fireEvent.click(screen.getByRole('button', { name: 'New collection' }));
-    const createField = screen.getByRole('textbox', { name: 'New collection name' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add playlist' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'New playlist' }));
+    const createField = screen.getByRole('textbox', { name: 'New playlist name' });
     await fireEvent.input(createField, { target: { value: 'Peak Hour' } });
     await fireEvent.submit(createField.closest('form')!);
-    expect(onCreateCollection).toHaveBeenCalledWith('Peak Hour');
+    expect(onCreatePlaylist).toHaveBeenCalledWith('Peak Hour');
 
     await fireEvent.click(screen.getByRole('button', { name: /^Warm Up/ }));
     expect(onSelectSpace).toHaveBeenCalledWith('Library');
-    expect(onSelectCollection).toHaveBeenCalledWith(1);
+    expect(onSelectPlaylist).toHaveBeenCalledWith(1);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-    expect(onSelectCollection).toHaveBeenLastCalledWith(null);
+    expect(onSelectPlaylist).toHaveBeenLastCalledWith(null);
 
     await rerender({
       ...props,
-      collections: sample,
-      activeCollectionId: 1,
+      playlists: sample,
+      activePlaylistId: 1,
       onSelectSpace,
-      onSelectCollection,
-      onCreateCollection,
-      onRenameCollection,
-      onDeleteCollection,
+      onSelectPlaylist,
+      onCreatePlaylist,
+      onRenamePlaylist,
+      onDeletePlaylist,
     });
     expect(tooltipTexts().some((text) => text?.includes('Library · Warm Up'))).toBe(true);
 
@@ -433,16 +469,16 @@ describe('Sidebar', () => {
 
     await fireEvent.click(actionsBtn);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-    const renameField = screen.getByRole('textbox', { name: 'Rename collection' });
+    const renameField = screen.getByRole('textbox', { name: 'Rename playlist' });
     await fireEvent.input(renameField, { target: { value: 'Opener' } });
     await fireEvent.submit(renameField.closest('form')!);
-    expect(onRenameCollection).toHaveBeenCalledWith(1, 'Opener');
+    expect(onRenamePlaylist).toHaveBeenCalledWith(1, 'Opener');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Actions for Warm Up' }));
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(screen.getByText(/Tracks and files on disk will stay/)).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete collection' }));
-    expect(onDeleteCollection).toHaveBeenCalledWith(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete playlist' }));
+    expect(onDeletePlaylist).toHaveBeenCalledWith(1);
   });
 
   it('asks the shell to collapse or expand it', async () => {
@@ -528,7 +564,7 @@ describe('CommandBar', () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
-  it('searches everywhere from a collection once there is text', async () => {
+  it('searches everywhere from a playlist once there is text', async () => {
     const onsearcheverywhere = vi.fn();
     render(CommandBar, { commands: [], inputId: 'commands', onsearcheverywhere });
     const input = screen.getByRole<HTMLInputElement>('combobox', { name: 'Commands' });
@@ -822,7 +858,7 @@ describe('App shell', () => {
         if (command === 'tracks') {
           return { total: 1, library_total: 1, offset: 0, tracks: [track] } as never;
         }
-        if (command === 'collections') return [] as never;
+        if (command === 'playlists') return [] as never;
         if (command === 'library_facets') {
           return {
             labels: [],

@@ -3,7 +3,6 @@ import type { DescribedFilter } from '../ipc/bindings/DescribedFilter';
 import type { FilterField } from '../ipc/bindings/FilterField';
 import type { FilterTerm } from '../ipc/bindings/FilterTerm';
 import type { QuickFilters } from '../ipc/bindings/QuickFilters';
-import type { SmartView } from '../ipc/bindings/SmartView';
 import type { LibraryTableLayout } from '../ipc/bindings/LibraryTableLayout';
 import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
 import type { TableSortKey } from '../ipc/bindings/TableSortKey';
@@ -48,7 +47,8 @@ export function fakeTrack(index: number): LibraryTrack {
       bit_depth: 16,
       bitrate_kbps: 900,
     },
-    collections: [],
+    playlists: [],
+    playlist_position: null,
     bpm_source: 'file',
     key_source: 'file',
     analysed: index % 2 === 0,
@@ -116,13 +116,14 @@ export function fakeTableLayout(sort: TableSortKey[] = []): TableLayoutState {
     async () => current,
     async (change) => {
       if (change.kind === 'sort') {
-        const now = current.sort[0];
+        const list = change.in_playlist ? 'playlist_sort' : 'sort';
+        const now = current[list][0];
         const direction =
           now?.column !== change.column ? 'asc' : now.direction === 'asc' ? 'desc' : null;
         const field = defaultFields[change.column] ?? 'index';
         current = {
           ...current,
-          sort: direction ? [{ column: change.column, field, direction }] : [],
+          [list]: direction ? [{ column: change.column, field, direction }] : [],
         };
       }
       return current;
@@ -208,7 +209,6 @@ export function fakeFilters() {
     recommend: true,
     examples: [{ text: 'missing genre', description: 'Tracks with no genre' }],
   };
-  let views: SmartView[] = [];
   const client: FiltersClient = {
     fields: async () => FAKE_FILTER_FIELDS,
     summaries: async (query) => {
@@ -252,14 +252,6 @@ export function fakeFilters() {
       }
       return quick;
     },
-    smartViews: async () => views,
-    saveView: async (name, query) => {
-      calls.push({ name: 'saveView', arg: { name, query } });
-      views = [...views, { id: views.length + 1, name, query }];
-      return views;
-    },
-    renameView: async () => views,
-    deleteView: async () => views,
   };
   return { calls, filters: new FilterState(client) };
 }

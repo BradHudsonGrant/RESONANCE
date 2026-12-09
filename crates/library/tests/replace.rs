@@ -41,7 +41,7 @@ fn text(path: &Path) -> &str {
     path.to_str().expect("UTF-8 path")
 }
 
-/// A 128 kbps MP3 in a collection with cues on its beats, and a FLAC of the same master.
+/// A 128 kbps MP3 in a playlist with cues on its beats, and a FLAC of the same master.
 fn setup(test: &str) -> Setup {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     let _ = fs::remove_dir_all(&root);
@@ -85,9 +85,9 @@ fn setup(test: &str) -> Setup {
         .expect("asset")
         .expect("known")
         .track_id;
-    let crate_ = database.create_collection("Warm up").expect("collection");
+    let crate_ = database.create_playlist("Warm up").expect("playlist");
     database
-        .add_tracks_to_collection(crate_.id, &[track_id])
+        .add_tracks_to_playlist(crate_.id, &[track_id])
         .expect("added");
     database
         .set_user_tags(
@@ -170,11 +170,11 @@ fn replacing_an_mp3_with_a_flac_keeps_the_track_and_lands_cues_then_undo_restore
         .expect("track")
         .expect("still there");
     assert_eq!(shown.file.path, "Test Artist - Night Drive.flac");
-    let collections = database
-        .collections_for_track(setup.track_id)
-        .expect("collections");
-    assert_eq!(collections.len(), 1);
-    assert_eq!(collections[0].name, "Warm up");
+    let playlists = database
+        .playlists_for_track(setup.track_id)
+        .expect("playlists");
+    assert_eq!(playlists.len(), 1);
+    assert_eq!(playlists[0].name, "Warm up");
     assert_eq!(database.track_count().expect("count"), 1);
 
     let written = file_tags::read(&report.placed_path).expect("tags read");
@@ -222,7 +222,7 @@ fn replacing_an_mp3_with_a_flac_keeps_the_track_and_lands_cues_then_undo_restore
     );
     assert_eq!(
         database
-            .collections_for_track(setup.track_id)
+            .playlists_for_track(setup.track_id)
             .expect("c")
             .len(),
         1

@@ -2,8 +2,8 @@
 
 use std::path::{self, Path, PathBuf};
 
-use resonance_core::playlist::{PathChange, same_path};
-use resonance_db::{Database, MirrorReport, PendingExternalChange, StoredExternalLibrary};
+use resonance_core::m3u::{PathChange, same_path};
+use resonance_db::{Database, DbError, MirrorReport, PendingExternalChange, StoredExternalLibrary};
 use resonance_integrations::{
     BackedUpFile, ExternalLibraryAdapter, ExternalLibraryKind, IntegrationError, m3u,
 };
@@ -13,12 +13,12 @@ use resonance_library::playlist_update::{
 };
 
 use crate::Api;
-use crate::collections::library_collection;
 use crate::command::{
     AppliedExternalChanges, ExportedPlaylist, ExternalChangePreview, ExternalLineEdit,
     FoundPlaylist, PlaylistMirror, UndoReport,
 };
 use crate::error::ApiError;
+use crate::playlists::{library_playlist, no_playlist};
 use crate::tag_writes::journal_operation;
 
 /// Where playlist files are copied before Resonance writes to them, inside the data folder.
@@ -79,7 +79,7 @@ fn mirror(library: &mut Database, location: &Path) -> Result<PlaylistMirror, Api
         name = playlist.name;
     }
     let MirrorReport {
-        collection,
+        playlist,
         matched,
         not_in_library,
         ..
@@ -92,7 +92,7 @@ fn mirror(library: &mut Database, location: &Path) -> Result<PlaylistMirror, Api
         )
         .map_err(ApiError::library_unreadable)?;
     Ok(PlaylistMirror {
-        collection: library_collection(collection),
+        playlist: library_playlist(playlist),
         matched,
         not_in_library,
         skipped,
@@ -105,16 +105,13 @@ impl Api {
         mirror(&mut self.locked_library(), &location)
     }
 
-    pub(crate) fn read_playlist_again(
-        &self,
-        collection_id: i64,
-    ) -> Result<PlaylistMirror, ApiError> {
+    pub(crate) fn read_playlist_again(&self, playlist_id: i64) -> Result<PlaylistMirror, ApiError> {
         let mut library = self.locked_library();
         let followed = library
-            .external_library_of_collection(collection_id)
+            .external_library_of_playlist(playlist_id)
             .map_err(ApiError::library_unreadable)?
             .ok_or_else(|| {
-                ApiError::invalid_input("This collection does not follow a playlist file.")
+                ApiError::invalid_input("This playlist does not follow a playlist file.")
             })?;
         mirror(&mut library, Path::new(&followed.location))
     }
@@ -154,24 +151,23 @@ impl Api {
         Ok(found)
     }
 
-    pub(crate) fn export_collection(
+    pub(crate) fn export_playlist(
         &self,
-        collection_id: i64,
+        playlist_id: i64,
         path: &str,
     ) -> Result<ExportedPlaylist, ApiError> {
         let target = typed_path(path)?;
         let tracks = {
             let library = self.locked_library();
-            library
-                .collection(collection_id)
+            let playlist = library
+                .playlist(playlist_id)
                 .map_err(ApiError::library_unreadable)?
-                .ok_or_else(|| {
-                    ApiError::invalid_input(format!(
-                        "No collection exists with id {collection_id}."
-                    ))
-                })?;
+                .ok_or_else(|| no_playlist(playlist_id))?;
+            if playlist.track_count().is_none() {
+                return Err(ApiError::invalid_input(DbError::SmartPlaylist));
+            }
             library
-                .playlist_tracks(collection_id)
+                .playlist_tracks(playlist_id)
                 .map_err(ApiError::library_unreadable)?
         };
         m3u::export(&target, &tracks).map_err(integration_error)?;
@@ -198,11 +194,11 @@ impl Api {
             if waiting.is_empty() {
                 continue;
             }
-            let name = match followed.collection_id {
+            let name = match followed.playlist_id {
                 Some(id) => library
-                    .collection(id)
+                    .playlist(id)
                     .map_err(ApiError::library_unreadable)?
-                    .map(|collection| collection.name),
+                    .map(|playlist| playlist.name),
                 None => None,
             }
             .unwrap_or_else(|| followed.location.clone());

@@ -256,13 +256,13 @@ describe('TrackPages', () => {
       expect(pages.selectedTrack).toBeUndefined();
     });
 
-    it('drops it when another collection opens, even with a search typed straight after', async () => {
+    it('drops it when another playlist opens, even with a search typed straight after', async () => {
       const { pages } = sortable();
       await pages.load();
       pages.selected = 42;
 
-      void pages.setQuery({ collection_id: 7 });
-      await pages.setQuery({ collection_id: 7, text: 'Track 4' });
+      void pages.setQuery({ playlist_id: 7 });
+      await pages.setQuery({ playlist_id: 7, text: 'Track 4' });
 
       expect(pages.selected).toBeNull();
     });

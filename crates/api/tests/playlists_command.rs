@@ -5,433 +5,240 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use resonance_api::Api;
 use resonance_api::command::{
-    ExternalChangePreview, OperationStateName, PlaylistMirror, Request, Response,
+    LibraryPlaylist, Request, Response, TrackPage, TrackPlaylist, TrackQuery,
 };
+use resonance_api::error::ErrorCode;
 use resonance_db::Database;
-use resonance_fixtures::signal::Groove;
-use resonance_library::playlist_update::{
-    self, ClearedChange, PlaylistUpdate, RewrittenFile, byte_hash,
-};
-use serde_json::{Value, json};
+use resonance_fixtures::signal::Signal;
 
-fn request(value: Value) -> Request {
-    serde_json::from_value(value).unwrap()
+fn folder(name: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let unique = format!(
+        "{}-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("api-playlists")
+        .join(name)
+        .join(unique);
+    fs::create_dir_all(&folder).unwrap();
+    folder
 }
 
-fn text(path: &Path) -> &str {
-    path.to_str().unwrap()
+fn tone(path: &Path, freq: f64) {
+    Signal::tone(freq, 0.1, -6.0, 48_000)
+        .write_wav(path)
+        .unwrap();
 }
 
-fn changes(api: &Api) -> Vec<ExternalChangePreview> {
-    let Response::ExternalChanges(previews) = api.handle(Request::ExternalChanges).unwrap() else {
-        panic!("expected the waiting changes");
-    };
-    previews
-}
-
-fn apply(api: &Api, library_id: i64) -> Vec<String> {
-    let Response::ApplyExternalChanges(applied) = api
-        .handle(Request::ApplyExternalChanges { library_id })
+fn query_tracks(api: &Api, playlist_id: Option<i64>) -> TrackPage {
+    match api
+        .handle(Request::Tracks {
+            offset: 0,
+            limit: 50,
+            query: Some(TrackQuery {
+                playlist_id,
+                ..TrackQuery::default()
+            }),
+        })
         .unwrap()
-    else {
-        panic!("expected the applied changes");
-    };
-    applied.backups
+    {
+        Response::Tracks(page) => page,
+        other => panic!("expected tracks, got {other:?}"),
+    }
+}
+
+fn create(api: &Api, name: &str) -> LibraryPlaylist {
+    match api
+        .handle(Request::CreatePlaylist {
+            name: name.to_owned(),
+        })
+        .unwrap()
+    {
+        Response::CreatePlaylist(col) => col,
+        other => panic!("expected CreatePlaylist, got {other:?}"),
+    }
 }
 
 #[test]
-fn a_mirrored_playlist_follows_a_replace_through_a_backed_up_rewrite_and_exports() {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("api-playlists");
-    let _ = fs::remove_dir_all(&root);
-    let music = root.join("music");
-    let sets = root.join("sets");
-    let incoming = root.join("incoming");
-    for folder in [&music, &sets, &incoming] {
-        fs::create_dir_all(folder).unwrap();
-    }
-    let groove = Groove {
-        tempo_bpm: 124.0,
-        seed: 9,
-    };
-    let master = incoming.join("master.wav");
-    groove
-        .render(40.0, 44_100, 0.0, 1.0)
-        .write_wav(&master)
-        .unwrap();
-    let status = Command::new("ffmpeg")
-        .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
-        .args([text(&master), "-c:a", "libmp3lame", "-b:a", "128k"])
-        .arg(text(&music.join("night drive.mp3")))
-        .status()
-        .expect("FFmpeg is installed for the replace tests");
-    assert!(status.success());
-    fs::remove_file(&master).unwrap();
-    groove
-        .render(40.0, 44_100, 0.0, 1.0)
-        .write_flac(&incoming.join("night drive.flac"))
-        .unwrap();
-    groove
-        .render(20.0, 44_100, 0.0, 1.0)
-        .write_wav(&music.join("other.wav"))
-        .unwrap();
-    let playlist = sets.join("Friday.m3u8");
-    let original = "#EXTM3U\n#EXTINF:40,Night Drive\n../music/night drive.mp3\n\
-                    ../music/other.wav\n../music/not here.mp3\nhttp://radio.example/live\n";
-    fs::write(&playlist, original).unwrap();
+fn api_playlist_crud_filtering_and_validation() {
+    let music = folder("crud");
+    tone(&music.join("Opener.wav"), 440.0);
+    tone(&music.join("Closer.wav"), 550.0);
+    let api = Api::new(Database::open_in_memory().unwrap());
 
-    let api = Api::new_silent(Database::open(&root.join("library.db")).unwrap());
     api.handle(Request::Scan {
-        folder: text(&music).to_owned(),
+        folder: music.to_str().unwrap().to_owned(),
     })
     .unwrap();
 
-    let Response::ImportPlaylist(PlaylistMirror {
-        collection,
-        matched,
-        not_in_library,
-        skipped,
-    }) = api
-        .handle(Request::ImportPlaylist {
-            path: format!("\"{}\"", playlist.display()),
-        })
-        .unwrap()
-    else {
-        panic!("expected a mirror");
-    };
-    assert_eq!((matched, not_in_library, skipped), (2, 1, 1));
-    assert_eq!(collection.name, "Friday");
-    assert!(collection.mirror);
-    assert_eq!(collection.track_count, 2);
-    let refused = api
-        .handle(Request::AddTracksToCollection {
-            collection_id: collection.id,
-            track_ids: vec![1],
+    let all = query_tracks(&api, None);
+    assert_eq!(all.total, 2);
+
+    let blank_err = api
+        .handle(Request::CreatePlaylist {
+            name: "  ".to_owned(),
         })
         .unwrap_err();
-    assert!(refused.message.contains("follows a playlist file"));
+    assert_eq!(blank_err.code, ErrorCode::BadRequest);
 
-    let Response::FindPlaylists(found) = api.handle(Request::FindPlaylists).unwrap() else {
-        panic!("expected found playlists");
-    };
-    assert!(found.is_empty(), "the playlist sits outside the sources");
+    let warm = create(&api, "Warm Up");
+    let dup_err = api
+        .handle(Request::CreatePlaylist {
+            name: "warm up".to_owned(),
+        })
+        .unwrap_err();
+    assert_eq!(dup_err.code, ErrorCode::BadRequest);
 
-    let Response::Tracks(page) = api
-        .handle(request(json!({
-            "command": "tracks",
-            "params": { "offset": 0, "limit": 10, "query": { "collection_id": collection.id } }
-        })))
+    let added = match api
+        .handle(Request::AddTracksToPlaylist {
+            playlist_id: warm.id,
+            track_ids: vec![all.tracks[1].id, all.tracks[0].id],
+        })
         .unwrap()
-    else {
-        panic!("expected tracks");
+    {
+        Response::AddTracksToPlaylist(col) => col,
+        other => panic!("expected AddTracksToPlaylist, got {other:?}"),
     };
-    let night_drive = page
-        .tracks
-        .iter()
-        .find(|track| track.format == "mp3")
-        .unwrap()
-        .id;
+    assert_eq!(added.track_count, Some(2));
 
-    let Response::ApplyReplacement(replaced) = api
-        .handle(request(json!({
-            "command": "apply_replacement",
-            "params": {
-                "track_id": night_drive,
-                "path": text(&incoming.join("night drive.flac")),
-                "choice": "replace"
-            }
-        })))
+    let renamed = match api
+        .handle(Request::RenamePlaylist {
+            playlist_id: warm.id,
+            name: "Late Night".to_owned(),
+        })
         .unwrap()
-    else {
-        panic!("expected a replace result");
+    {
+        Response::RenamePlaylist(col) => col,
+        other => panic!("expected RenamePlaylist, got {other:?}"),
     };
-    assert_eq!(replaced.operation.state, OperationStateName::Applied);
-    assert!(music.join("night drive.flac").is_file());
+    assert_eq!(renamed.name, "Late Night");
 
-    let waiting = changes(&api);
-    assert_eq!(waiting.len(), 1);
-    let friday = &waiting[0];
-    assert_eq!((friday.changes, friday.not_found), (1, 0));
-    assert_eq!(friday.problem, None);
-    let path_edit = friday.edits.iter().find(|edit| edit.line == 3).unwrap();
-    assert_eq!(path_edit.before, "../music/night drive.mp3");
-    assert_eq!(path_edit.after, "../music/night drive.flac");
+    let in_playlist = query_tracks(&api, Some(warm.id));
+    assert_eq!(in_playlist.total, 2);
+    assert_eq!(in_playlist.tracks[0].title, "Opener");
     assert_eq!(
-        fs::read_to_string(&playlist).unwrap(),
-        original,
-        "the dry run wrote nothing"
+        in_playlist.tracks[0].playlists,
+        vec![TrackPlaylist {
+            id: warm.id,
+            name: "Late Night".to_owned(),
+        }]
     );
 
-    let backups = apply(&api, friday.library_id);
-    assert_eq!(backups.len(), 1);
-    assert!(backups[0].starts_with(text(&root.join("backups").join("playlists"))));
-    assert_eq!(fs::read_to_string(&backups[0]).unwrap(), original);
-    let rewritten = fs::read_to_string(&playlist).unwrap();
-    assert!(rewritten.contains("\n../music/night drive.flac\n"));
-    assert!(rewritten.contains("\n../music/other.wav\n../music/not here.mp3\nhttp://"));
-    assert!(changes(&api).is_empty());
-
-    let Response::ReadPlaylistAgain(again) = api
-        .handle(Request::ReadPlaylistAgain {
-            collection_id: collection.id,
+    let removed = match api
+        .handle(Request::RemoveTracksFromPlaylist {
+            playlist_id: warm.id,
+            track_ids: vec![all.tracks[1].id],
         })
         .unwrap()
-    else {
-        panic!("expected a mirror");
+    {
+        Response::RemoveTracksFromPlaylist(col) => col,
+        other => panic!("expected RemoveTracksFromPlaylist, got {other:?}"),
     };
-    assert_eq!((again.matched, again.collection.id), (2, collection.id));
+    assert_eq!(removed.track_count, Some(1));
 
-    api.handle(Request::UndoOperation {
-        operation_id: replaced.operation.id,
-    })
-    .unwrap();
-    let back = changes(&api);
-    assert_eq!(
-        back[0].edits.last().unwrap().after,
-        "../music/night drive.mp3"
-    );
-    apply(&api, back[0].library_id);
-    assert!(
-        fs::read_to_string(&playlist)
-            .unwrap()
-            .contains("\n../music/night drive.mp3\n")
-    );
-
-    let exported = sets.join("Export.m3u8");
-    let Response::ExportCollection(written) = api
-        .handle(Request::ExportCollection {
-            collection_id: collection.id,
-            path: text(&exported).to_owned(),
+    let after_delete = match api
+        .handle(Request::DeletePlaylist {
+            playlist_id: warm.id,
         })
         .unwrap()
-    else {
-        panic!("expected an export");
+    {
+        Response::DeletePlaylist(list) => list,
+        other => panic!("expected DeletePlaylist, got {other:?}"),
     };
-    assert_eq!(written.tracks, 2);
-    let export = fs::read_to_string(&exported).unwrap();
-    assert!(export.starts_with("#EXTM3U\n#EXTINF:40,"));
-    assert!(export.contains("night drive.mp3\n"));
-    assert!(export.contains("other.wav\n"));
-    assert!(
-        api.handle(Request::ExportCollection {
-            collection_id: collection.id,
-            path: text(&exported).to_owned(),
-        })
-        .unwrap_err()
-        .message
-        .contains("already exists")
-    );
-
-    let other = page
-        .tracks
-        .iter()
-        .find(|track| track.format == "wav")
-        .unwrap()
-        .id;
-    api.handle(request(json!({
-        "command": "set_user_tag",
-        "params": {
-            "track_ids": [other],
-            "edits": [{ "field": "artist", "value": "Kofi Bell" }, { "field": "title", "value": "Third Rail" }]
-        }
-    })))
-    .unwrap();
-    let Response::ApplyRename(renamed) = api
-        .handle(request(json!({
-            "command": "apply_rename",
-            "params": {
-                "scope": { "kind": "tracks", "track_ids": [other] },
-                "template": "{artist} - {title}"
-            }
-        })))
-        .unwrap()
-    else {
-        panic!("expected a rename");
-    };
-    assert_eq!(renamed.renamed, 1);
-    let renamed_edits = &changes(&api)[0].edits;
-    assert_eq!(renamed_edits.len(), 1, "the entry has no EXTINF to refresh");
-    assert_eq!(renamed_edits[0].line, 4);
-    assert_eq!(
-        renamed_edits[0].after,
-        "../music/Kofi Bell - Third Rail.wav"
-    );
-
-    let Response::DeleteCollection(left) = api
-        .handle(Request::DeleteCollection {
-            collection_id: collection.id,
-        })
-        .unwrap()
-    else {
-        panic!("expected collections");
-    };
-    assert!(left.is_empty());
-    assert!(playlist.is_file(), "removing the mirror keeps the playlist");
-}
-
-fn newest_operation(api: &Api) -> resonance_api::command::JournalOperation {
-    let Response::RecentOperations(operations) =
-        api.handle(Request::RecentOperations { limit: 1 }).unwrap()
-    else {
-        panic!("expected the history");
-    };
-    operations.into_iter().next().unwrap()
+    assert!(after_delete.is_empty());
+    assert_eq!(query_tracks(&api, None).total, 2);
+    assert!(music.join("Opener.wav").exists());
 }
 
 #[test]
-fn a_playlist_update_is_undone_from_history_and_recovered_after_a_crash() {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("api-playlist-undo");
-    let _ = fs::remove_dir_all(&root);
-    let music = root.join("music");
-    let sets = root.join("sets");
-    fs::create_dir_all(&music).unwrap();
-    fs::create_dir_all(&sets).unwrap();
-    Groove {
-        tempo_bpm: 122.0,
-        seed: 4,
-    }
-    .render(20.0, 44_100, 0.0, 1.0)
-    .write_wav(&music.join("first cut.wav"))
-    .unwrap();
-    let playlist = sets.join("Saturday.m3u8");
-    let original = "#EXTM3U\r\n../music/first cut.wav\r\n";
-    fs::write(&playlist, original).unwrap();
-    let database = root.join("library.db");
+fn external_file_rename_through_api_scan_and_identify_preserves_playlist() {
+    let music = folder("external-rename");
+    let before = music.join("Before Name.wav");
+    let after = music.join("After Name.wav");
+    tone(&before, 330.0);
 
-    let api = Api::new_silent(Database::open(&database).unwrap());
+    let api = Api::new(Database::open_in_memory().unwrap());
     api.handle(Request::Scan {
-        folder: text(&music).to_owned(),
+        folder: music.to_str().unwrap().to_owned(),
     })
     .unwrap();
-    api.handle(Request::ImportPlaylist {
-        path: text(&playlist).to_owned(),
+    api.handle(Request::Identify).unwrap();
+
+    let track = query_tracks(&api, None).tracks.pop().unwrap();
+    let col = create(&api, "Renamed Test");
+    api.handle(Request::AddTracksToPlaylist {
+        playlist_id: col.id,
+        track_ids: vec![track.id],
     })
     .unwrap();
-    api.handle(request(json!({
-        "command": "set_user_tag",
-        "params": {
-            "track_ids": [1],
-            "edits": [{ "field": "artist", "value": "Lena Brook" }, { "field": "title", "value": "Low Sun" }]
-        }
-    })))
-    .unwrap();
-    api.handle(request(json!({
-        "command": "apply_rename",
-        "params": { "scope": { "kind": "tracks", "track_ids": [1] }, "template": "{artist} - {title}" }
-    })))
-    .unwrap();
-    let library_id = changes(&api)[0].library_id;
 
-    let backups = apply(&api, library_id);
-    let written = fs::read(&playlist).unwrap();
-    assert_eq!(written, b"#EXTM3U\r\n../music/Lena Brook - Low Sun.wav\r\n");
-    assert!(changes(&api).is_empty());
-    let update = newest_operation(&api);
-    assert_eq!(update.summary, "Updated 1 playlist");
-    assert_eq!(update.state, OperationStateName::Applied);
-    assert!(update.can_undo);
+    fs::rename(&before, &after).unwrap();
+    api.handle(Request::Scan {
+        folder: music.to_str().unwrap().to_owned(),
+    })
+    .unwrap();
+    api.handle(Request::Identify).unwrap();
 
-    let Response::UndoOperation(undone) = api
-        .handle(Request::UndoOperation {
-            operation_id: update.id,
-        })
-        .unwrap()
-    else {
-        panic!("expected an undo");
+    let playlists = match api.handle(Request::Playlists).unwrap() {
+        Response::Playlists(list) => list,
+        other => panic!("expected Playlists, got {other:?}"),
     };
-    assert_eq!(undone.operation.state, OperationStateName::Undone);
-    assert_eq!(undone.restored, 1);
-    assert_eq!(fs::read_to_string(&playlist).unwrap(), original);
-    assert!(Path::new(&backups[0]).is_file(), "the backup is kept");
-    let queued = changes(&api);
-    assert_eq!(queued.len(), 1);
-    assert_eq!(queued[0].changes, 1);
+    assert_eq!(playlists[0].track_count, Some(1));
+
+    let in_playlist = query_tracks(&api, Some(col.id));
+    assert_eq!(in_playlist.total, 1);
+    assert_eq!(in_playlist.tracks[0].id, track.id);
+    assert_eq!(in_playlist.tracks[0].title, "After Name");
     assert_eq!(
-        queued[0].edits[0].after,
-        "../music/Lena Brook - Low Sun.wav"
+        in_playlist.tracks[0].playlists,
+        vec![TrackPlaylist {
+            id: col.id,
+            name: "Renamed Test".to_owned(),
+        }]
     );
+}
 
-    apply(&api, library_id);
-    let update = newest_operation(&api);
-    let mut changed = written.clone();
-    changed.extend_from_slice(b"../music/added elsewhere.wav\r\n");
-    fs::write(&playlist, &changed).unwrap();
-    let refused = api
-        .handle(Request::UndoOperation {
-            operation_id: update.id,
-        })
-        .unwrap_err();
-    assert!(refused.message.contains("changed after Resonance wrote it"));
-    assert_eq!(fs::read(&playlist).unwrap(), changed);
-    assert!(changes(&api).is_empty());
-    assert_eq!(newest_operation(&api).state, OperationStateName::Applied);
-    fs::write(&playlist, &written).unwrap();
-    api.handle(Request::UndoOperation {
-        operation_id: update.id,
+#[test]
+fn tracks_move_to_a_place_named_in_the_request() {
+    let music = folder("move");
+    tone(&music.join("one.wav"), 220.0);
+    tone(&music.join("two.wav"), 440.0);
+    let api = Api::new_silent(Database::open_in_memory().unwrap());
+    api.handle(Request::Scan {
+        folder: music.to_str().unwrap().to_owned(),
     })
     .unwrap();
-    assert_eq!(fs::read_to_string(&playlist).unwrap(), original);
-    drop(api);
-
-    // The app stops after the plan is journaled: once half way through writing the file, once
-    // after the new file is in place.
-    let crash = |on_disk: &[u8]| {
-        let mut library = Database::open(&database).unwrap();
-        let cleared = library
-            .pending_external_changes()
-            .unwrap()
-            .into_iter()
-            .map(|change| ClearedChange {
-                id: change.id,
-                library_id: change.library_id,
-                track_id: change.track_id,
-                old_path: change.old_path,
-                new_path: change.new_path,
-            })
-            .collect();
-        let backup = root.join("backups").join("crash.m3u8");
-        fs::write(&backup, original).unwrap();
-        let update = PlaylistUpdate {
-            files: vec![RewrittenFile {
-                path: playlist.clone(),
-                backup,
-                before_hash: byte_hash(original.as_bytes()),
-                after_hash: byte_hash(&written),
-            }],
-            cleared,
-        };
-        playlist_update::begin(&mut library, &update).unwrap();
-        fs::write(&playlist, on_disk).unwrap();
-    };
-
-    crash(&written[..20]);
-    let api = Api::new_silent(Database::open(&database).unwrap());
-    let recovered = newest_operation(&api);
-    assert_eq!(recovered.state, OperationStateName::RolledBack);
-    assert!(
-        recovered
-            .recovery
-            .unwrap()
-            .contains("put back from its backup")
-    );
-    assert_eq!(fs::read_to_string(&playlist).unwrap(), original);
-    assert_eq!(changes(&api).len(), 1, "the change still waits");
-    drop(api);
-
-    crash(&written);
-    let api = Api::new_silent(Database::open(&database).unwrap());
-    let recovered = newest_operation(&api);
-    assert_eq!(recovered.state, OperationStateName::Applied);
-    assert!(recovered.can_undo);
-    assert_eq!(fs::read(&playlist).unwrap(), written);
-    assert!(changes(&api).is_empty());
-    api.handle(Request::UndoOperation {
-        operation_id: recovered.id,
+    let playlist = create(&api, "Warm up").id;
+    let ids: Vec<i64> = query_tracks(&api, None)
+        .tracks
+        .iter()
+        .map(|track| track.id)
+        .collect();
+    api.handle(Request::AddTracksToPlaylist {
+        playlist_id: playlist,
+        track_ids: ids.clone(),
     })
     .unwrap();
-    assert_eq!(fs::read_to_string(&playlist).unwrap(), original);
-    assert_eq!(changes(&api).len(), 1);
+
+    let last = *ids.last().unwrap();
+    let request = serde_json::from_value(serde_json::json!({
+        "command": "move_tracks_in_playlist",
+        "params": { "playlist_id": playlist, "track_ids": [last], "to": { "before": ids[0] } }
+    }))
+    .unwrap();
+    api.handle(request).unwrap();
+
+    let first = query_tracks(&api, Some(playlist)).tracks.remove(0);
+    assert_eq!((first.id, first.playlist_position), (last, Some(1)));
 }

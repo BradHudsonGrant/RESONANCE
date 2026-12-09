@@ -315,11 +315,11 @@ pub fn compare_copies(left: &Encoding, right: &Encoding) -> Ordering {
 }
 
 /// What a track holds that keeping one copy carries over to the kept track: its favourite, the
-/// collections it is in and the fields the user edited.
+/// playlists it is in and the fields the user edited.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrackMarks {
     pub favourite: bool,
-    pub collection_ids: Vec<i64>,
+    pub playlist_ids: Vec<i64>,
     pub edited_fields: Vec<String>,
 }
 
@@ -327,7 +327,7 @@ pub struct TrackMarks {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fold {
     pub favourite: bool,
-    pub collection_ids: Vec<i64>,
+    pub playlist_ids: Vec<i64>,
     pub edited_fields: Vec<String>,
 }
 
@@ -340,11 +340,11 @@ pub fn plan_folds(kept: &TrackMarks, folded: &[TrackMarks]) -> Vec<Fold> {
         .map(|marks| {
             let fold = Fold {
                 favourite: marks.favourite && !held.favourite,
-                collection_ids: marks
-                    .collection_ids
+                playlist_ids: marks
+                    .playlist_ids
                     .iter()
                     .copied()
-                    .filter(|id| !held.collection_ids.contains(id))
+                    .filter(|id| !held.playlist_ids.contains(id))
                     .collect(),
                 edited_fields: marks
                     .edited_fields
@@ -354,7 +354,7 @@ pub fn plan_folds(kept: &TrackMarks, folded: &[TrackMarks]) -> Vec<Fold> {
                     .collect(),
             };
             held.favourite |= fold.favourite;
-            held.collection_ids.extend(&fold.collection_ids);
+            held.playlist_ids.extend(&fold.playlist_ids);
             held.edited_fields
                 .extend(fold.edited_fields.iter().cloned());
             fold
@@ -449,17 +449,17 @@ mod tests {
     fn each_fold_names_only_what_the_kept_track_lacked() {
         let kept = TrackMarks {
             favourite: false,
-            collection_ids: vec![1],
+            playlist_ids: vec![1],
             edited_fields: vec!["title".to_owned()],
         };
         let first = TrackMarks {
             favourite: true,
-            collection_ids: vec![1, 2],
+            playlist_ids: vec![1, 2],
             edited_fields: vec!["title".to_owned(), "genre".to_owned()],
         };
         let second = TrackMarks {
             favourite: true,
-            collection_ids: vec![2, 3],
+            playlist_ids: vec![2, 3],
             edited_fields: vec!["genre".to_owned(), "label".to_owned()],
         };
         assert_eq!(
@@ -467,12 +467,12 @@ mod tests {
             [
                 Fold {
                     favourite: true,
-                    collection_ids: vec![2],
+                    playlist_ids: vec![2],
                     edited_fields: vec!["genre".to_owned()],
                 },
                 Fold {
                     favourite: false,
-                    collection_ids: vec![3],
+                    playlist_ids: vec![3],
                     edited_fields: vec!["label".to_owned()],
                 },
             ]

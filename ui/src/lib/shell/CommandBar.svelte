@@ -29,7 +29,7 @@
     examples?: SlashExample[];
     onfocus?: () => void;
     onblur?: () => void;
-    /** Given while the search covers one collection: searches the whole library instead. */
+    /** Given while the search covers one playlist: searches the whole library instead. */
     onsearcheverywhere?: () => void;
     /** Moves on to the tracks the text found. */
     onresults?: () => void;

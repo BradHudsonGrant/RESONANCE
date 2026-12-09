@@ -1,6 +1,6 @@
 //! Replacing a track's file with a better copy of the same recording. The compare measures
 //! both files and lines them up; Apply is one journaled operation that places the new file
-//! beside the old one, carries tags and cues across, keeps the track and its collections, and
+//! beside the old one, carries tags and cues across, keeps the track and its playlists, and
 //! moves the old file to the bin. Undo puts all of it back.
 
 use std::fmt;

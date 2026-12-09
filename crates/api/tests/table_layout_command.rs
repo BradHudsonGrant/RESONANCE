@@ -95,7 +95,7 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     );
     let sorted = layout(
         &api,
-        json!({ "command": "change_table_layout", "params": { "change": { "kind": "sort", "column": "tag:track_number", "add": false } } }),
+        json!({ "command": "change_table_layout", "params": { "change": { "kind": "sort", "column": "tag:track_number", "add": false, "in_playlist": false } } }),
     );
     assert_eq!(sorted.drop_order, ["tag:track_number"]);
 

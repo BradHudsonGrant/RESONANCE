@@ -121,10 +121,11 @@ async function library() {
   });
   await pages.load();
   const fake = fakeFilters();
-  render(Library, { pages, onscan: vi.fn(), filters: fake.filters });
+  const onsavesmartplaylist = vi.fn(async () => {});
+  render(Library, { pages, onscan: vi.fn(), filters: fake.filters, onsavesmartplaylist });
   await settled();
   const bar = screen.getByRole('toolbar', { name: 'Track filters' });
-  return { ...fake, pages, queries, bar };
+  return { ...fake, pages, queries, bar, onsavesmartplaylist };
 }
 
 describe('Quick filters bar', () => {
@@ -203,22 +204,22 @@ describe('Quick filters bar', () => {
     expect(within(bar).queryByRole('button', { name: /^No genre.*recommended$/ })).toBeNull();
   });
 
-  it('saves the filters as a smart view', async () => {
-    const { calls, bar } = await library();
+  it('saves the filters as a smart playlist', async () => {
+    const { onsavesmartplaylist, bar } = await library();
     await fireEvent.click(within(bar).getByRole('button', { name: /^No genre.*recommended$/ }));
     await settled();
     await fireEvent.click(within(bar).getByRole('button', { name: /^No genre/ }));
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Save as smart view' }));
-    const sheet = screen.getByRole('dialog', { name: 'Save as smart view' });
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Save as smart playlist' }));
+    const sheet = screen.getByRole('dialog', { name: 'Save as smart playlist' });
     expect((within(sheet).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
       'No genre',
     );
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Save view' }));
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
     await settled();
-    expect(calls.at(-1)).toMatchObject({
-      name: 'saveView',
-      arg: { name: 'No genre', query: { filters: [MISSING_GENRE] } },
-    });
+    expect(onsavesmartplaylist).toHaveBeenCalledWith(
+      'No genre',
+      expect.objectContaining({ filters: [MISSING_GENRE] }),
+    );
   });
 });
 
@@ -253,10 +254,6 @@ function quietClient(): FiltersClient {
     recordUse: async () => quick,
     quickFilters: async () => quick,
     changeQuickFilters: async () => quick,
-    smartViews: async () => [],
-    saveView: async () => [],
-    renameView: async () => [],
-    deleteView: async () => [],
   };
 }
 

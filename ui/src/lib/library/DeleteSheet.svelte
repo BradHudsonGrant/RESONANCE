@@ -62,7 +62,7 @@
   <div class="delete-body">
     {#if noBin === null}
       <p class="note">
-        Their files go to the Recycle Bin, or the Trash, and leave the library. Collections,
+        Their files go to the Recycle Bin, or the Trash, and leave the library. Playlists,
         favourites and tags are kept, and Undo puts everything back.
       </p>
     {:else}

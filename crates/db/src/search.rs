@@ -14,7 +14,7 @@ use resonance_core::staging::effective_tags;
 use rusqlite::types::Value;
 use rusqlite::{Connection, Transaction, params, params_from_iter};
 
-use crate::{Database, DbError, TrackRow, tag_field, track_row};
+use crate::{Database, DbError, TrackRow, playlists, tag_field, track_row};
 
 const RECENT_WINDOW_NS: i64 = 30 * 24 * 60 * 60 * 1_000_000_000;
 
@@ -411,7 +411,15 @@ impl Database {
             stmt.query_map(params_from_iter(params), |row| row.get(0))?
                 .collect::<Result<_, _>>()?
         };
-        load_tracks_by_ids(&self.connection, &ids)
+        self.query_rows(query, &ids)
+    }
+
+    fn query_rows(&self, query: &TrackQuery, asset_ids: &[i64]) -> Result<Vec<TrackRow>, DbError> {
+        let mut rows = load_tracks_by_ids(&self.connection, asset_ids)?;
+        if let Some(playlist_id) = query.playlist_id {
+            playlists::populate_positions(&self.connection, playlist_id, &mut rows)?;
+        }
+        Ok(rows)
     }
 
     /// Primary included rows for `track_ids` indexed by `track_id`, loaded in batched queries.
@@ -516,7 +524,7 @@ impl Database {
         let offset = row.map_or(0, |row| row - row % limit);
         let end = ids.len().min(offset + limit);
         Ok(KeptTrackRows {
-            rows: load_tracks_by_ids(&self.connection, &ids[offset..end])?,
+            rows: self.query_rows(query, &ids[offset..end])?,
             offset: offset as u32,
             total: ids.len() as u32,
             row: row.map(|row| row as u32),
@@ -609,7 +617,7 @@ impl Database {
     }
 
     /// How many tracks each of the query's filter terms keeps on its own, inside the query's
-    /// search, pill and collection.
+    /// search, pill and playlist.
     pub fn query_filter_counts(&self, query: &TrackQuery) -> Result<Vec<u32>, DbError> {
         query
             .filters
@@ -1126,7 +1134,7 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
     let needs_source_join = !count_only
         && ((query.sort == TrackSortField::Index
             && query.pill != FilterPill::Recent
-            && query.collection_id.is_none())
+            && query.playlist_id.is_none())
             || sorts_by(TrackSortField::Path));
 
     if let Some(fts) = fts_match.as_ref() {
@@ -1134,9 +1142,9 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
         conditions.push(format!("asset_fts MATCH {slot}"));
     }
 
-    if let Some(collection_id) = query.collection_id {
-        let slot = bind_param(&mut params, Value::Integer(collection_id));
-        conditions.push(format!("collection_item.collection_id = {slot}"));
+    if let Some(playlist_id) = query.playlist_id {
+        let slot = bind_param(&mut params, Value::Integer(playlist_id));
+        conditions.push(format!("playlist_item.playlist_id = {slot}"));
     }
 
     match query.pill {
@@ -1185,15 +1193,15 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
     }
     // Choose join order to keep SQLite walking the matching index without a temp sort.
     let has_selective_filter = query.pill == FilterPill::Favourites
-        || query.collection_id.is_some()
+        || query.playlist_id.is_some()
         || query.missing_only
         || (query.filters.len() == 1 && is_selective_filter_term(&query.filters[0]));
 
     let from = if fts_match.is_some() {
         let mut from =
             String::from("FROM asset_fts CROSS JOIN asset ON asset.id = asset_fts.rowid");
-        if query.collection_id.is_some() {
-            from.push_str(" JOIN collection_item ON collection_item.track_id = asset.track_id");
+        if query.playlist_id.is_some() {
+            from.push_str(" JOIN playlist_item ON playlist_item.track_id = asset.track_id");
         }
         if needs_source_join {
             from.push_str(" JOIN source ON source.id = asset.source_id");
@@ -1202,9 +1210,9 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
             from.push_str(" JOIN track ON track.id = asset.track_id");
         }
         from
-    } else if query.collection_id.is_some() {
+    } else if query.playlist_id.is_some() {
         let mut from = String::from(
-            "FROM collection_item CROSS JOIN asset ON asset.track_id = collection_item.track_id",
+            "FROM playlist_item CROSS JOIN asset ON asset.track_id = playlist_item.track_id",
         );
         if needs_source_join {
             from.push_str(" JOIN source ON source.id = asset.source_id");
@@ -1268,10 +1276,10 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
             &mut params,
         ));
     }
-    // Library and collection order are unique already. Recent order runs newest first.
+    // Library and playlist order are unique already. Recent order runs newest first.
     let (last, last_direction) = sorts.last().copied().unwrap_or_default();
     match last {
-        TrackSortField::Index if query.collection_id.is_some() => {}
+        TrackSortField::Index if query.playlist_id.is_some() => {}
         TrackSortField::Index if query.pill == FilterPill::Recent => {
             let reversed = match last_direction {
                 SortDirection::Asc => SortDirection::Desc,
@@ -1329,9 +1337,9 @@ fn sort_terms(
         |column: &str| vec![format!("({column} IS NULL) ASC"), format!("{column} {dir}")];
     let column = |column: &str| vec![format!("{column} {dir}")];
     match field {
-        TrackSortField::Index if primary && query.collection_id.is_some() => vec![
-            format!("collection_item.position {dir}"),
-            format!("collection_item.track_id {dir}"),
+        TrackSortField::Index if primary && query.playlist_id.is_some() => vec![
+            format!("playlist_item.position {dir}"),
+            format!("playlist_item.track_id {dir}"),
         ],
         TrackSortField::Index if primary && query.pill == FilterPill::Recent => {
             let reversed = match direction {
@@ -1394,7 +1402,7 @@ impl TagSort {
             return None;
         };
         let whole_library = query.pill == FilterPill::All
-            && query.collection_id.is_none()
+            && query.playlist_id.is_none()
             && query.then_sort.is_none()
             && build_fts_match_query(query.text.as_deref().unwrap_or("")).is_none()
             && query.active_filter_count() == 0;
@@ -1541,7 +1549,7 @@ pub(crate) fn load_tracks_by_ids(
             ordered.push(track);
         }
     }
-    crate::collections::populate_track_collections(connection, &mut ordered)?;
+    playlists::populate_track_playlists(connection, &mut ordered)?;
     crate::tags::populate_user_tags(connection, &mut ordered)?;
     crate::artwork::populate_user_artwork(connection, &mut ordered)?;
     Ok(ordered)

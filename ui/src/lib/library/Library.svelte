@@ -7,9 +7,10 @@
   import Icon, { type IconName } from '../design/Icon.svelte';
   import Sheet from '../design/Sheet.svelte';
   import Tooltip from '../design/Tooltip.svelte';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryFacets } from '../ipc/bindings/LibraryFacets';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
+  import type { PlaylistPlace } from '../ipc/bindings/PlaylistPlace';
   import type { RenameScope } from '../ipc/bindings/RenameScope';
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
   import type { TrackFilterPill } from '../ipc/bindings/TrackFilterPill';
@@ -19,6 +20,7 @@
   import { FilterState, termsOf, withTerms } from './filters.svelte';
   import QuickFilterBar from './QuickFilterBar.svelte';
   import { trackCount } from './format';
+  import { holdsOwnTracks } from './playlists';
   import type { TrackOverviews } from './overviews.svelte';
   import { sameSort, sortQuery, TableLayoutState } from './table-layout.svelte';
   import { countActiveDrawerFilters, hasQueryFilters, type TrackPages } from './track-pages.svelte';
@@ -33,12 +35,12 @@
     selected?: number | null;
     previewTrackId?: number | null;
     previewPlaying?: boolean;
-    collections?: LibraryCollection[];
-    activeCollection?: LibraryCollection | null;
+    playlists?: LibraryPlaylist[];
+    activePlaylist?: LibraryPlaylist | null;
     loadFacets?: () => Promise<LibraryFacets>;
     /** The table's columns, widths, wrap and sort, kept by the core. */
     tableLayout?: TableLayoutState;
-    /** Quick filters, token words and smart views, kept by the core. */
+    /** Quick filters and token words, kept by the core. */
     filters?: FilterState;
     /** The hook for sending a filter's tracks to Prep, wired when Prep lands. */
     onsendtoprep?: (query: TrackQuery, label: string) => void;
@@ -63,10 +65,13 @@
     onscan: () => void;
     ontogglefavourite?: (track: LibraryTrack) => void;
     onclearsearch?: () => void;
-    onclearcollection?: () => void;
-    onaddtocollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    onremovefromcollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    oncreatecollectionandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    onclearplaylist?: () => void;
+    onaddtoplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    onremovefromplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    oncreateplaylistandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    onmoveinplaylist?: (trackIds: number[], to: PlaylistPlace) => void;
+    /** Saves the query's search, pill and filters under a name. */
+    onsavesmartplaylist?: (name: string, query: TrackQuery) => Promise<void>;
   }
 
   interface Pill {
@@ -90,8 +95,8 @@
     selected = $bindable(null),
     previewTrackId = null,
     previewPlaying = false,
-    collections = [],
-    activeCollection = null,
+    playlists = [],
+    activePlaylist = null,
     loadFacets,
     tableLayout = new TableLayoutState(),
     filters = new FilterState(),
@@ -113,10 +118,12 @@
     onscan,
     ontogglefavourite,
     onclearsearch,
-    onclearcollection,
-    onaddtocollection,
-    onremovefromcollection,
-    oncreatecollectionandadd,
+    onclearplaylist,
+    onaddtoplaylist,
+    onremovefromplaylist,
+    oncreateplaylistandadd,
+    onmoveinplaylist,
+    onsavesmartplaylist,
   }: Props = $props();
 
   let table: TrackTable | undefined = $state();
@@ -143,9 +150,10 @@
     });
   });
 
-  // The kept sort is the table's, so the query follows it whenever it changes.
+  // The kept sort is the table's, so the query follows it whenever it changes. Library and
+  // playlists keep one each.
   $effect(() => {
-    const wanted = sortQuery(tableLayout.current);
+    const wanted = sortQuery(tableLayout.current, pages.query.playlist_id != null);
     untrack(() => {
       if (!sameSort(pages.query, wanted)) void pages.setQuery({ ...pages.query, ...wanted });
     });
@@ -167,12 +175,12 @@
     untrack(() => void selection.viewChanged());
   });
 
-  // Ticks belong to the collection they were made in, even when the next one has no rows to draw.
-  let tickedIn = untrack(() => pages.query.collection_id ?? null);
+  // Ticks belong to the playlist they were made in, even when the next one has no rows to draw.
+  let tickedIn = untrack(() => pages.query.playlist_id ?? null);
   $effect(() => {
-    const collection = pages.query.collection_id ?? null;
-    if (collection === tickedIn) return;
-    tickedIn = collection;
+    const playlist = pages.query.playlist_id ?? null;
+    if (playlist === tickedIn) return;
+    tickedIn = playlist;
     untrack(() => selection.clear());
   });
 
@@ -264,7 +272,7 @@
     event.preventDefault();
     saveError = null;
     try {
-      await filters.saveView(saveName, {
+      await onsavesmartplaylist?.(saveName, {
         text: pages.query.text ?? null,
         pill: pages.query.pill ?? null,
         filters: pages.query.filters ?? null,
@@ -278,7 +286,7 @@
   function clearAllFilters() {
     onclearsearch?.();
     const keepContext: TrackQuery = {};
-    if (pages.query.collection_id != null) keepContext.collection_id = pages.query.collection_id;
+    if (pages.query.playlist_id != null) keepContext.playlist_id = pages.query.playlist_id;
     if (pages.query.sort) keepContext.sort = pages.query.sort;
     if (pages.query.direction) keepContext.direction = pages.query.direction;
     if (pages.query.then_sort) keepContext.then_sort = pages.query.then_sort;
@@ -306,20 +314,20 @@
   <div class="header">
     <div class="title-row">
       <div class="title-group">
-        {#if activeCollection}
+        {#if activePlaylist}
           <div class="breadcrumb">
             <button
               type="button"
               class="crumb-root"
               aria-label="Back to Library"
-              onclick={() => onclearcollection?.()}
+              onclick={() => onclearplaylist?.()}
             >
               Library
             </button>
             <span class="crumb-sep" aria-hidden="true">
               <Icon name="chevron-right" size="xs" />
             </span>
-            <h1 class="heading">{activeCollection.name}</h1>
+            <h1 class="heading">{activePlaylist.name}</h1>
           </div>
           {#if pages.state.kind === 'ready'}
             <span class="count numeric">{trackCount(pages.total)}</span>
@@ -340,7 +348,7 @@
               onclick={() =>
                 onrename(
                   { kind: 'query', query: pages.query },
-                  activeCollection?.name ??
+                  activePlaylist?.name ??
                     (hasFiltersInView ? 'Tracks in this view' : 'Whole library'),
                 )}
             >
@@ -441,9 +449,9 @@
           <Button
             size="sm"
             disabled={!actionable}
-            onclick={(event) => table?.addSelectionToCollection(event.currentTarget)}
+            onclick={(event) => table?.addSelectionToPlaylist(event.currentTarget)}
           >
-            Add to collection
+            Add to playlist
           </Button>
           {#if onopeninprep}
             <Button size="sm" disabled={!actionable} onclick={() => onopeninprep(selection.ids())}>
@@ -479,13 +487,13 @@
               Move to bin
             </Button>
           {/if}
-          {#if activeCollection && !activeCollection.mirror}
+          {#if activePlaylist && holdsOwnTracks(activePlaylist)}
             <Button
               size="sm"
               disabled={!actionable}
-              onclick={() => table?.removeSelectionFromCollection()}
+              onclick={() => table?.removeSelectionFromPlaylist()}
             >
-              <span class="collection-name">Remove from {activeCollection.name}</span>
+              <span class="playlist-name">Remove from {activePlaylist.name}</span>
             </Button>
           {/if}
           <Button variant="quiet" size="sm" onclick={() => clearSelection()}>Clear</Button>
@@ -519,17 +527,17 @@
         </GridDots>
       </div>
     {:else if pages.total === 0}
-      {#if activeCollection?.mirror && !hasFiltersInView}
+      {#if activePlaylist?.mirror && !hasFiltersInView}
         <div class="state">
           <h2>No tracks from this playlist are in your library</h2>
           <p>Add the music folders its files are in, then read the playlist again.</p>
-          <Button onclick={() => onclearcollection?.()}>Show all tracks</Button>
+          <Button onclick={() => onclearplaylist?.()}>Show all tracks</Button>
         </div>
-      {:else if activeCollection && !hasFiltersInView}
+      {:else if activePlaylist && !hasFiltersInView}
         <div class="state">
-          <h2>This collection is empty</h2>
-          <p>Add tracks from Library using row actions, the C shortcut or the Inspector.</p>
-          <Button onclick={() => onclearcollection?.()}>Show all tracks</Button>
+          <h2>This playlist is empty</h2>
+          <p>Drag tracks from Library onto its name in the sidebar, or select them and press C.</p>
+          <Button onclick={() => onclearplaylist?.()}>Show all tracks</Button>
         </div>
       {:else}
         <div class="state">
@@ -548,8 +556,8 @@
         bind:selected
         {previewTrackId}
         {previewPlaying}
-        {collections}
-        {activeCollection}
+        {playlists}
+        {activePlaylist}
         {onopen}
         {onpreview}
         {onplay}
@@ -566,9 +574,10 @@
         {onscan}
         {onidentifyonline}
         {ontogglefavourite}
-        {onaddtocollection}
-        {onremovefromcollection}
-        {oncreatecollectionandadd}
+        {onaddtoplaylist}
+        {onremovefromplaylist}
+        {oncreateplaylistandadd}
+        {onmoveinplaylist}
         layout={tableLayout}
         filterFields={filters.fields}
         onfilter={addFilter}
@@ -595,18 +604,18 @@
 {/if}
 
 {#if saveMounted}
-  <Sheet bind:open={saveOpen} unsaved={saveName !== suggestedName} title="Save as smart view">
-    <form id="save-view" class="save-form" onsubmit={save}>
-      <label class="save-label" for="save-view-name">Name</label>
-      <input id="save-view-name" class="save-input" type="text" bind:value={saveName} />
+  <Sheet bind:open={saveOpen} unsaved={saveName !== suggestedName} title="Save as smart playlist">
+    <form id="save-playlist" class="save-form" onsubmit={save}>
+      <label class="save-label" for="save-playlist-name">Name</label>
+      <input id="save-playlist-name" class="save-input" type="text" bind:value={saveName} />
       <p class="save-note">
-        The view keeps the filters, search and pill, so new tracks that match show in it.
+        It keeps the filters, search and pill, so new tracks that match show in it.
       </p>
       {#if saveError}<p class="save-error" role="alert">{saveError}</p>{/if}
     </form>
     {#snippet actions()}
       <Button onclick={() => (saveOpen = false)}>Cancel</Button>
-      <Button variant="primary" type="submit" form="save-view">Save view</Button>
+      <Button variant="primary" type="submit" form="save-playlist">Save</Button>
     {/snippet}
   </Sheet>
 {/if}
@@ -848,7 +857,7 @@
     white-space: nowrap;
   }
 
-  .collection-name {
+  .playlist-name {
     display: inline-block;
     max-width: 16rem;
     overflow: hidden;

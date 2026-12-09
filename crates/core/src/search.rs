@@ -60,7 +60,7 @@ pub enum SortDirection {
 pub struct TrackQuery {
     pub text: Option<String>,
     pub pill: FilterPill,
-    pub collection_id: Option<i64>,
+    pub playlist_id: Option<i64>,
     /// Only tracks whose file is gone from disk.
     pub missing_only: bool,
     /// Filters on columns, joined by AND.
@@ -72,10 +72,10 @@ pub struct TrackQuery {
 }
 
 impl TrackQuery {
-    /// Whether any filter pill, collection, search text or filter narrows the library.
+    /// Whether any filter pill, playlist, search text or filter narrows the library.
     pub fn is_narrowed(&self) -> bool {
         self.pill != FilterPill::All
-            || self.collection_id.is_some()
+            || self.playlist_id.is_some()
             || build_fts_match_query(self.text.as_deref().unwrap_or("")).is_some()
             || self.active_filter_count() > 0
     }

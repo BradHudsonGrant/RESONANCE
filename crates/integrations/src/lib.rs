@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use resonance_core::playlist::{LineEdit, PathChange, PlaylistTextError, same_path};
+use resonance_core::m3u::{LineEdit, PathChange, PlaylistTextError, same_path};
 
 /// The kinds of library Resonance can read and update.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

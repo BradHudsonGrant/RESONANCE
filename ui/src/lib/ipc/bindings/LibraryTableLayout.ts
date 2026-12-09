@@ -23,6 +23,10 @@ keep_fitted: boolean,
  */
 sort: Array<TableSortKey>, 
 /**
+ * The sort playlists open with. Empty means each playlist's own order.
+ */
+playlist_sort: Array<TableSortKey>, 
+/**
  * Column ids in the order they give way on a narrow table.
  */
 drop_order: Array<string>, min_width_px: number, max_width_px: number, };

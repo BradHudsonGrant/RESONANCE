@@ -1,7 +1,7 @@
 /** What the user is looking at, as the core's `focus_analysis` takes it. */
 export interface AnalysisFocus {
   selected: number | null;
-  collection_id: number | null;
+  playlist_id: number | null;
   in_view: number[];
 }
 
