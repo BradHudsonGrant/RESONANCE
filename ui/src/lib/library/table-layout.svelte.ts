@@ -8,9 +8,9 @@ export type ChangeTableLayout = (change: TableLayoutChange) => Promise<LibraryTa
 
 type SortQuery = Required<Pick<TrackQuery, 'sort' | 'direction' | 'then_sort' | 'then_direction'>>;
 
-/** The track query's sort for a layout: its primary and secondary keys, else library order. */
-export function sortQuery(layout: LibraryTableLayout): SortQuery {
-  const [primary, secondary] = layout.sort;
+/** The track query's sort for a layout: its primary and secondary keys, else the list's order. */
+export function sortQuery(layout: LibraryTableLayout, inPlaylist: boolean): SortQuery {
+  const [primary, secondary] = inPlaylist ? layout.playlist_sort : layout.sort;
   return {
     sort: primary?.field ?? 'index',
     direction: primary?.direction ?? 'asc',

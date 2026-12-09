@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use resonance_core::playlist::{PathChange, PlaylistTrack, normalise_path};
+use resonance_core::m3u::{PathChange, PlaylistTrack, normalise_path};
 use resonance_integrations::{ExternalLibraryAdapter, IntegrationError, m3u};
 
 fn sandbox(test: &str) -> PathBuf {

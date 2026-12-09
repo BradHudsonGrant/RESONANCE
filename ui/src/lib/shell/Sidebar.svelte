@@ -37,8 +37,9 @@
   import MonoLabel from '../design/MonoLabel.svelte';
   import Sheet from '../design/Sheet.svelte';
   import Tooltip from '../design/Tooltip.svelte';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
-  import type { SmartView } from '../ipc/bindings/SmartView';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
+  import { holdsOwnTracks } from '../library/playlists';
+  import { trackDrag } from '../library/track-drag.svelte';
   import { keyFor } from './shortcuts';
   import Wave from '../wave/Wave.svelte';
 
@@ -50,26 +51,21 @@
     prepCount?: number | null;
     /** Pauses the ambient dot wave while Mix is playing. */
     wavePaused?: boolean;
-    collections?: LibraryCollection[];
-    activeCollectionId?: number | null;
+    playlists?: LibraryPlaylist[];
+    activePlaylistId?: number | null;
     onSelectSpace: (space: SpaceName) => void;
-    onSelectCollection?: (collectionId: number | null) => void;
-    onCreateCollection?: (name: string) => Promise<void> | void;
-    onRenameCollection?: (collectionId: number, name: string) => Promise<void> | void;
-    onDeleteCollection?: (collectionId: number) => Promise<void> | void;
-    /** Opens the sheet that reads an M3U or M3U8 file into a mirror collection. */
+    onSelectPlaylist?: (playlistId: number | null) => void;
+    onCreatePlaylist?: (name: string) => Promise<void> | void;
+    onRenamePlaylist?: (playlistId: number, name: string) => Promise<void> | void;
+    onDeletePlaylist?: (playlistId: number) => Promise<void> | void;
+    onDuplicatePlaylist?: (playlistId: number) => Promise<void> | void;
+    /** Opens the sheet that reads an M3U or M3U8 file into a playlist that follows it. */
     onImportPlaylist?: () => void;
-    onReadPlaylistAgain?: (collectionId: number) => Promise<void> | void;
-    onExportCollection?: (collection: LibraryCollection) => void;
+    onReadPlaylistAgain?: (playlistId: number) => Promise<void> | void;
+    onExportPlaylist?: (playlist: LibraryPlaylist) => void;
     /** Path changes other playlists are waiting for, shown under Playlists when non-zero. */
     playlistChangeCount?: number;
     onReviewPlaylistChanges?: () => void;
-    /** Saved filter sets, listed under the collections. */
-    smartViews?: SmartView[];
-    activeViewId?: number | null;
-    onSelectView?: (view: SmartView) => void;
-    onRenameView?: (viewId: number, name: string) => Promise<void> | void;
-    onDeleteView?: (viewId: number) => Promise<void> | void;
     onCollapse: (collapsed: boolean) => void;
   }
 
@@ -78,23 +74,19 @@
     trackCount,
     prepCount = null,
     wavePaused = false,
-    collections = [],
-    activeCollectionId = null,
+    playlists = [],
+    activePlaylistId = null,
     onSelectSpace,
-    onSelectCollection,
-    onCreateCollection,
-    onRenameCollection,
-    onDeleteCollection,
+    onSelectPlaylist,
+    onCreatePlaylist,
+    onRenamePlaylist,
+    onDeletePlaylist,
+    onDuplicatePlaylist,
     onImportPlaylist,
     onReadPlaylistAgain,
-    onExportCollection,
+    onExportPlaylist,
     playlistChangeCount = 0,
     onReviewPlaylistChanges,
-    smartViews = [],
-    activeViewId = null,
-    onSelectView,
-    onRenameView,
-    onDeleteView,
     onCollapse,
   }: Props = $props();
 
@@ -103,32 +95,28 @@
   let createError = $state<string | null>(null);
   let createInput = $state<HTMLInputElement | undefined>();
 
-  type RowKind = 'collection' | 'playlist' | 'view';
-  interface RowTarget {
-    kind: RowKind;
-    id: number;
-    name: string;
-  }
-
-  let editing = $state<RowTarget | null>(null);
+  let editing = $state<number | null>(null);
   let renameValue = $state('');
   let renameError = $state<string | null>(null);
   let renameInput = $state<HTMLInputElement | undefined>();
 
-  let menuTarget = $state<RowTarget | null>(null);
+  /** What the open menu is for: one playlist, or adding to the list. */
+  let menuTarget = $state.raw<LibraryPlaylist | 'add' | null>(null);
   let menuButton = $state<HTMLElement | null>(null);
+  let addButton = $state<HTMLElement | undefined>();
   let menuAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
-  const menuGroups = $derived(menuTarget ? rowMenu(menuTarget) : []);
+  const menuGroups = $derived.by((): MenuItem[][] => {
+    if (menuTarget === null) return [];
+    return menuTarget === 'add' ? addMenu() : rowMenu(menuTarget);
+  });
 
   let deleteOpen = $state(false);
-  let deleteTarget = $state<RowTarget | null>(null);
+  let deleteTarget = $state.raw<LibraryPlaylist | null>(null);
   let busy = $state(false);
 
-  const activeCollection = $derived(
-    collections.find((col) => col.id === activeCollectionId) ?? null,
+  const activePlaylist = $derived(
+    playlists.find((playlist) => playlist.id === activePlaylistId) ?? null,
   );
-  const manualCollections = $derived(collections.filter((col) => !col.mirror));
-  const playlists = $derived(collections.filter((col) => col.mirror));
 
   $effect(() => {
     if (creating && createInput) createInput.focus();
@@ -141,37 +129,47 @@
     }
   });
 
-  function openRow(target: RowTarget) {
+  function openPlaylist(playlist: LibraryPlaylist) {
     onSelectSpace('Library');
-    const view = target.kind === 'view' && smartViews.find((item) => item.id === target.id);
-    if (view) onSelectView?.(view);
-    else onSelectCollection?.(target.id);
+    onSelectPlaylist?.(playlist.id);
   }
 
-  function rowMenu(target: RowTarget): MenuItem[][] {
-    const collection =
-      target.kind === 'view' ? undefined : collections.find((col) => col.id === target.id);
+  function addMenu(): MenuItem[][] {
     return [
-      [{ label: 'Open', run: () => openRow(target) }],
       [
-        target.kind === 'playlist'
-          ? { label: 'Read again', run: () => onReadPlaylistAgain?.(target.id) }
-          : { label: 'Rename', run: () => startRename(target) },
-        ...(collection
-          ? [{ label: 'Export as M3U', run: () => onExportCollection?.(collection) }]
-          : []),
+        { label: 'New playlist', run: startCreate },
+        { label: 'Import M3U', run: () => onImportPlaylist?.() },
+      ],
+    ];
+  }
+
+  function rowMenu(playlist: LibraryPlaylist): MenuItem[][] {
+    return [
+      [{ label: 'Open', run: () => openPlaylist(playlist) }],
+      [
+        playlist.mirror
+          ? { label: 'Read again', run: () => onReadPlaylistAgain?.(playlist.id) }
+          : { label: 'Rename', run: () => startRename(playlist) },
+        { label: 'Duplicate', run: () => onDuplicatePlaylist?.(playlist.id) },
+        ...(playlist.filters
+          ? []
+          : [{ label: 'Export as M3U', run: () => onExportPlaylist?.(playlist) }]),
       ],
       [
         {
-          label: target.kind === 'playlist' ? 'Stop following' : 'Delete',
-          run: () => askDelete(target),
+          label: playlist.mirror ? 'Stop following' : 'Delete',
+          run: () => askDelete(playlist),
         },
       ],
     ];
   }
 
-  function toggleRowMenu(button: HTMLElement, target: RowTarget) {
-    if (menuTarget?.kind === target.kind && menuTarget.id === target.id) {
+  function menuIsFor(playlist: LibraryPlaylist): boolean {
+    return menuTarget !== null && menuTarget !== 'add' && menuTarget.id === playlist.id;
+  }
+
+  function toggleMenu(button: HTMLElement, target: LibraryPlaylist | 'add') {
+    if (target === 'add' ? menuTarget === 'add' : menuIsFor(target)) {
       menuTarget = null;
       return;
     }
@@ -180,12 +178,24 @@
     menuTarget = target;
   }
 
-  function openRowMenu(event: MouseEvent & { currentTarget: HTMLElement }, target: RowTarget) {
+  function openMenuAt(
+    event: MouseEvent & { currentTarget: HTMLElement },
+    target: LibraryPlaylist | 'add',
+  ) {
     event.preventDefault();
     const row = event.currentTarget;
-    menuButton = row.querySelector<HTMLElement>('.collection-btn');
+    menuButton = row.querySelector<HTMLElement>('button');
     menuAt = { anchor: menuAnchor(event, row), align: 'start' };
     menuTarget = target;
+  }
+
+  /** Focuses the control a form took the place of, once it is drawn again. */
+  function focusAfter(control: () => HTMLElement | null | undefined) {
+    void tick().then(() => control()?.focus());
+  }
+
+  function rowButton(id: number): HTMLElement | null {
+    return document.querySelector(`[data-playlist="${id}"] .playlist-btn`);
   }
 
   function startCreate() {
@@ -199,11 +209,11 @@
 
   async function submitCreate(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !onCreateCollection) return;
+    if (busy || !onCreatePlaylist) return;
     busy = true;
     createError = null;
     try {
-      await onCreateCollection(createName);
+      await onCreatePlaylist(createName);
       untrack(() => {
         creating = false;
         createName = '';
@@ -215,28 +225,28 @@
     }
   }
 
-  function startRename(target: RowTarget) {
+  function startRename(playlist: LibraryPlaylist) {
     menuTarget = null;
     creating = false;
     createError = null;
-    editing = target;
-    renameValue = target.name;
+    editing = playlist.id;
+    renameValue = playlist.name;
     renameError = null;
   }
 
   async function submitRename(event: SubmitEvent) {
     event.preventDefault();
-    const target = editing;
-    const rename = target?.kind === 'view' ? onRenameView : onRenameCollection;
-    if (busy || target === null || !rename) return;
+    const playlistId = editing;
+    if (busy || playlistId === null || !onRenamePlaylist) return;
     busy = true;
     renameError = null;
     try {
-      await rename(target.id, renameValue);
+      await onRenamePlaylist(playlistId, renameValue);
       untrack(() => {
         editing = null;
         renameValue = '';
       });
+      focusAfter(() => rowButton(playlistId));
     } catch (error) {
       renameError = error instanceof Error ? error.message : String(error);
     } finally {
@@ -244,25 +254,22 @@
     }
   }
 
-  function askDelete(target: RowTarget) {
-    deleteTarget = target;
+  function askDelete(playlist: LibraryPlaylist) {
+    deleteTarget = playlist;
     deleteOpen = true;
   }
 
   const deleteWords = $derived(
-    deleteTarget?.kind === 'view'
-      ? { title: 'Delete smart view', action: 'Delete smart view' }
-      : deleteTarget?.kind === 'playlist'
-        ? { title: 'Stop following playlist', action: 'Stop following' }
-        : { title: 'Delete collection', action: 'Delete collection' },
+    deleteTarget?.mirror
+      ? { title: 'Stop following playlist', action: 'Stop following' }
+      : { title: 'Delete playlist', action: 'Delete playlist' },
   );
 
   async function confirmDelete() {
-    const remove = deleteTarget?.kind === 'view' ? onDeleteView : onDeleteCollection;
-    if (busy || !deleteTarget || !remove) return;
+    if (busy || !deleteTarget || !onDeletePlaylist) return;
     busy = true;
     try {
-      await remove(deleteTarget.id);
+      await onDeletePlaylist(deleteTarget.id);
       deleteOpen = false;
       deleteTarget = null;
     } finally {
@@ -271,36 +278,51 @@
   }
 </script>
 
-{#snippet collectionRow(col: LibraryCollection, kind: RowKind)}
-  <div
-    class={[
-      'collection-row',
-      { active: activeSpace === 'Library' && col.id === activeCollectionId },
-    ]}
-    role="presentation"
-    oncontextmenu={(event) => openRowMenu(event, { kind, id: col.id, name: col.name })}
+{#snippet openButton(playlist: LibraryPlaylist, current: boolean)}
+  <button
+    type="button"
+    class="playlist-btn"
+    aria-current={current ? 'true' : undefined}
+    onclick={() => openPlaylist(playlist)}
   >
+    <span class="label">{playlist.name}</span>
+    {#if playlist.filters}
+      <span class="smart"><Icon name="sliders" size="xs" /></span>
+    {:else}
+      <span class="count numeric">{playlist.track_count?.toLocaleString('en-GB')}</span>
+    {/if}
+  </button>
+{/snippet}
+
+{#snippet playlistRow(playlist: LibraryPlaylist)}
+  {@const current = activeSpace === 'Library' && playlist.id === activePlaylistId}
+  {@const takesTracks = holdsOwnTracks(playlist) && playlist.id !== activePlaylistId}
+  {@const about = playlist.filters
+    ? 'Smart playlist, shows every track that matches its filters'
+    : playlist.mirror
+      ? 'Follows an M3U file'
+      : null}
+  <div
+    class={['playlist-row', { active: current, dropping: trackDrag.overPlaylist === playlist.id }]}
+    role="presentation"
+    data-playlist={playlist.id}
+    data-drop-playlist={takesTracks ? playlist.id : undefined}
+    oncontextmenu={(event) => openMenuAt(event, playlist)}
+  >
+    {#if about}
+      <Tooltip text={about} side="right">{@render openButton(playlist, current)}</Tooltip>
+    {:else}
+      {@render openButton(playlist, current)}
+    {/if}
     <button
       type="button"
-      class="collection-btn"
-      aria-current={activeSpace === 'Library' && col.id === activeCollectionId ? 'true' : undefined}
-      onclick={() => {
-        onSelectSpace('Library');
-        onSelectCollection?.(col.id);
-      }}
-    >
-      <span class="label">{col.name}</span>
-      <span class="count numeric">{col.track_count.toLocaleString('en-GB')}</span>
-    </button>
-    <button
-      type="button"
-      class="collection-more"
-      aria-label="Actions for {col.name}"
+      class="playlist-more"
+      aria-label="Actions for {playlist.name}"
       aria-haspopup="menu"
-      aria-expanded={menuTarget?.kind === kind && menuTarget.id === col.id}
+      aria-expanded={menuIsFor(playlist)}
       onclick={(event) => {
         event.stopPropagation();
-        toggleRowMenu(event.currentTarget, { kind, id: col.id, name: col.name });
+        toggleMenu(event.currentTarget, playlist);
       }}
     >
       <Icon name="more" size="xs" />
@@ -310,12 +332,12 @@
 
 {#snippet spaceButton(space: Space)}
   {@const tooltipText =
-    space.name === 'Library' && activeCollection
-      ? `Library · ${activeCollection.name}`
+    space.name === 'Library' && activePlaylist
+      ? `Library · ${activePlaylist.name}`
       : space.name === 'Prep' && prepCount != null && prepCount > 0
         ? `Prep · ${prepCount.toLocaleString('en-GB')} pending`
         : space.name}
-  {@const subActive = space.name === 'Library' && activeCollectionId != null}
+  {@const subActive = space.name === 'Library' && activePlaylistId != null}
   <Tooltip text={tooltipText} shortcut={keyFor(space.shortcut)} side="right">
     <button
       type="button"
@@ -323,7 +345,7 @@
       aria-label={space.name}
       aria-current={space.name === activeSpace ? 'page' : undefined}
       onclick={() => {
-        if (space.name === 'Library') onSelectCollection?.(null);
+        if (space.name === 'Library') onSelectPlaylist?.(null);
         onSelectSpace(space.name);
       }}
     >
@@ -358,99 +380,29 @@
     </span>
   </div>
 
-  <div class="spaces">
+  <div class="spaces" data-drop-scroll>
     {#each spaces as space (space.name)}
       {@render spaceButton(space)}
       {#if space.name === 'Library'}
-        <div class="collections">
-          <div class="collections-head">
-            <Icon name="collections" size="sm" />
-            <span class="label">Collections</span>
-            <Tooltip text="New collection" side="right">
-              <Button variant="icon" size="sm" aria-label="New collection" onclick={startCreate}>
-                <Icon name="plus" size="xs" />
-              </Button>
-            </Tooltip>
-          </div>
-          {#if creating}
-            <form class="collection-form" onsubmit={submitCreate}>
-              <input
-                bind:this={createInput}
-                type="text"
-                class="collection-input"
-                aria-label="New collection name"
-                placeholder="Collection name"
-                bind:value={createName}
-                disabled={busy}
-                onkeydown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    creating = false;
-                    createName = '';
-                    createError = null;
-                    void tick().then(() =>
-                      document
-                        .querySelector<HTMLElement>(
-                          '.collections-head [aria-label="New collection"]',
-                        )
-                        ?.focus(),
-                    );
-                  }
-                }}
-              />
-              {#if createError}
-                <p class="collection-error" role="alert">{createError}</p>
-              {/if}
-            </form>
-          {/if}
-          {#if manualCollections.length > 0}
-            <div class="collection-list" role="list">
-              {#each manualCollections as col (col.id)}
-                <div class="collection-entry" role="listitem">
-                  {#if editing?.kind === 'collection' && editing.id === col.id}
-                    <form class="collection-form" onsubmit={submitRename}>
-                      <input
-                        bind:this={renameInput}
-                        type="text"
-                        class="collection-input"
-                        aria-label="Rename collection"
-                        bind:value={renameValue}
-                        disabled={busy}
-                        onkeydown={(event) => {
-                          if (event.key === 'Escape') {
-                            event.preventDefault();
-                            editing = null;
-                            renameError = null;
-                            void tick().then(() => {
-                              if (menuButton?.isConnected) menuButton.focus();
-                            });
-                          }
-                        }}
-                      />
-                      {#if renameError}
-                        <p class="collection-error" role="alert">{renameError}</p>
-                      {/if}
-                    </form>
-                  {:else}
-                    {@render collectionRow(col, 'collection')}
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {:else if !creating}
-            <p class="waiting">No collections yet.</p>
-          {/if}
-        </div>
-        <div class="collections">
-          <div class="collections-head">
+        <div class="playlists">
+          <div
+            class="playlists-head"
+            role="presentation"
+            oncontextmenu={(event) => openMenuAt(event, 'add')}
+          >
             <Icon name="playlist" size="sm" />
             <span class="label">Playlists</span>
-            <Tooltip text="Import playlist" side="right">
+            <Tooltip text="Add playlist" side="right">
               <Button
                 variant="icon"
                 size="sm"
-                aria-label="Import playlist"
-                onclick={() => onImportPlaylist?.()}
+                aria-label="Add playlist"
+                aria-haspopup="menu"
+                aria-expanded={menuTarget === 'add'}
+                onclick={(event) => {
+                  addButton = event.currentTarget;
+                  toggleMenu(event.currentTarget, 'add');
+                }}
               >
                 <Icon name="plus" size="xs" />
               </Button>
@@ -462,94 +414,65 @@
               <span class="count numeric">{playlistChangeCount.toLocaleString('en-GB')}</span>
             </button>
           {/if}
-          {#if playlists.length > 0}
-            <div class="collection-list" role="list">
-              {#each playlists as col (col.id)}
-                <div class="collection-entry" role="listitem">
-                  {@render collectionRow(col, 'playlist')}
-                </div>
-              {/each}
-            </div>
-          {:else}
-            <p class="waiting">No playlists yet.</p>
+          {#if creating}
+            <form class="playlist-form" onsubmit={submitCreate}>
+              <input
+                bind:this={createInput}
+                type="text"
+                class="playlist-input"
+                aria-label="New playlist name"
+                placeholder="Playlist name"
+                bind:value={createName}
+                disabled={busy}
+                onkeydown={(event) => {
+                  if (event.key !== 'Escape') return;
+                  event.preventDefault();
+                  creating = false;
+                  createName = '';
+                  createError = null;
+                  focusAfter(() => addButton);
+                }}
+              />
+              {#if createError}
+                <p class="playlist-error" role="alert">{createError}</p>
+              {/if}
+            </form>
           {/if}
-        </div>
-        {#if smartViews.length > 0}
-          <div class="collections">
-            <div class="collections-head">
-              <Icon name="sliders" size="sm" />
-              <span class="label">Smart views</span>
-            </div>
-            <div class="collection-list" role="list">
-              {#each smartViews as view (view.id)}
-                {@const current = activeSpace === 'Library' && view.id === activeViewId}
-                <div class="collection-entry" role="listitem">
-                  {#if editing?.kind === 'view' && editing.id === view.id}
-                    <form class="collection-form" onsubmit={submitRename}>
+          {#if playlists.length > 0}
+            <div class="playlist-list" role="list">
+              {#each playlists as playlist (playlist.id)}
+                <div class="playlist-entry" role="listitem">
+                  {#if editing === playlist.id}
+                    <form class="playlist-form" onsubmit={submitRename}>
                       <input
                         bind:this={renameInput}
                         type="text"
-                        class="collection-input"
-                        aria-label="Rename smart view"
+                        class="playlist-input"
+                        aria-label="Rename playlist"
                         bind:value={renameValue}
                         disabled={busy}
                         onkeydown={(event) => {
-                          if (event.key === 'Escape') {
-                            event.preventDefault();
-                            editing = null;
-                            renameError = null;
-                            void tick().then(() => {
-                              if (menuButton?.isConnected) menuButton.focus();
-                            });
-                          }
+                          if (event.key !== 'Escape') return;
+                          event.preventDefault();
+                          editing = null;
+                          renameError = null;
+                          focusAfter(() => rowButton(playlist.id));
                         }}
                       />
                       {#if renameError}
-                        <p class="collection-error" role="alert">{renameError}</p>
+                        <p class="playlist-error" role="alert">{renameError}</p>
                       {/if}
                     </form>
                   {:else}
-                    <div
-                      class={['collection-row', { active: current }]}
-                      role="presentation"
-                      oncontextmenu={(event) =>
-                        openRowMenu(event, { kind: 'view', id: view.id, name: view.name })}
-                    >
-                      <button
-                        type="button"
-                        class="collection-btn"
-                        aria-current={current ? 'true' : undefined}
-                        onclick={() => {
-                          onSelectSpace('Library');
-                          onSelectView?.(view);
-                        }}
-                      >
-                        <span class="label">{view.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="collection-more"
-                        aria-label="Actions for {view.name}"
-                        aria-haspopup="menu"
-                        aria-expanded={menuTarget?.kind === 'view' && menuTarget.id === view.id}
-                        onclick={(event) => {
-                          event.stopPropagation();
-                          toggleRowMenu(event.currentTarget, {
-                            kind: 'view',
-                            id: view.id,
-                            name: view.name,
-                          });
-                        }}
-                      >
-                        <Icon name="more" size="xs" />
-                      </button>
-                    </div>
+                    {@render playlistRow(playlist)}
                   {/if}
                 </div>
               {/each}
             </div>
-          </div>
-        {/if}
+          {:else if !creating}
+            <p class="waiting">No playlists yet</p>
+          {/if}
+        </div>
       {/if}
     {/each}
   </div>
@@ -568,11 +491,7 @@
   open={menuTarget !== null}
   anchor={menuAt?.anchor ?? null}
   align={menuAt?.align}
-  label={menuTarget?.kind === 'view'
-    ? 'Smart view actions'
-    : menuTarget?.kind === 'playlist'
-      ? 'Playlist actions'
-      : 'Collection actions'}
+  label={menuTarget === 'add' ? 'Add playlist' : 'Playlist actions'}
   groups={menuGroups}
   returnFocus={menuButton}
   opener={menuButton}
@@ -581,11 +500,11 @@
 
 <Sheet bind:open={deleteOpen} {busy} title={deleteWords.title}>
   <p class="confirm-copy">
-    {#if deleteTarget?.kind === 'view'}
+    {#if deleteTarget?.filters}
       Delete "{deleteTarget.name}"? Only the saved filters go. Every track stays in your library.
-    {:else if deleteTarget?.kind === 'playlist'}
-      Stop following "{deleteTarget.name}"? The collection goes. The playlist file and your tracks
-      stay as they are.
+    {:else if deleteTarget?.mirror}
+      Stop following "{deleteTarget.name}"? It leaves the sidebar. The M3U file and your tracks stay
+      as they are.
     {:else}
       Delete "{deleteTarget?.name}"? Tracks and files on disk will stay in your library.
     {/if}
@@ -704,14 +623,14 @@
     font-weight: var(--weight-regular);
   }
 
-  .collections {
+  .playlists {
     display: grid;
     gap: var(--space-1);
     min-width: 0;
     padding: var(--space-3) 0 var(--space-4) var(--space-4);
   }
 
-  .collections-head {
+  .playlists-head {
     display: flex;
     align-items: center;
     gap: var(--space-5);
@@ -720,41 +639,53 @@
     font-size: var(--text-base);
   }
 
-  .collection-list {
+  .playlist-list {
     display: grid;
     gap: var(--space-0-5);
     min-width: 0;
   }
 
-  .collection-entry {
+  .playlist-entry {
     min-width: 0;
   }
 
-  .collection-row {
+  .playlist-row {
     position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
-    height: var(--sidebar-collection-height);
-    padding: 0 var(--space-1-5) 0 var(--sidebar-collection-indent);
+    height: var(--sidebar-playlist-height);
+    padding: 0 var(--space-1-5) 0 var(--sidebar-playlist-indent);
     border-radius: var(--radius-sm);
     color: var(--color-text-2);
     font-size: var(--text-sm);
   }
 
-  .collection-row:hover {
+  .playlist-row:hover {
     background: var(--color-surface-2);
     color: var(--color-text);
   }
 
-  .collection-row.active {
+  .playlist-row.active {
     background: var(--color-surface-2);
     color: var(--color-text);
     font-weight: var(--weight-medium);
   }
 
-  .collection-row.active::before {
+  .playlist-row.dropping {
+    outline: var(--border-width) solid var(--color-text);
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+
+  .playlist-row > :global(.anchor) {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .playlist-row.active::before {
     position: absolute;
     top: var(--space-1);
     bottom: var(--space-1);
@@ -764,7 +695,7 @@
     content: '';
   }
 
-  .collection-btn {
+  .playlist-btn {
     display: flex;
     flex: 1;
     align-items: center;
@@ -785,8 +716,8 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-    height: var(--sidebar-collection-height);
-    margin-left: var(--sidebar-collection-indent);
+    height: var(--sidebar-playlist-height);
+    margin-left: var(--sidebar-playlist-indent);
     margin-right: var(--space-4);
     padding: 0 var(--space-2-5);
     border: var(--border-width) solid var(--color-border-control);
@@ -816,12 +747,17 @@
     color: var(--color-text-2);
   }
 
-  .collection-btn .count {
+  .smart {
+    display: inline-flex;
+    color: var(--color-muted);
+  }
+
+  .playlist-btn .count {
     color: var(--color-muted);
     font-size: var(--text-sm);
   }
 
-  .collection-more {
+  .playlist-more {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -840,28 +776,28 @@
       color var(--duration-fast) var(--ease-out);
   }
 
-  .collection-row:hover .collection-more,
-  .collection-row:focus-within .collection-more,
-  .collection-more[aria-expanded='true'] {
+  .playlist-row:hover .playlist-more,
+  .playlist-row:focus-within .playlist-more,
+  .playlist-more[aria-expanded='true'] {
     opacity: 1;
   }
 
-  .collection-more:hover {
+  .playlist-more:hover {
     color: var(--color-text);
   }
 
-  .collection-form {
+  .playlist-form {
     display: grid;
     gap: var(--space-1);
     min-width: 0;
-    padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--sidebar-collection-indent);
+    padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--sidebar-playlist-indent);
   }
 
-  .collection-input {
+  .playlist-input {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    height: var(--sidebar-collection-height);
+    height: var(--sidebar-playlist-height);
     padding: 0 var(--space-2);
     border: var(--border-width) solid var(--color-border-control);
     border-radius: var(--radius-sm);
@@ -871,7 +807,7 @@
     font-size: var(--text-sm);
   }
 
-  .collection-error {
+  .playlist-error {
     margin: 0;
     padding-left: var(--space-2);
     border-left: var(--selection-bar-width) solid var(--color-accent);
@@ -892,8 +828,8 @@
     font-size: var(--text-sm);
   }
 
-  .collections .waiting {
-    padding-left: var(--sidebar-collection-indent);
+  .playlists .waiting {
+    padding-left: var(--sidebar-playlist-indent);
   }
 
   .foot {
@@ -908,11 +844,12 @@
   }
 
   @media (forced-colors: active) {
-    .collection-row.active {
+    .playlist-row.active,
+    .playlist-row.dropping {
       outline: var(--border-width) solid Highlight;
     }
 
-    .collection-row.active::before {
+    .playlist-row.active::before {
       background: Highlight;
       forced-color-adjust: none;
     }
@@ -924,7 +861,7 @@
     .collapse,
     .label,
     .count,
-    .collections,
+    .playlists,
     .foot {
       display: none;
     }

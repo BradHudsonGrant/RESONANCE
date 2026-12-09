@@ -107,9 +107,9 @@ fn deleting_to_the_bin_and_undoing_puts_files_and_tracks_back() {
     let two = track_of(&database, "two.mp3");
     let before_one = byte_hash_hex(&library.music.join("one.mp3")).expect("hash");
     let before_two = byte_hash_hex(&library.music.join("two.mp3")).expect("hash");
-    let crate_ = database.create_collection("Warm-up").expect("collection");
+    let crate_ = database.create_playlist("Warm-up").expect("playlist");
     database
-        .add_tracks_to_collection(crate_.id, &[one, two])
+        .add_tracks_to_playlist(crate_.id, &[one, two])
         .expect("added");
     database.set_track_favourite(one, true).expect("favourite");
 
@@ -120,8 +120,8 @@ fn deleting_to_the_bin_and_undoing_puts_files_and_tracks_back() {
     assert_eq!(names_on_disk(&library.music), ["keep.mp3"]);
     assert_eq!(shown_paths(&database), ["keep.mp3"]);
     assert_eq!(
-        database.collections().expect("collections")[0].track_count,
-        0
+        database.playlists().expect("playlists")[0].track_count(),
+        Some(0)
     );
 
     // A rescan while the files are in the bin neither brings them back nor marks them missing.
@@ -145,8 +145,8 @@ fn deleting_to_the_bin_and_undoing_puts_files_and_tracks_back() {
     assert_eq!(shown_paths(&database), ["keep.mp3", "one.mp3", "two.mp3"]);
     assert_eq!(track_of(&database, "one.mp3"), one);
     assert_eq!(
-        database.collections().expect("collections")[0].track_count,
-        2
+        database.playlists().expect("playlists")[0].track_count(),
+        Some(2)
     );
     let favourite = database
         .tracks()

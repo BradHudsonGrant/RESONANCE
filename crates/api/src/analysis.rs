@@ -436,14 +436,14 @@ impl Api {
     pub(crate) fn focus_analysis(
         &self,
         selected: Option<i64>,
-        collection_id: Option<i64>,
+        playlist_id: Option<i64>,
         in_view: Vec<i64>,
     ) -> Result<(), ApiError> {
-        let playlist = match collection_id {
+        let playlist = match playlist_id {
             Some(_) => lock(&self.core.library)
                 .query_track_ids(
                     &TrackQuery {
-                        collection_id,
+                        playlist_id,
                         ..TrackQuery::default()
                     },
                     0,

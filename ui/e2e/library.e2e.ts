@@ -799,7 +799,7 @@ test('missing-tag, header and command-bar filters, pinning and recommendation to
   }
 });
 
-test('manual collections create, assign via multi-select, inspect, persist and delete safely', async ({
+test('manual playlists create, assign via multi-select, inspect, persist and delete safely', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
@@ -810,8 +810,8 @@ test('manual collections create, assign via multi-select, inspect, persist and d
   const table = page.getByRole('grid', { name: 'Tracks' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
 
-  await sidebar.getByRole('button', { name: 'New collection' }).click();
-  const createInput = sidebar.getByRole('textbox', { name: 'New collection name' });
+  await sidebar.getByRole('button', { name: 'New playlist' }).click();
+  const createInput = sidebar.getByRole('textbox', { name: 'New playlist name' });
   await createInput.fill('Warm Up');
   await createInput.press('Enter');
 
@@ -819,7 +819,7 @@ test('manual collections create, assign via multi-select, inspect, persist and d
   await expect(warmRow).toBeVisible();
   await warmRow.click();
   await expect(page.getByRole('heading', { name: 'Warm Up' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'This collection is empty' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This playlist is empty' })).toBeVisible();
   await page.getByRole('button', { name: 'Show all tracks' }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
 
@@ -827,7 +827,7 @@ test('manual collections create, assign via multi-select, inspect, persist and d
   await table.getByRole('checkbox', { name: 'Tick Kofi Bell - Third Rail' }).click();
   const selection = page.getByRole('region', { name: 'Selected tracks' });
   await expect(selection.getByText('2 selected')).toBeVisible();
-  await selection.getByRole('button', { name: 'Add to collection' }).click();
+  await selection.getByRole('button', { name: 'Add to playlist' }).click();
   await page.getByRole('menuitemcheckbox', { name: /Warm Up/ }).click();
   await expect(warmRow).toContainText('2');
 
@@ -883,7 +883,7 @@ test('manual collections create, assign via multi-select, inspect, persist and d
   await page.setViewportSize({ width: 1586, height: 992 });
   await sidebar.getByRole('button', { name: 'Actions for Warm Up' }).click();
   await page.getByRole('menuitem', { name: 'Rename' }).click();
-  const renameInput = sidebar.getByRole('textbox', { name: 'Rename collection' });
+  const renameInput = sidebar.getByRole('textbox', { name: 'Rename playlist' });
   await renameInput.fill('Late Night');
   await renameInput.press('Enter');
   await expect(page.getByRole('heading', { name: 'Late Night' })).toBeVisible();
@@ -897,9 +897,9 @@ test('manual collections create, assign via multi-select, inspect, persist and d
 
   await sidebar.getByRole('button', { name: 'Actions for Late Night' }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  const confirmSheet = page.getByRole('dialog', { name: 'Delete collection' });
+  const confirmSheet = page.getByRole('dialog', { name: 'Delete playlist' });
   await expect(confirmSheet).toContainText('Tracks and files on disk will stay');
-  await confirmSheet.getByRole('button', { name: 'Delete collection' }).click();
+  await confirmSheet.getByRole('button', { name: 'Delete playlist' }).click();
 
   await expect(sidebar.getByRole('button', { name: /^Late Night/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
@@ -926,7 +926,7 @@ test('selecting, selecting all and clearing never move the table or the selectio
   });
   const buttonBoxes = async () =>
     Promise.all(
-      ['Select all', 'Add to collection', 'Clear'].map((name) =>
+      ['Select all', 'Add to playlist', 'Clear'].map((name) =>
         selection.getByRole('button', { name }).boundingBox(),
       ),
     );
@@ -1371,7 +1371,7 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   await expect(table.getByRole('columnheader', { name: 'Energy' })).toBeVisible();
 });
 
-test('missing files stay in the library and collections, warn on mismatched audio, and relink to moved copies', async ({
+test('missing files stay in the library and playlists, warn on mismatched audio, and relink to moved copies', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
@@ -1382,9 +1382,9 @@ test('missing files stay in the library and collections, warn on mismatched audi
   const table = page.getByRole('grid', { name: 'Tracks' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
 
-  // Assign Kofi Bell - Third Rail to a collection and favourites before its file disappears.
-  await sidebar.getByRole('button', { name: 'New collection' }).click();
-  const createInput = sidebar.getByRole('textbox', { name: 'New collection name' });
+  // Assign Kofi Bell - Third Rail to a playlist and favourites before its file disappears.
+  await sidebar.getByRole('button', { name: 'New playlist' }).click();
+  const createInput = sidebar.getByRole('textbox', { name: 'New playlist name' });
   await createInput.fill('Crate');
   await createInput.press('Enter');
   const crateRow = sidebar.getByRole('button', { name: /^Crate/ });
@@ -1396,7 +1396,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
     'aria-pressed',
     'true',
   );
-  await inspector.getByRole('button', { name: 'Add to collection' }).click();
+  await inspector.getByRole('button', { name: 'Add to playlist' }).click();
   await page.getByRole('menuitemcheckbox', { name: /Crate/ }).click();
   await expect(crateRow).toContainText('1');
 
@@ -1410,7 +1410,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
     copyFileSync(originalGarage, relocatedGarage);
     rmSync(originalGarage, { force: true });
 
-    // The watched source flags the file missing without removing the track or its collection membership.
+    // The watched source flags the file missing without removing the track or its playlist membership.
     await expect(
       table.getByRole('button', { name: 'Missing file for Kofi Bell - Third Rail — Relink' }),
     ).toBeVisible({ timeout: 10_000 });
@@ -1455,7 +1455,7 @@ test('missing files stay in the library and collections, warn on mismatched audi
       .click();
     await expect(relinkDialog).toBeHidden();
 
-    // Track count, collection membership and favourite state remain intact and missing clears.
+    // Track count, playlist membership and favourite state remain intact and missing clears.
     await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
     await expect(crateRow).toContainText('1');
     await expect(inspector.getByText('Missing file')).toHaveCount(0);
@@ -2130,7 +2130,7 @@ test('a batch of 50 mixed files goes from untagged to tagged in Prep using the k
   }
 });
 
-test('an M3U8 playlist mirrors as a collection, follows a replace through a backed-up update, undoes it and exports', async ({
+test('an M3U8 playlist mirrors as a playlist, follows a replace through a backed-up update, undoes it and exports', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1586, height: 992 });
@@ -2221,17 +2221,17 @@ test('an M3U8 playlist mirrors as a collection, follows a replace through a back
     await expect(page.getByRole('heading', { name: 'Friday', level: 1 })).toBeVisible();
     await expect(page.getByRole('grid', { name: 'Tracks' }).getByText('groove')).toBeVisible();
 
-    const collections = (await call('collections')) as Array<{
+    const playlists = (await call('playlists')) as Array<{
       id: number;
       name: string;
       mirror: boolean;
     }>;
-    const friday = collections.find((collection) => collection.name === 'Friday');
+    const friday = playlists.find((playlist) => playlist.name === 'Friday');
     expect(friday?.mirror).toBe(true);
     const tracks = (await call('tracks', {
       offset: 0,
       limit: 10,
-      query: { collection_id: friday?.id },
+      query: { playlist_id: friday?.id },
     })) as { tracks: Array<{ id: number }> };
     await call('apply_replacement', {
       track_id: tracks.tracks[0]?.id,

@@ -91,8 +91,7 @@ fn tag_wav(path: &Path, title: &str, artist: &str) {
 }
 
 #[test]
-fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favourite_and_collections()
-{
+fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favourite_and_playlists() {
     let root = test_folder("relink_chromaprint_preserve");
     let source_a = root.join("Club");
     let source_b = root.join("Archive");
@@ -114,8 +113,8 @@ fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favouri
     assert_eq!(initial[0].missing_since, None);
 
     db.set_track_favourite(original_track_id, true).unwrap();
-    let crate_col = db.create_collection("Peak Time").unwrap();
-    db.add_tracks_to_collection(crate_col.id, &[original_track_id])
+    let crate_col = db.create_playlist("Peak Time").unwrap();
+    db.add_tracks_to_playlist(crate_col.id, &[original_track_id])
         .unwrap();
 
     // Build a re-encoded copy (real MP3 via ffmpeg when available, otherwise padded lossy AIFF)
@@ -184,7 +183,7 @@ fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favouri
     assert!(!preview.requires_confirmation);
     assert_eq!(preview.candidate.format, expected_format);
 
-    // Duplicate scanned track was merged and cleaned up; original track_id, favourite, collection,
+    // Duplicate scanned track was merged and cleaned up; original track_id, favourite, playlist,
     // and fallback tags remain 100% intact, and missing_since is cleared.
     let final_tracks = db.tracks().unwrap();
     assert_eq!(final_tracks.len(), 1);
@@ -192,8 +191,8 @@ fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favouri
     assert_eq!(kept.track_id, original_track_id);
     assert_eq!(kept.missing_since, None);
     assert!(kept.favourite);
-    assert_eq!(kept.collections.len(), 1);
-    assert_eq!(kept.collections[0].name, "Peak Time");
+    assert_eq!(kept.playlists.len(), 1);
+    assert_eq!(kept.playlists[0].name, "Peak Time");
     assert_eq!(kept.file.format, expected_format);
     assert_eq!(kept.file.title(), "First Light");
     assert!(

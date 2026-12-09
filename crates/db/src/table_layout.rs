@@ -10,6 +10,9 @@ use crate::{Database, DbError};
 const WRAP: &str = "wrap";
 const KEEP_FITTED: &str = "keep_fitted";
 
+const LIBRARY: &str = "library";
+const PLAYLIST: &str = "playlist";
+
 impl Database {
     /// The library table as the user last left it, or the default one.
     pub fn table_layout(&self) -> Result<TableLayout, DbError> {
@@ -35,11 +38,21 @@ impl Database {
             })
             .collect();
 
-        let mut statement = self
-            .connection
-            .prepare("SELECT column_id, direction FROM table_sort ORDER BY position")?;
-        let sort = statement
-            .query_map([], |row| {
+        Ok(TableLayout::from_stored(
+            columns,
+            self.table_setting(WRAP)?,
+            self.table_setting(KEEP_FITTED)?,
+            self.kept_sort(LIBRARY)?,
+            self.kept_sort(PLAYLIST)?,
+        ))
+    }
+
+    fn kept_sort(&self, list: &str) -> Result<Vec<SortKey>, DbError> {
+        let mut statement = self.connection.prepare(
+            "SELECT column_id, direction FROM table_sort WHERE list = ?1 ORDER BY position",
+        )?;
+        let keys = statement
+            .query_map([list], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?
@@ -55,13 +68,7 @@ impl Database {
                 })
             })
             .collect();
-
-        Ok(TableLayout::from_stored(
-            columns,
-            self.table_setting(WRAP)?,
-            self.table_setting(KEEP_FITTED)?,
-            sort,
-        ))
+        Ok(keys)
     }
 
     fn table_setting(&self, name: &str) -> Result<bool, DbError> {
@@ -94,14 +101,17 @@ impl Database {
                 ])?;
             }
             let mut add_sort = transaction.prepare(
-                "INSERT INTO table_sort (position, column_id, direction) VALUES (?1, ?2, ?3)",
+                "INSERT INTO table_sort (list, position, column_id, direction)
+                 VALUES (?1, ?2, ?3, ?4)",
             )?;
-            for (position, key) in layout.sort.iter().enumerate() {
-                let direction = match key.direction {
-                    SortDirection::Asc => "asc",
-                    SortDirection::Desc => "desc",
-                };
-                add_sort.execute(params![position as i64, key.column.id(), direction])?;
+            for (list, sort) in [(LIBRARY, &layout.sort), (PLAYLIST, &layout.playlist_sort)] {
+                for (position, key) in sort.iter().enumerate() {
+                    let direction = match key.direction {
+                        SortDirection::Asc => "asc",
+                        SortDirection::Desc => "desc",
+                    };
+                    add_sort.execute(params![list, position as i64, key.column.id(), direction])?;
+                }
             }
         }
         for (name, on) in [(WRAP, layout.wrap), (KEEP_FITTED, layout.keep_fitted)] {

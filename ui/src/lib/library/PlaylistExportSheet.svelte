@@ -3,23 +3,23 @@
   import Sheet from '../design/Sheet.svelte';
   import TextInput from '../design/TextInput.svelte';
   import type { ExportedPlaylist } from '../ipc/bindings/ExportedPlaylist';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
 
   export interface PlaylistExportClient {
-    exportCollection: (collectionId: number, path: string) => Promise<ExportedPlaylist>;
+    exportPlaylist: (playlistId: number, path: string) => Promise<ExportedPlaylist>;
     /** Only the desktop app has a native dialog; the browser UI keeps the typed path. */
     pickPlaylistSavePath?: (folder: string | null, name: string) => Promise<string | null>;
   }
 
   interface Props {
     open: boolean;
-    collection: LibraryCollection | null;
+    playlist: LibraryPlaylist | null;
     /** Where the file goes unless the user names another place: a folder the library knows. */
     folder: string | null;
     client: PlaylistExportClient;
   }
 
-  let { open = $bindable(false), collection, folder, client }: Props = $props();
+  let { open = $bindable(false), playlist, folder, client }: Props = $props();
 
   let path = $state('');
   let busy = $state(false);
@@ -27,7 +27,7 @@
   let failure = $state<string | null>(null);
 
   const suggestedName = $derived(
-    collection ? `${collection.name.replace(/[\\/:*?"<>|]/g, ' ')}.m3u8` : '',
+    playlist ? `${playlist.name.replace(/[\\/:*?"<>|]/g, ' ')}.m3u8` : '',
   );
 
   const suggestedPath = $derived.by(() => {
@@ -37,14 +37,14 @@
   });
 
   $effect(() => {
-    if (!open || !collection) return;
+    if (!open || !playlist) return;
     outcome = null;
     failure = null;
     path = suggestedPath;
   });
 
   async function browse() {
-    if (busy || !collection || !client.pickPlaylistSavePath) return;
+    if (busy || !playlist || !client.pickPlaylistSavePath) return;
     failure = null;
     try {
       const picked = await client.pickPlaylistSavePath(folder, suggestedName);
@@ -58,12 +58,12 @@
   }
 
   async function save() {
-    if (busy || !collection || path.trim() === '') return;
+    if (busy || !playlist || path.trim() === '') return;
     busy = true;
     failure = null;
     outcome = null;
     try {
-      const written = await client.exportCollection(collection.id, path);
+      const written = await client.exportPlaylist(playlist.id, path);
       const tracks =
         written.tracks === 1 ? '1 track' : `${written.tracks.toLocaleString('en-GB')} tracks`;
       outcome = `Saved ${tracks} to ${written.path}`;
@@ -85,8 +85,8 @@
     }}
   >
     <p class="note">
-      {collection?.name ?? 'The collection'} is saved as an extended M3U8 playlist naming each file by
-      its full path. An existing file is never overwritten.
+      {playlist?.name ?? 'The playlist'} is saved as an extended M3U8 file naming each file by its full
+      path. An existing file is never overwritten.
     </p>
     <div class="path-row">
       <TextInput

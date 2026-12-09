@@ -6,12 +6,12 @@
   import Sheet from './lib/design/Sheet.svelte';
   import type { AcceptedTagWriteReport } from './lib/ipc/bindings/AcceptedTagWriteReport';
   import type { ActivitySnapshot } from './lib/ipc/bindings/ActivitySnapshot';
-  import type { LibraryCollection } from './lib/ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from './lib/ipc/bindings/LibraryPlaylist';
   import type { InspectorWidth } from './lib/ipc/bindings/InspectorWidth';
   import type { LibraryTrack } from './lib/ipc/bindings/LibraryTrack';
+  import type { PlaylistPlace } from './lib/ipc/bindings/PlaylistPlace';
   import type { ReadyStatusName } from './lib/ipc/bindings/ReadyStatusName';
   import type { RenameScope } from './lib/ipc/bindings/RenameScope';
-  import type { SmartView } from './lib/ipc/bindings/SmartView';
   import type { TrackArtwork } from './lib/ipc/bindings/TrackArtwork';
   import type { TrackCopies } from './lib/ipc/bindings/TrackCopies';
   import type { TrackQuality } from './lib/ipc/bindings/TrackQuality';
@@ -27,6 +27,8 @@
   import { core } from './lib/ipc/core';
   import { audioPaths, onFileDrop } from './lib/ipc/file-drop';
   import { reportFocus } from './lib/library/analysis-focus';
+  import DragLabel from './lib/library/DragLabel.svelte';
+  import { inOwnOrder, showsFilters } from './lib/library/playlists';
   import { FilterState } from './lib/library/filters.svelte';
   import type { AnalysisClient } from './lib/library/AnalysisSection.svelte';
   import type { GridClient } from './lib/library/GridEditor.svelte';
@@ -47,10 +49,10 @@
   import ReplaceSheet, { type ReplaceClient } from './lib/library/ReplaceSheet.svelte';
   import ScanFolder from './lib/library/ScanFolder.svelte';
   import type { SourcesClient } from './lib/library/SourcesSettings.svelte';
-  import { TableLayoutState } from './lib/library/table-layout.svelte';
+  import { sortQuery, TableLayoutState } from './lib/library/table-layout.svelte';
   import { TrackOverviews } from './lib/library/overviews.svelte';
   import type { TrackMenuActions } from './lib/library/track-menu';
-  import { TrackPages } from './lib/library/track-pages.svelte';
+  import { PAGE_SIZE, TrackPages } from './lib/library/track-pages.svelte';
   import ActivityLine from './lib/shell/ActivityLine.svelte';
   import { ActivityLineState } from './lib/shell/activity-line.svelte';
   import HistorySheet, { type ActivityClient } from './lib/shell/HistorySheet.svelte';
@@ -89,10 +91,6 @@
     recordUse: (term) => core.call('record_filter_use', { term }),
     quickFilters: () => core.call('quick_filters'),
     changeQuickFilters: (change) => core.call('change_quick_filters', { change }),
-    smartViews: () => core.call('smart_views'),
-    saveView: (name, query) => core.call('save_smart_view', { name, query }),
-    renameView: (view_id, name) => core.call('rename_smart_view', { view_id, name }),
-    deleteView: (view_id) => core.call('delete_smart_view', { view_id }),
   });
   const preview = new PreviewPlayer(core);
   const sourcesClient: SourcesClient = {
@@ -171,8 +169,7 @@
     pickPlaylistFile: desktop ? () => invoke<string | null>('pick_playlist_file') : undefined,
   };
   const playlistExportClient: PlaylistExportClient = {
-    exportCollection: (collection_id, path) =>
-      core.call('export_collection', { collection_id, path }),
+    exportPlaylist: (playlist_id, path) => core.call('export_playlist', { playlist_id, path }),
     pickPlaylistSavePath: desktop
       ? (folder, name) => invoke<string | null>('pick_playlist_save_path', { folder, name })
       : undefined,
@@ -307,7 +304,7 @@
   let playlistImportMounted = $state(false);
   let playlistExportOpen = $state(false);
   let playlistExportMounted = $state(false);
-  let playlistExportTarget = $state<LibraryCollection | null>(null);
+  let playlistExportTarget = $state<LibraryPlaylist | null>(null);
   let playlistExportFolder = $state<string | null>(null);
   let playlistChangesOpen = $state(false);
   let playlistChangesMounted = $state(false);
@@ -359,13 +356,14 @@
     await tick();
     if (document.activeElement?.id === commandInput) library?.enterRows();
   }
-  let collections = $state<LibraryCollection[]>([]);
-  let activeCollectionId = $state<number | null>(null);
-  let activeViewId = $state<number | null>(null);
+  let playlists = $state<LibraryPlaylist[]>([]);
+  let activePlaylistId = $state<number | null>(null);
 
-  const activeCollection = $derived(
-    collections.find((collection) => collection.id === activeCollectionId) ?? null,
-  );
+  const activePlaylist = $derived.by(() => {
+    const open = playlists.find((playlist) => playlist.id === activePlaylistId) ?? null;
+    // A smart playlist is its filters, so changing them leaves it.
+    return open?.filters && !showsFilters(pages.query, open.filters) ? null : open;
+  });
   const activeOnlineJob = $derived(
     activitySnapshot.active.find((job) => job.kind === 'identify_online') ?? null,
   );
@@ -394,19 +392,6 @@
     searchText = '';
   }
 
-  function openView(view: SmartView) {
-    activeCollectionId = null;
-    activeViewId = view.id;
-    searchText = view.query.text ?? '';
-    void pages.setQuery({
-      ...pages.query,
-      collection_id: null,
-      text: view.query.text ?? null,
-      pill: view.query.pill ?? null,
-      filters: view.query.filters ?? null,
-    });
-  }
-
   async function toggleFavourite(target: LibraryTrack) {
     const next = !target.favourite;
     pages.setLocalFavourite(target.id, next);
@@ -433,8 +418,8 @@
     }
   }
 
-  async function exportCollection(collection: LibraryCollection) {
-    playlistExportTarget = collection;
+  async function exportPlaylist(playlist: LibraryPlaylist) {
+    playlistExportTarget = playlist;
     playlistExportFolder = null;
     try {
       const { sources } = await core.call('sources');
@@ -446,98 +431,146 @@
     playlistExportOpen = true;
   }
 
-  async function readPlaylistAgain(collectionId: number) {
-    const mirror = await core.call('read_playlist_again', { collection_id: collectionId });
-    mergeCollectionSummary(mirror.collection);
-    if (activeCollectionId === collectionId) void pages.refresh();
+  async function readPlaylistAgain(playlistId: number) {
+    const mirror = await core.call('read_playlist_again', { playlist_id: playlistId });
+    mergePlaylistSummary(mirror.playlist);
+    if (activePlaylistId === playlistId) void pages.refresh();
   }
 
-  async function loadCollections() {
+  async function loadPlaylists() {
     void refreshPlaylistChanges();
     try {
-      const list = await core.call('collections');
-      collections = list;
-      if (activeCollectionId !== null && !list.some((col) => col.id === activeCollectionId)) {
-        activeCollectionId = null;
-        if (pages.query.collection_id != null) {
-          void pages.setQuery({ ...pages.query, collection_id: null });
+      const list = await core.call('playlists');
+      playlists = list;
+      if (activePlaylistId !== null && !list.some((playlist) => playlist.id === activePlaylistId)) {
+        activePlaylistId = null;
+        if (pages.query.playlist_id != null) {
+          void pages.setQuery({ ...pages.query, playlist_id: null });
         }
       }
     } catch {
-      // Initial library load handles core error states; ignore transient collection fetch failure.
+      // Initial library load handles core error states; ignore transient playlist fetch failure.
     }
   }
 
-  function mergeCollectionSummary(updated: LibraryCollection) {
-    const exists = collections.some((col) => col.id === updated.id);
-    collections = exists
-      ? collections.map((col) => (col.id === updated.id ? updated : col))
-      : [...collections, updated];
+  function mergePlaylistSummary(updated: LibraryPlaylist) {
+    const exists = playlists.some((playlist) => playlist.id === updated.id);
+    playlists = exists
+      ? playlists.map((playlist) => (playlist.id === updated.id ? updated : playlist))
+      : [...playlists, updated];
   }
 
-  function selectCollection(collectionId: number | null) {
-    activeCollectionId = collectionId;
-    activeViewId = null;
-    if ((pages.query.collection_id ?? null) !== collectionId) {
-      void pages.setQuery({ ...pages.query, collection_id: collectionId });
+  /** Opens a playlist, or Library with null. A smart playlist puts its filters on the table. */
+  function selectPlaylist(playlistId: number | null) {
+    const smart = playlists.find((playlist) => playlist.id === playlistId)?.filters;
+    const leavingSmart = activePlaylist?.filters != null;
+    activePlaylistId = playlistId;
+    const listId = smart ? null : playlistId;
+    const next: TrackQuery = {
+      ...pages.query,
+      ...sortQuery(tableLayout.current, listId !== null),
+      playlist_id: listId,
+    };
+    if (smart || leavingSmart) {
+      searchText = smart?.text ?? '';
+      next.text = smart?.text ?? null;
+      next.pill = smart?.pill ?? null;
+      next.filters = smart?.filters ?? null;
+      next.missing_only = null;
+    } else if ((pages.query.playlist_id ?? null) === listId) {
+      return;
+    }
+    void pages.setQuery(next);
+  }
+
+  async function saveSmartPlaylist(name: string, query: TrackQuery) {
+    const saved = await core.call('save_smart_playlist', { name, query });
+    mergePlaylistSummary(saved);
+    selectPlaylist(saved.id);
+  }
+
+  async function duplicatePlaylist(playlistId: number) {
+    try {
+      const copy = await core.call('duplicate_playlist', { playlist_id: playlistId });
+      await loadPlaylists();
+      activityLine.say(`Made ${copy.name}`);
+    } catch (error) {
+      activityLine.fail(error);
     }
   }
 
-  async function createCollection(name: string): Promise<LibraryCollection> {
-    const created = await core.call('create_collection', { name });
-    mergeCollectionSummary(created);
+  async function moveTracksInPlaylist(trackIds: number[], to: PlaylistPlace) {
+    if (activePlaylistId === null) return;
+    if (!inOwnOrder(pages.query)) {
+      activityLine.say('Sort by # and clear the filters to move tracks');
+      return;
+    }
+    try {
+      await core.call('move_tracks_in_playlist', {
+        playlist_id: activePlaylistId,
+        track_ids: trackIds,
+        to,
+      });
+      // A refresh keeps the scroll position, but finds the selected track only on its own page.
+      if (track && pages.total > PAGE_SIZE) await pages.follow(track.id);
+      else await pages.refresh();
+    } catch (error) {
+      activityLine.fail(error);
+    }
+  }
+
+  async function createPlaylist(name: string): Promise<LibraryPlaylist> {
+    const created = await core.call('create_playlist', { name });
+    mergePlaylistSummary(created);
     return created;
   }
 
-  async function renameCollection(collectionId: number, name: string) {
-    const updated = await core.call('rename_collection', {
-      collection_id: collectionId,
+  async function renamePlaylist(playlistId: number, name: string) {
+    const updated = await core.call('rename_playlist', {
+      playlist_id: playlistId,
       name,
     });
-    mergeCollectionSummary(updated);
-    pages.renameLocalCollection(updated.id, updated.name);
+    mergePlaylistSummary(updated);
+    pages.renameLocalPlaylist(updated.id, updated.name);
   }
 
-  async function deleteCollection(collectionId: number) {
-    const remaining = await core.call('delete_collection', {
-      collection_id: collectionId,
+  async function deletePlaylist(playlistId: number) {
+    const remaining = await core.call('delete_playlist', {
+      playlist_id: playlistId,
     });
-    collections = remaining;
-    pages.removeLocalCollection(collectionId);
-    if (activeCollectionId === collectionId) {
-      activeCollectionId = null;
-      await pages.setQuery({ ...pages.query, collection_id: null });
-    }
+    if (activePlaylist?.id === playlistId) selectPlaylist(null);
+    playlists = remaining;
+    pages.removeLocalPlaylist(playlistId);
   }
 
   function trackCount(count: number): string {
     return count === 1 ? '1 track' : `${count.toLocaleString('en-GB')} tracks`;
   }
 
-  async function addTracksToCollection(collectionId: number, trackIds: number[]) {
+  async function addTracksToPlaylist(playlistId: number, trackIds: number[]) {
     if (trackIds.length === 0) return;
-    const updated = await core.call('add_tracks_to_collection', {
-      collection_id: collectionId,
+    const updated = await core.call('add_tracks_to_playlist', {
+      playlist_id: playlistId,
       track_ids: trackIds,
     });
-    mergeCollectionSummary(updated);
-    pages.addTracksToLocalCollection(trackIds, { id: updated.id, name: updated.name });
+    mergePlaylistSummary(updated);
+    pages.addTracksToLocalPlaylist(trackIds, { id: updated.id, name: updated.name });
     activityLine.say(`Added ${trackCount(trackIds.length)} to ${updated.name}`);
-    if (activeCollectionId === collectionId) {
+    if (activePlaylistId === playlistId) {
       await pages.refresh();
     }
   }
 
-  async function removeTracksFromCollection(collectionId: number, trackIds: number[]) {
+  async function removeTracksFromPlaylist(playlistId: number, trackIds: number[]) {
     if (trackIds.length === 0) return;
-    const updated = await core.call('remove_tracks_from_collection', {
-      collection_id: collectionId,
+    const updated = await core.call('remove_tracks_from_playlist', {
+      playlist_id: playlistId,
       track_ids: trackIds,
     });
-    mergeCollectionSummary(updated);
-    pages.removeTracksFromLocalCollection(collectionId, trackIds);
+    mergePlaylistSummary(updated);
+    pages.removeTracksFromLocalPlaylist(playlistId, trackIds);
     activityLine.say(`Removed ${trackCount(trackIds.length)} from ${updated.name}`);
-    if (activeCollectionId === collectionId) {
+    if (activePlaylistId === playlistId) {
       if (track && trackIds.includes(track.id)) {
         pages.selected = null;
       }
@@ -545,9 +578,9 @@
     }
   }
 
-  async function createCollectionAndAdd(name: string, trackIds: number[]) {
-    const created = await createCollection(name);
-    await addTracksToCollection(created.id, trackIds);
+  async function createPlaylistAndAdd(name: string, trackIds: number[]) {
+    const created = await createPlaylist(name);
+    await addTracksToPlaylist(created.id, trackIds);
   }
 
   function showActivity(next: ActivitySnapshot) {
@@ -740,8 +773,8 @@
 
   const menuActions: TrackMenuActions = {
     preview: previewTrack,
-    removeFromCollection: (collectionId, trackIds) =>
-      void removeTracksFromCollection(collectionId, trackIds),
+    removeFromPlaylist: (playlistId, trackIds) =>
+      void removeTracksFromPlaylist(playlistId, trackIds),
     toggleFavourite: (item) => void toggleFavourite(item),
     lookUpTags: (trackIds) => void identifyTracksOnline(trackIds),
     openInPrep: openTracksInPrep,
@@ -886,14 +919,14 @@
     if (shown) void loadCopies(shown.id);
   });
 
-  // Analysis takes the selected track first, then the open collection and the rows in view.
+  // Analysis takes the selected track first, then the open playlist and the rows in view.
   const analysing = $derived(analysisActivity !== '');
   $effect(() => {
     if (!analysing || space !== 'Library') return;
     const selected = track?.id ?? null;
-    const collection_id = activeCollectionId;
+    const playlist_id = pages.query.playlist_id ?? null;
     return reportFocus(
-      () => ({ selected, collection_id, in_view: untrack(() => pages.idsInView()) }),
+      () => ({ selected, playlist_id, in_view: untrack(() => pages.idsInView()) }),
       (focus) => core.call('focus_analysis', focus),
     );
   });
@@ -985,7 +1018,7 @@
       });
       void shell?.offsetHeight;
       if (next === 4) {
-        void loadCollections();
+        void loadPlaylists();
         void refreshActivity();
         void refreshPrepCount();
       } else if (next === 5) {
@@ -1018,7 +1051,7 @@
   $effect(() =>
     core.onLibraryChange(() => {
       sourcesRevision += 1;
-      void loadCollections();
+      void loadPlaylists();
       void refreshPrepCount();
       void filters.refreshQuick().catch(() => {
         // The chips keep their last counts until the core can be read.
@@ -1096,14 +1129,14 @@
   function reload() {
     void pages.load();
     void listWaitingEdits();
-    void loadCollections();
+    void loadPlaylists();
     void refreshPrepCount();
   }
 
   function onScanned() {
     sourcesRevision += 1;
     void pages.refresh();
-    void loadCollections();
+    void loadPlaylists();
     void refreshPrepCount();
   }
 
@@ -1240,33 +1273,26 @@
         trackCount={pages.state.kind === 'ready' ? pages.libraryTotal : null}
         {prepCount}
         wavePaused={space === 'Mix' && mixPlaying}
-        {collections}
-        {activeCollectionId}
+        {playlists}
+        activePlaylistId={activePlaylist?.id ?? null}
         onSelectSpace={(nextSpace) => (space = nextSpace)}
-        onSelectCollection={selectCollection}
-        onCreateCollection={async (name) => {
-          await createCollection(name);
+        onSelectPlaylist={selectPlaylist}
+        onCreatePlaylist={async (name) => {
+          await createPlaylist(name);
         }}
-        onRenameCollection={renameCollection}
-        onDeleteCollection={deleteCollection}
+        onRenamePlaylist={renamePlaylist}
+        onDuplicatePlaylist={duplicatePlaylist}
+        onDeletePlaylist={deletePlaylist}
         onImportPlaylist={() => {
           playlistImportMounted = true;
           playlistImportOpen = true;
         }}
         onReadPlaylistAgain={readPlaylistAgain}
-        onExportCollection={(collection) => void exportCollection(collection)}
+        onExportPlaylist={(playlist) => void exportPlaylist(playlist)}
         {playlistChangeCount}
         onReviewPlaylistChanges={() => {
           playlistChangesMounted = true;
           playlistChangesOpen = true;
-        }}
-        smartViews={filters.views}
-        {activeViewId}
-        onSelectView={openView}
-        onRenameView={(viewId, name) => filters.renameView(viewId, name)}
-        onDeleteView={async (viewId) => {
-          await filters.deleteView(viewId);
-          if (activeViewId === viewId) activeViewId = null;
         }}
         onCollapse={(collapsed) => (sidebarChoice = collapsed ? 'collapsed' : 'expanded')}
       />
@@ -1288,8 +1314,8 @@
         examples={filters.quick.examples}
         onfocus={aimCommands}
         onblur={() => (prepPaletteOpen = false)}
-        onsearcheverywhere={space === 'Library' && activeCollectionId !== null
-          ? () => selectCollection(null)
+        onsearcheverywhere={space === 'Library' && pages.query.playlist_id != null
+          ? () => selectPlaylist(null)
           : undefined}
         onresults={() => void enterResults()}
         parseFilter={(text) => filters.parse(text)}
@@ -1352,8 +1378,8 @@
             bind:selected={pages.selected}
             previewTrackId={preview.trackId}
             previewPlaying={preview.playing}
-            {collections}
-            {activeCollection}
+            {playlists}
+            {activePlaylist}
             loadFacets={() => core.call('library_facets')}
             {tableLayout}
             onsendtoprep={sendToPrep}
@@ -1374,10 +1400,12 @@
             onscan={openScan}
             ontogglefavourite={toggleFavourite}
             onclearsearch={clearSearch}
-            onclearcollection={() => selectCollection(null)}
-            onaddtocollection={addTracksToCollection}
-            onremovefromcollection={removeTracksFromCollection}
-            oncreatecollectionandadd={createCollectionAndAdd}
+            onclearplaylist={() => selectPlaylist(null)}
+            onaddtoplaylist={addTracksToPlaylist}
+            onremovefromplaylist={removeTracksFromPlaylist}
+            oncreateplaylistandadd={createPlaylistAndAdd}
+            onmoveinplaylist={(ids, to) => void moveTracksInPlaylist(ids, to)}
+            onsavesmartplaylist={saveSmartPlaylist}
           />
         {/if}
       {/if}
@@ -1408,8 +1436,8 @@
         {analysisClient}
         {analysisActivity}
         onaudition={auditionTrack}
-        {collections}
-        {activeCollection}
+        {playlists}
+        {activePlaylist}
         onclose={() => (inspectorHidden = true)}
         onpreview={previewTrack}
         onrelink={openRelink}
@@ -1420,9 +1448,9 @@
         onopeninprep={(item) => openTracksInPrep([item.id])}
         onidentifyonline={(item) => void identifyTracksOnline([item.id])}
         ontogglefavourite={toggleFavourite}
-        onaddtocollection={addTracksToCollection}
-        onremovefromcollection={removeTracksFromCollection}
-        oncreatecollectionandadd={createCollectionAndAdd}
+        onaddtoplaylist={addTracksToPlaylist}
+        onremovefromplaylist={removeTracksFromPlaylist}
+        oncreateplaylistandadd={createPlaylistAndAdd}
         artwork={trackArtwork}
         quality={trackQuality}
         copies={trackCopies}
@@ -1466,6 +1494,8 @@
   {/if}
 </div>
 
+<DragLabel />
+
 {#if sheetOpen && space === 'Library'}
   <Sheet bind:open={sheetOpen} variant="drawer" title="Inspector">
     <Inspector
@@ -1480,8 +1510,8 @@
       {analysisClient}
       {analysisActivity}
       onaudition={auditionTrack}
-      {collections}
-      {activeCollection}
+      {playlists}
+      {activePlaylist}
       onclose={() => (sheetOpen = false)}
       onpreview={previewTrack}
       onrelink={openRelink}
@@ -1501,9 +1531,9 @@
         void identifyTracksOnline([item.id]);
       }}
       ontogglefavourite={toggleFavourite}
-      onaddtocollection={addTracksToCollection}
-      onremovefromcollection={removeTracksFromCollection}
-      oncreatecollectionandadd={createCollectionAndAdd}
+      onaddtoplaylist={addTracksToPlaylist}
+      onremovefromplaylist={removeTracksFromPlaylist}
+      oncreateplaylistandadd={createPlaylistAndAdd}
       artwork={trackArtwork}
       quality={trackQuality}
       copies={trackCopies}
@@ -1527,7 +1557,7 @@
       pages.replaceLocalTrack(updated);
       relinkTarget = updated;
       void pages.refresh();
-      void loadCollections();
+      void loadPlaylists();
     }}
   />
 {/if}
@@ -1550,9 +1580,9 @@
     bind:open={playlistImportOpen}
     client={playlistImportClient}
     onimported={(mirror) => {
-      mergeCollectionSummary(mirror.collection);
+      mergePlaylistSummary(mirror.playlist);
       space = 'Library';
-      selectCollection(mirror.collection.id);
+      selectPlaylist(mirror.playlist.id);
     }}
   />
 {/if}
@@ -1560,7 +1590,7 @@
 {#if playlistExportMounted}
   <PlaylistExportSheet
     bind:open={playlistExportOpen}
-    collection={playlistExportTarget}
+    playlist={playlistExportTarget}
     folder={playlistExportFolder}
     client={playlistExportClient}
   />
@@ -1591,7 +1621,7 @@
     client={replaceClient}
     onreplaced={() => {
       void pages.refresh();
-      void loadCollections();
+      void loadPlaylists();
       void refreshActivity();
     }}
   />
@@ -1675,7 +1705,7 @@
     onrecommendfilters={(on) => void filters.change({ kind: 'set_recommend', on })}
     onsourceschanged={() => {
       void pages.refresh();
-      void loadCollections();
+      void loadPlaylists();
     }}
   />
 {/if}

@@ -208,7 +208,7 @@ fn file_count(count: usize) -> String {
 
 /// Keeps `keep_asset_id` as the one file of `track_id`'s recording, as one journaled operation.
 /// Every other copy leaves the library and goes to the bin, and its track is folded into the
-/// kept file's track, so its collections, favourite and edited tags stay. The other tracks and
+/// kept file's track, so its playlists, favourite and edited tags stay. The other tracks and
 /// their rows are only hidden, so undo fetches each file back from the bin and splits the tracks
 /// again with everything they held. Versions are never touched. When a file cannot go to the
 /// bin, everything done so far is put back.

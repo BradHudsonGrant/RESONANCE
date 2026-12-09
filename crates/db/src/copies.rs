@@ -187,7 +187,7 @@ impl Database {
         Ok(found)
     }
 
-    /// The favourite, collections and edited fields of `track_id`, as keeping one copy carries
+    /// The favourite, playlists and edited fields of `track_id`, as keeping one copy carries
     /// them over.
     pub fn track_marks(&self, track_id: i64) -> Result<TrackMarks, DbError> {
         let favourite: Option<bool> = self
@@ -198,11 +198,11 @@ impl Database {
                 |row| row.get(0),
             )
             .optional()?;
-        let collection_ids = self
+        let playlist_ids = self
             .connection
             .prepare_cached(
-                "SELECT collection_id FROM collection_item WHERE track_id = ?1
-                 ORDER BY collection_id",
+                "SELECT playlist_id FROM playlist_item WHERE track_id = ?1
+                 ORDER BY playlist_id",
             )?
             .query_map([track_id], |row| row.get(0))?
             .collect::<Result<Vec<i64>, _>>()?;
@@ -213,7 +213,7 @@ impl Database {
             .collect::<Result<Vec<String>, _>>()?;
         Ok(TrackMarks {
             favourite: favourite.unwrap_or(false),
-            collection_ids,
+            playlist_ids,
             edited_fields,
         })
     }
@@ -245,13 +245,13 @@ impl Database {
         if fold.favourite {
             tx.execute("UPDATE track SET favourite = 1 WHERE id = ?1", [kept])?;
         }
-        for collection_id in &fold.collection_ids {
+        for playlist_id in &fold.playlist_ids {
             tx.execute(
-                "INSERT OR IGNORE INTO collection_item (collection_id, track_id, position, added_ns)
-                 SELECT collection_id, ?1, position, added_ns
-                 FROM collection_item
-                 WHERE track_id = ?2 AND collection_id = ?3",
-                params![kept, folded, collection_id],
+                "INSERT OR IGNORE INTO playlist_item (playlist_id, track_id, position, added_ns)
+                 SELECT playlist_id, ?1, position, added_ns
+                 FROM playlist_item
+                 WHERE track_id = ?2 AND playlist_id = ?3",
+                params![kept, folded, playlist_id],
             )?;
         }
         for field in &fold.edited_fields {
@@ -283,10 +283,10 @@ impl Database {
         if fold.favourite {
             tx.execute("UPDATE track SET favourite = 0 WHERE id = ?1", [kept])?;
         }
-        for collection_id in &fold.collection_ids {
+        for playlist_id in &fold.playlist_ids {
             tx.execute(
-                "DELETE FROM collection_item WHERE track_id = ?1 AND collection_id = ?2",
-                params![kept, collection_id],
+                "DELETE FROM playlist_item WHERE track_id = ?1 AND playlist_id = ?2",
+                params![kept, playlist_id],
             )?;
         }
         for field in &fold.edited_fields {
@@ -323,7 +323,7 @@ impl Database {
     }
 }
 
-/// Carries a track's favourite, collection places and edited tags over to `kept`. What `kept`
+/// Carries a track's favourite, playlist places and edited tags over to `kept`. What `kept`
 /// already holds wins.
 pub(crate) fn merge_track_into(
     tx: &Transaction<'_>,
@@ -340,9 +340,9 @@ pub(crate) fn merge_track_into(
         params![kept, merged],
     )?;
     tx.execute(
-        "INSERT OR IGNORE INTO collection_item (collection_id, track_id, position, added_ns)
-         SELECT collection_id, ?1, position, added_ns
-         FROM collection_item
+        "INSERT OR IGNORE INTO playlist_item (playlist_id, track_id, position, added_ns)
+         SELECT playlist_id, ?1, position, added_ns
+         FROM playlist_item
          WHERE track_id = ?2",
         params![kept, merged],
     )?;

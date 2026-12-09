@@ -345,7 +345,7 @@
             {#if preview.merges_existing_track_id != null}
               <p class="merge-note">
                 This file is already in your library as a separate entry. Relinking merges it into
-                this track and keeps your collections and favourite state.
+                this track and keeps your playlists and favourite state.
               </p>
             {/if}
 

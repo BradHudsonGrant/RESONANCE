@@ -340,7 +340,7 @@
           <p class="note">
             {#if choice === 'replace'}
               The new file goes beside the old one as <span class="name">{placedName}</span>. Tags
-              merge, collections stay, and the old file goes to the bin.
+              merge, playlists stay, and the old file goes to the bin.
             {:else}
               The new file goes beside the old one as <span class="name">{placedName}</span>, as a
               track of its own. The current track is left as it is.

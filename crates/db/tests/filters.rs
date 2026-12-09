@@ -11,7 +11,7 @@ use resonance_core::filter::{Condition, FieldFilter, FilterTerm, parse_command};
 use resonance_core::library::{AudioFacts, AudioFormat, ScannedFile, TagField};
 use resonance_core::quick_filters::{QuickFilterBar, QuickFilterChange};
 use resonance_core::search::{FilterPill, SortDirection, TrackQuery, TrackSortField};
-use resonance_db::{ArtworkStore, Database, DbError};
+use resonance_db::{ArtworkStore, Database, DbError, PlaylistContents, SmartFilters};
 
 fn file(path: &str, format: AudioFormat, bitrate: u32, tags: &[(TagField, &str)]) -> ScannedFile {
     ScannedFile {
@@ -315,44 +315,40 @@ fn usage_quick_filters_and_the_setting_are_kept() {
 }
 
 #[test]
-fn smart_views_keep_their_filters_search_and_pill() {
+fn smart_playlists_keep_their_filters_search_and_pill() {
     let mut db = library();
-    let terms = query(&["missing label", "bpm 120-130"]).filters;
-    let view = db
-        .create_smart_view(
-            "  Needs a label ",
-            Some(" techno "),
-            FilterPill::Favourites,
-            &terms,
-        )
+    let filters = SmartFilters {
+        search: Some(" techno ".to_owned()),
+        pill: FilterPill::Favourites,
+        terms: query(&["missing label", "bpm 120-130"]).filters,
+    };
+    let saved = db
+        .create_smart_playlist("  Needs a label ", &filters)
         .unwrap();
-    assert_eq!(view.name, "Needs a label");
-    assert_eq!(view.search.as_deref(), Some("techno"));
+    assert_eq!(saved.name, "Needs a label");
+    assert_eq!(saved.track_count(), None);
+    assert_eq!(
+        saved.contents,
+        PlaylistContents::Smart(SmartFilters {
+            search: Some("techno".to_owned()),
+            ..filters.clone()
+        })
+    );
     assert!(matches!(
-        db.create_smart_view("needs a LABEL", None, FilterPill::All, &terms),
-        Err(DbError::DuplicateViewName { .. })
+        db.create_playlist("needs a LABEL"),
+        Err(DbError::DuplicatePlaylistName { .. })
     ));
-    let other = db
-        .create_smart_view(
-            "Lossless",
-            None,
-            FilterPill::All,
-            &query(&["format flac"]).filters,
-        )
-        .unwrap();
 
-    let views = db.smart_views().unwrap();
-    assert_eq!(views.len(), 2);
-    assert_eq!(views[0].terms, terms);
-    assert_eq!(views[0].pill, FilterPill::Favourites);
-    assert!(db.rename_smart_view(other.id, "Lossless only").unwrap());
+    let track = db.tracks().unwrap()[0].track_id;
     assert!(matches!(
-        db.rename_smart_view(other.id, "Needs a label"),
-        Err(DbError::DuplicateViewName { .. })
+        db.add_tracks_to_playlist(saved.id, &[track]),
+        Err(DbError::SmartPlaylist)
     ));
-    assert!(db.delete_smart_view(view.id).unwrap());
-    assert!(!db.delete_smart_view(view.id).unwrap());
-    assert_eq!(db.smart_views().unwrap()[0].name, "Lossless only");
+    let copy = db.duplicate_playlist(saved.id).unwrap().unwrap();
+    assert_eq!(copy.name, "Needs a label 2");
+    assert_eq!(copy.contents, saved.contents);
+    assert!(db.delete_playlist(saved.id).unwrap());
+    assert_eq!(db.playlists().unwrap().len(), 1);
 }
 
 #[test]

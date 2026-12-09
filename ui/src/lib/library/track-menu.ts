@@ -1,12 +1,16 @@
 import type { MenuItem } from '../design/context-menu';
-import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
 import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
+import type { PlaylistPlace } from '../ipc/bindings/PlaylistPlace';
+import { holdsOwnTracks } from './playlists';
 
 /** What the track menu can do. An action that isn't given isn't in the menu. */
 export interface TrackMenuActions {
   preview?: (track: LibraryTrack) => void;
-  addToCollection?: (trackIds: number[]) => void;
-  removeFromCollection?: (collectionId: number, trackIds: number[]) => void;
+  addToPlaylist?: (trackIds: number[]) => void;
+  removeFromPlaylist?: (playlistId: number, trackIds: number[]) => void;
+  /** Given while the table shows the open playlist in its own order. */
+  moveInPlaylist?: (trackIds: number[], to: PlaylistPlace) => void;
   toggleFavourite?: (track: LibraryTrack) => void;
   lookUpTags?: (trackIds: number[]) => void;
   openInPrep?: (trackIds: number[]) => void;
@@ -23,10 +27,17 @@ interface MenuTracks {
   trackIds: number[];
   /** Those of them the page holds. The menu acts on every ID, loaded or not. */
   loaded: LibraryTrack[];
-  activeCollection?: LibraryCollection | null;
+  activePlaylist?: LibraryPlaylist | null;
   /** The preview is playing the one track. */
   previewing?: boolean;
 }
+
+const moves: [string, PlaylistPlace][] = [
+  ['Move up', 'up'],
+  ['Move down', 'down'],
+  ['Move to top', 'top'],
+  ['Move to bottom', 'bottom'],
+];
 
 function tracks(count: number): string {
   return count === 1 ? '1 track' : `${count.toLocaleString('en-GB')} tracks`;
@@ -43,7 +54,7 @@ export function trackMenuLabel(trackIds: number[], loaded: LibraryTrack[]): stri
 
 /** The menu for one track or many, the same from a row, its button and the inspector. */
 export function trackMenu(
-  { trackIds, loaded, activeCollection = null, previewing = false }: MenuTracks,
+  { trackIds, loaded, activePlaylist = null, previewing = false }: MenuTracks,
   actions: TrackMenuActions,
 ): MenuItem[][] {
   const count = trackIds.length;
@@ -64,14 +75,14 @@ export function trackMenu(
     ],
     [
       ...item(
-        actions.addToCollection,
-        one ? 'Add to collection' : `Add ${tracks(count)} to collection`,
-        () => actions.addToCollection!(trackIds),
+        actions.addToPlaylist,
+        one ? 'Add to playlist' : `Add ${tracks(count)} to playlist`,
+        () => actions.addToPlaylist!(trackIds),
       ),
       ...item(
-        actions.removeFromCollection && activeCollection && !activeCollection.mirror,
-        `Remove from ${activeCollection?.name}`,
-        () => actions.removeFromCollection!(activeCollection!.id, trackIds),
+        actions.removeFromPlaylist && holdsOwnTracks(activePlaylist),
+        `Remove from ${activePlaylist?.name}`,
+        () => actions.removeFromPlaylist!(activePlaylist!.id, trackIds),
       ),
       ...item(
         track && toggleFavourite,
@@ -79,6 +90,9 @@ export function trackMenu(
         () => toggleFavourite!(track!),
       ),
     ],
+    moves.flatMap(([label, to]) =>
+      item(actions.moveInPlaylist, label, () => actions.moveInPlaylist!(trackIds, to)),
+    ),
     [
       ...item(
         here && actions.lookUpTags,

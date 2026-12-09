@@ -243,7 +243,7 @@ fn a_radio_edit_and_an_extended_mix_of_one_stem_are_versions_and_never_removed()
 #[derive(Debug, PartialEq)]
 struct Shown {
     favourite: bool,
-    collections: Vec<i64>,
+    playlists: Vec<i64>,
     user_tags: Vec<(TagField, String)>,
 }
 
@@ -255,11 +255,7 @@ fn shown(database: &Database, track_id: i64) -> Option<Shown> {
         .find(|track| track.track_id == track_id)
         .map(|track| Shown {
             favourite: track.favourite,
-            collections: track
-                .collections
-                .iter()
-                .map(|collection| collection.id)
-                .collect(),
+            playlists: track.playlists.iter().map(|playlist| playlist.id).collect(),
             user_tags: track.user_tags,
         })
 }
@@ -277,7 +273,7 @@ struct ThreeCopies {
 }
 
 /// Three copies of one recording on three tracks, and a version of it. The copy is a favourite
-/// in a collection with a hot cue, and the FLAC has an edited genre. The folder is named after
+/// in a playlist with a hot cue, and the FLAC has an edited genre. The folder is named after
 /// the test so two runs never share a bin entry.
 fn three_copies(test: &str) -> ThreeCopies {
     let folder = test_folder(test);
@@ -300,12 +296,9 @@ fn three_copies(test: &str) -> ThreeCopies {
     database
         .set_track_favourite(copy_track, true)
         .expect("favourite");
-    let warm_up = database
-        .create_collection("Warm up")
-        .expect("collection")
-        .id;
+    let warm_up = database.create_playlist("Warm up").expect("playlist").id;
     database
-        .add_tracks_to_collection(warm_up, &[copy_track])
+        .add_tracks_to_playlist(warm_up, &[copy_track])
         .expect("added");
     database
         .set_user_tags(
@@ -372,7 +365,7 @@ fn keeping_one_of_three_copies_and_undoing_splits_the_tracks_again() {
         shown(&database, wav_track),
         Some(Shown {
             favourite: true,
-            collections: vec![warm_up],
+            playlists: vec![warm_up],
             user_tags: vec![(TagField::Genre, "Deep house".to_owned())],
         })
     );

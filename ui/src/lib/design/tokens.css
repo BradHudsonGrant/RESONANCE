@@ -99,8 +99,8 @@
   --sidebar-width: 256px;
   --sidebar-collapsed-width: 52px;
   --sidebar-wave-height: 78px;
-  --sidebar-collection-indent: 36px;
-  --sidebar-collection-height: 27px;
+  --sidebar-playlist-indent: 36px;
+  --sidebar-playlist-height: 27px;
   --workspace-min-width: 520px;
   --workspace-min-height: 280px;
   --command-bar-max-width: 1120px;

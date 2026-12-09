@@ -22,7 +22,7 @@ describe('ContextMenu', () => {
           [
             { label: 'Analyse', run },
             { label: 'Rename file', run, disabled: true },
-            { label: 'Add to collection', run },
+            { label: 'Add to playlist', run },
           ],
         ],
         returnFocus,
@@ -41,13 +41,13 @@ describe('ContextMenu', () => {
     await fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(item('Analyse'));
     await fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(item('Add to collection'));
+    expect(document.activeElement).toBe(item('Add to playlist'));
     await fireEvent.keyDown(window, { key: 'a' });
     expect(document.activeElement).toBe(item('Analyse'));
     await fireEvent.keyDown(window, { key: 'Home' });
     expect(document.activeElement).toBe(item('Preview'));
     await fireEvent.keyDown(window, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(item('Add to collection'));
+    expect(document.activeElement).toBe(item('Add to playlist'));
   });
 
   it('closes, gives focus back and then runs the action', async () => {

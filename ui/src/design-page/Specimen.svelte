@@ -52,7 +52,6 @@
     'sets',
     'mix',
     'replay',
-    'collections',
     'playlist',
     'activity',
     'settings',
@@ -401,13 +400,13 @@
         </div>
       </Card>
       <Card variant="interactive" radius="lg" waveArt waveSeed={42} selected>
-        <div class="collection-card">
-          <span class="collection-title">Peak Time</span>
+        <div class="playlist-card">
+          <span class="playlist-title">Peak Time</span>
           <span class="secondary numeric">248 tracks</span>
         </div>
       </Card>
-      <Card variant="dashed" radius="lg" ariaLabel="New collection">
-        <span class="secondary">+ New Collection</span>
+      <Card variant="dashed" radius="lg" ariaLabel="New playlist">
+        <span class="secondary">+ New Playlist</span>
       </Card>
     </div>
 
@@ -510,7 +509,7 @@
   </Panel>
 
   <Sheet bind:open={confirming} title="Replace this file?">
-    <p>first-light.mp3 becomes first-light.flac. Two collections and one set point to it.</p>
+    <p>first-light.mp3 becomes first-light.flac. Two playlists and one set point to it.</p>
     {#snippet actions()}
       <Button variant="quiet" onclick={() => (confirming = false)}>Cancel</Button>
       <Button variant="primary" onclick={() => (confirming = false)}>Replace</Button>
@@ -679,13 +678,13 @@
   }
 
   .compact-title,
-  .collection-title {
+  .playlist-title {
     font-family: var(--font-display);
     font-size: var(--text-base);
     font-weight: var(--weight-medium);
   }
 
-  .collection-card {
+  .playlist-card {
     display: grid;
     gap: var(--space-1);
     min-height: var(--thumb-md);

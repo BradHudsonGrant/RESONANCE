@@ -1,4 +1,4 @@
-use resonance_core::columns::{LayoutChange, LibraryColumn, SortColumn, TableLayout};
+use resonance_core::columns::{LayoutChange, LibraryColumn, SortColumn, SortedList, TableLayout};
 use resonance_core::library::{AudioFacts, AudioFormat, ScannedFile, TagField};
 use resonance_core::search::{FilterPill, SortDirection, TrackQuery, TrackSortField};
 use resonance_db::Database;
@@ -272,10 +272,12 @@ fn the_table_layout_persists_and_a_new_library_has_the_default() {
     });
     layout.apply(LayoutChange::SetWrap(true));
     layout.apply(LayoutChange::Sort {
+        list: SortedList::Library,
         column: SortColumn::Column(LibraryColumn::Composer),
         add: false,
     });
     layout.apply(LayoutChange::Sort {
+        list: SortedList::Library,
         column: SortColumn::Column(LibraryColumn::Tag(TagField::TrackNumber)),
         add: true,
     });

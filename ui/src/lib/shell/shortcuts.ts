@@ -46,11 +46,16 @@ const table = {
   },
   openTrack: { group: 'Library', does: 'Show the track in the inspector', keys: ['Enter'] },
   favourite: { group: 'Library', does: 'Add to or remove from favourites', keys: ['F'] },
-  addToCollection: { group: 'Library', does: 'Add to a collection', keys: ['C'] },
-  removeFromCollection: {
+  addToPlaylist: { group: 'Library', does: 'Add to a playlist', keys: ['C'] },
+  removeFromPlaylist: {
     group: 'Library',
-    does: 'Remove from the open collection',
+    does: 'Remove from the open playlist',
     keys: ['Delete', 'Backspace'],
+  },
+  movePlaylistTracks: {
+    group: 'Library',
+    does: 'Move the tracks up or down in the open playlist',
+    keys: ['Alt+Up', 'Alt+Down'],
   },
   undoLibrary: { group: 'Library', does: 'Undo the last change', keys: ['Ctrl+Z'] },
   moveItem: {

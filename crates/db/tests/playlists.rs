@@ -1,7 +1,8 @@
 use resonance_core::identity::{AssetIdentity, ContentHash};
 use resonance_core::library::{AudioFacts, AudioFormat, ScannedFile, TagField};
+use resonance_core::playlists::PlaylistMove;
 use resonance_core::search::{FilterPill, SortDirection, TrackQuery, TrackSortField};
-use resonance_db::{Database, DbError, TrackCollection};
+use resonance_db::{Database, DbError, TrackPlaylist};
 
 fn scanned(path: &str, format: AudioFormat, tags: &[(TagField, &str)]) -> ScannedFile {
     ScannedFile {
@@ -73,57 +74,57 @@ fn seed_catalogue() -> Database {
 }
 
 #[test]
-fn collection_crud_validation_and_safe_delete() {
+fn playlist_crud_validation_and_safe_delete() {
     let mut db = seed_catalogue();
     let tracks = db.tracks().expect("tracks list");
     assert_eq!(tracks.len(), 4);
 
     assert!(matches!(
-        db.create_collection("   "),
-        Err(DbError::InvalidCollectionName(_))
+        db.create_playlist("   "),
+        Err(DbError::InvalidPlaylistName(_))
     ));
     assert!(matches!(
-        db.create_collection("Warm\nUp"),
-        Err(DbError::InvalidCollectionName(_))
+        db.create_playlist("Warm\nUp"),
+        Err(DbError::InvalidPlaylistName(_))
     ));
 
     let warm = db
-        .create_collection("  Warm Up  ")
-        .expect("creates normalised collection");
+        .create_playlist("  Warm Up  ")
+        .expect("creates normalised playlist");
     assert_eq!(warm.name, "Warm Up");
     assert_eq!(warm.position, 0);
-    assert_eq!(warm.track_count, 0);
+    assert_eq!(warm.track_count(), Some(0));
 
     assert!(matches!(
-        db.create_collection("warm up"),
-        Err(DbError::DuplicateCollectionName { .. })
+        db.create_playlist("warm up"),
+        Err(DbError::DuplicatePlaylistName { .. })
     ));
 
-    let peak = db.create_collection("Peak Hour").expect("second creates");
+    let peak = db.create_playlist("Peak Hour").expect("second creates");
     assert_eq!(peak.position, 1);
 
     assert!(matches!(
-        db.rename_collection(peak.id, "WARM UP"),
-        Err(DbError::DuplicateCollectionName { .. })
+        db.rename_playlist(peak.id, "WARM UP"),
+        Err(DbError::DuplicatePlaylistName { .. })
     ));
 
     let renamed = db
-        .rename_collection(warm.id, "  warm up  ")
+        .rename_playlist(warm.id, "  warm up  ")
         .expect("casing change succeeds")
-        .expect("collection exists");
+        .expect("playlist exists");
     assert_eq!(renamed.name, "warm up");
 
-    assert_eq!(db.rename_collection(999_999, "Ghost").expect("ok"), None);
+    assert_eq!(db.rename_playlist(999_999, "Ghost").expect("ok"), None);
 
-    db.add_tracks_to_collection(warm.id, &[tracks[0].track_id, tracks[1].track_id])
+    db.add_tracks_to_playlist(warm.id, &[tracks[0].track_id, tracks[1].track_id])
         .expect("adds tracks");
-    assert!(db.delete_collection(warm.id).expect("deletes"));
-    assert!(!db.delete_collection(warm.id).expect("repeat is false"));
+    assert!(db.delete_playlist(warm.id).expect("deletes"));
+    assert!(!db.delete_playlist(warm.id).expect("repeat is false"));
 
-    assert_eq!(db.collections().expect("lists"), vec![peak]);
+    assert_eq!(db.playlists().expect("lists"), vec![peak]);
     assert_eq!(db.track_count().expect("count unchanged"), 4);
     for track in db.tracks().expect("tracks remain") {
-        assert!(track.collections.is_empty());
+        assert!(track.playlists.is_empty());
     }
 }
 
@@ -131,26 +132,26 @@ fn collection_crud_validation_and_safe_delete() {
 fn membership_order_idempotency_removal_and_row_hydration() {
     let mut db = seed_catalogue();
     let tracks = db.tracks().expect("tracks list");
-    let col_a = db.create_collection("First").expect("first creates");
-    let col_b = db.create_collection("Second").expect("second creates");
+    let col_a = db.create_playlist("First").expect("first creates");
+    let col_b = db.create_playlist("Second").expect("second creates");
 
     let t3 = tracks[2].track_id;
     let t1 = tracks[0].track_id;
     let t2 = tracks[1].track_id;
 
     let updated = db
-        .add_tracks_to_collection(col_a.id, &[t3, t1, t3, 999_999, t2, t1])
+        .add_tracks_to_playlist(col_a.id, &[t3, t1, t3, 999_999, t2, t1])
         .expect("adds tracks")
-        .expect("collection exists");
-    assert_eq!(updated.track_count, 3);
+        .expect("playlist exists");
+    assert_eq!(updated.track_count(), Some(3));
 
-    db.add_tracks_to_collection(col_b.id, &[t1])
+    db.add_tracks_to_playlist(col_b.id, &[t1])
         .expect("adds to second");
 
     let page_1 = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col_a.id),
+                playlist_id: Some(col_a.id),
                 sort: TrackSortField::Index,
                 direction: SortDirection::Asc,
                 ..TrackQuery::default()
@@ -162,7 +163,7 @@ fn membership_order_idempotency_removal_and_row_hydration() {
     let page_2 = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col_a.id),
+                playlist_id: Some(col_a.id),
                 sort: TrackSortField::Index,
                 direction: SortDirection::Asc,
                 ..TrackQuery::default()
@@ -179,13 +180,13 @@ fn membership_order_idempotency_removal_and_row_hydration() {
     assert_eq!(ids, vec![t3, t1, t2]);
 
     assert_eq!(
-        page_1[1].collections,
+        page_1[1].playlists,
         vec![
-            TrackCollection {
+            TrackPlaylist {
                 id: col_a.id,
                 name: "First".to_owned(),
             },
-            TrackCollection {
+            TrackPlaylist {
                 id: col_b.id,
                 name: "Second".to_owned(),
             },
@@ -194,19 +195,19 @@ fn membership_order_idempotency_removal_and_row_hydration() {
 
     let all_rows = db.tracks().expect("tracks() loads");
     let paged_rows = db.tracks_page(0, 10).expect("tracks_page() loads");
-    assert_eq!(all_rows[0].collections, page_1[1].collections);
-    assert_eq!(paged_rows[0].collections, page_1[1].collections);
+    assert_eq!(all_rows[0].playlists, page_1[1].playlists);
+    assert_eq!(paged_rows[0].playlists, page_1[1].playlists);
 
     let after_remove = db
-        .remove_tracks_from_collection(col_a.id, &[t1])
+        .remove_tracks_from_playlist(col_a.id, &[t1])
         .expect("removes")
         .expect("exists");
-    assert_eq!(after_remove.track_count, 2);
+    assert_eq!(after_remove.track_count(), Some(2));
 
     let remaining: Vec<i64> = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col_a.id),
+                playlist_id: Some(col_a.id),
                 sort: TrackSortField::Index,
                 direction: SortDirection::Asc,
                 ..TrackQuery::default()
@@ -221,13 +222,9 @@ fn membership_order_idempotency_removal_and_row_hydration() {
     assert_eq!(remaining, vec![t3, t2]);
     assert_eq!(db.track_count().expect("tracks untouched"), 4);
 
+    assert_eq!(db.add_tracks_to_playlist(999_999, &[t1]).expect("ok"), None);
     assert_eq!(
-        db.add_tracks_to_collection(999_999, &[t1]).expect("ok"),
-        None
-    );
-    assert_eq!(
-        db.remove_tracks_from_collection(999_999, &[t1])
-            .expect("ok"),
+        db.remove_tracks_from_playlist(999_999, &[t1]).expect("ok"),
         None
     );
 }
@@ -241,7 +238,7 @@ fn track_id_for(tracks: &[resonance_db::TrackRow], path: &str) -> i64 {
 }
 
 #[test]
-fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
+fn playlist_queries_combine_search_filters_sorts_without_temp_btree() {
     let mut db = seed_catalogue();
     let tracks = db.tracks().expect("tracks");
     let alpha = track_id_for(&tracks, "01/alpha.flac");
@@ -252,15 +249,15 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
     db.set_track_favourite(charlie, true)
         .expect("favourites charlie");
 
-    let col = db.create_collection("Bicep Box").expect("creates");
-    db.add_tracks_to_collection(col.id, &[delta, alpha, charlie, bravo])
+    let col = db.create_playlist("Bicep Box").expect("creates");
+    db.add_tracks_to_playlist(col.id, &[delta, alpha, charlie, bravo])
         .expect("adds all four");
 
     for direction in [SortDirection::Asc, SortDirection::Desc] {
         let plan = db
             .explain_track_query(
                 &TrackQuery {
-                    collection_id: Some(col.id),
+                    playlist_id: Some(col.id),
                     sort: TrackSortField::Index,
                     direction,
                     ..TrackQuery::default()
@@ -271,14 +268,14 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
             .expect("explain runs");
         assert!(
             plan.iter().all(|step| !step.contains("TEMP B-TREE")),
-            "unexpected temp b-tree for collection index sort ({direction:?}): {plan:?}"
+            "unexpected temp b-tree for playlist index sort ({direction:?}): {plan:?}"
         );
     }
 
     let desc_paths: Vec<String> = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col.id),
+                playlist_id: Some(col.id),
                 sort: TrackSortField::Index,
                 direction: SortDirection::Desc,
                 ..TrackQuery::default()
@@ -301,7 +298,7 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
     );
 
     let search_q = TrackQuery {
-        collection_id: Some(col.id),
+        playlist_id: Some(col.id),
         text: Some("bicep".to_owned()),
         filters: ["bpm 120-135", "format flac"]
             .map(|text| resonance_core::filter::parse_command(text).expect("filter reads"))
@@ -320,7 +317,7 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
     assert_eq!(searched, vec!["sub/03/charlie.flac", "01/alpha.flac"]);
 
     let fav_q = TrackQuery {
-        collection_id: Some(col.id),
+        playlist_id: Some(col.id),
         pill: FilterPill::Favourites,
         ..TrackQuery::default()
     };
@@ -329,10 +326,10 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
     assert_eq!(fav_tracks.len(), 1);
     assert_eq!(fav_tracks[0].file.path, "sub/03/charlie.flac");
 
-    let empty_col = db.create_collection("Empty").expect("empty");
+    let empty_col = db.create_playlist("Empty").expect("empty");
     assert_eq!(
         db.query_track_count(&TrackQuery {
-            collection_id: Some(empty_col.id),
+            playlist_id: Some(empty_col.id),
             ..TrackQuery::default()
         })
         .expect("count"),
@@ -341,7 +338,7 @@ fn collection_queries_combine_search_filters_sorts_without_temp_btree() {
 }
 
 #[test]
-fn exclusion_source_removal_and_external_file_moves_keep_collections_consistent() {
+fn exclusion_source_removal_and_external_file_moves_keep_playlists_consistent() {
     let mut db = seed_catalogue();
     let source = db.sources().expect("sources")[0].id;
     let tracks = db.tracks().expect("tracks");
@@ -349,19 +346,19 @@ fn exclusion_source_removal_and_external_file_moves_keep_collections_consistent(
     let t2 = track_id_for(&tracks, "02/bravo.mp3");
     let t3 = track_id_for(&tracks, "sub/03/charlie.flac");
 
-    let col = db.create_collection("Moved Set").expect("creates");
-    db.add_tracks_to_collection(col.id, &[t3, t1, t2])
+    let col = db.create_playlist("Moved Set").expect("creates");
+    db.add_tracks_to_playlist(col.id, &[t3, t1, t2])
         .expect("adds three");
-    assert_eq!(db.collections().expect("lists")[0].track_count, 3);
+    assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(3));
 
     // Excluding "sub" hides t3 without discarding its membership.
     db.update_source(source, true, true, &["sub"])
         .expect("updates excluded folder");
-    assert_eq!(db.collections().expect("lists")[0].track_count, 2);
+    assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(2));
     let visible: Vec<i64> = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col.id),
+                playlist_id: Some(col.id),
                 ..TrackQuery::default()
             },
             0,
@@ -376,11 +373,11 @@ fn exclusion_source_removal_and_external_file_moves_keep_collections_consistent(
     // Restoring "sub" returns t3 at its original position 0.
     db.update_source(source, true, true, &[""])
         .expect("clears excluded folder");
-    assert_eq!(db.collections().expect("lists")[0].track_count, 3);
+    assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(3));
     let restored: Vec<i64> = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col.id),
+                playlist_id: Some(col.id),
                 ..TrackQuery::default()
             },
             0,
@@ -445,7 +442,7 @@ fn exclusion_source_removal_and_external_file_moves_keep_collections_consistent(
     let after_moves = db
         .query_tracks_page(
             &TrackQuery {
-                collection_id: Some(col.id),
+                playlist_id: Some(col.id),
                 ..TrackQuery::default()
             },
             0,
@@ -461,9 +458,113 @@ fn exclusion_source_removal_and_external_file_moves_keep_collections_consistent(
             "09/bravo_relocated.mp3",
         ]
     );
-    assert_eq!(db.collections().expect("lists")[0].track_count, 3);
+    assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(3));
 
-    // Removing the source drops tracks and cascades collection_item entries cleanly.
+    // Removing the source drops tracks and cascades playlist_item entries cleanly.
     assert!(db.remove_source(source).expect("removes source"));
-    assert_eq!(db.collections().expect("lists")[0].track_count, 0);
+    assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(0));
+}
+
+fn positions(db: &Database, query: &TrackQuery) -> Vec<(i64, Option<u32>)> {
+    db.query_tracks_page(query, 0, 10)
+        .expect("page loads")
+        .into_iter()
+        .map(|track| (track.track_id, track.playlist_position))
+        .collect()
+}
+
+#[test]
+fn moved_tracks_keep_their_place_and_rows_say_where_they_are() {
+    let mut db = seed_catalogue();
+    let source = db.source("D:\\Club").expect("source reads");
+    let ids: Vec<i64> = db
+        .tracks()
+        .expect("tracks list")
+        .iter()
+        .map(|track| track.track_id)
+        .collect();
+    let [a, b, c, d] = ids[..] else {
+        panic!("expected 4 tracks")
+    };
+    let playlist = db.create_playlist("Warm up").expect("creates").id;
+    db.add_tracks_to_playlist(playlist, &ids).expect("adds");
+    let query = TrackQuery {
+        playlist_id: Some(playlist),
+        ..TrackQuery::default()
+    };
+
+    assert!(
+        db.move_tracks_in_playlist(playlist, &[d], PlaylistMove::Before(b))
+            .expect("moves")
+    );
+    assert_eq!(
+        positions(&db, &query),
+        [(a, Some(1)), (d, Some(2)), (b, Some(3)), (c, Some(4))]
+    );
+
+    let by_bpm = TrackQuery {
+        sort: TrackSortField::Bpm,
+        ..query.clone()
+    };
+    assert_eq!(
+        positions(&db, &by_bpm),
+        [(a, Some(1)), (b, Some(3)), (d, Some(2)), (c, Some(4))]
+    );
+    assert_eq!(
+        db.query_tracks_keeping(&query, c, 10).expect("reads").rows[3].playlist_position,
+        Some(4)
+    );
+    assert_eq!(positions(&db, &TrackQuery::default())[0], (a, None));
+
+    let hidden = db
+        .tracks()
+        .expect("tracks list")
+        .into_iter()
+        .find(|track| track.file.path.starts_with("sub/"))
+        .expect("a track in a subfolder")
+        .track_id;
+    db.update_source(source, true, true, &["sub"])
+        .expect("the folder is left out");
+    let shown: Vec<i64> = positions(&db, &query).iter().map(|(id, _)| *id).collect();
+    assert!(!shown.contains(&hidden));
+    let last = *shown.last().expect("tracks are left");
+    db.move_tracks_in_playlist(playlist, &[last], PlaylistMove::ToTop)
+        .expect("moves");
+    assert_eq!(positions(&db, &query)[0], (last, Some(1)));
+
+    assert!(
+        !db.move_tracks_in_playlist(999_999, &[a], PlaylistMove::Up)
+            .expect("no playlist")
+    );
+}
+
+#[test]
+fn a_copy_comes_after_its_playlist_with_the_same_tracks_in_order() {
+    let mut db = seed_catalogue();
+    let tracks = db.tracks().expect("tracks list");
+    let order = [tracks[2].track_id, tracks[0].track_id];
+    let first = db.create_playlist("Warm up").expect("creates").id;
+    db.add_tracks_to_playlist(first, &order).expect("adds");
+    db.create_playlist("Peak").expect("creates");
+
+    let copy = db
+        .duplicate_playlist(first)
+        .expect("copies")
+        .expect("exists");
+    let names: Vec<String> = db
+        .playlists()
+        .expect("lists")
+        .into_iter()
+        .map(|playlist| playlist.name)
+        .collect();
+    assert_eq!(names, ["Warm up", "Warm up 2", "Peak"]);
+    let query = TrackQuery {
+        playlist_id: Some(copy.id),
+        ..TrackQuery::default()
+    };
+    assert_eq!(
+        db.query_track_ids(&query, 0, None).expect("reads"),
+        order.to_vec()
+    );
+    assert_eq!(db.duplicate_playlist(999_999).expect("no playlist"), None);
 }

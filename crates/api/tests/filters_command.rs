@@ -5,7 +5,7 @@
 
 use resonance_api::Api;
 use resonance_api::command::{
-    DescribedFilter, FilterFieldKind, QuickFilters, Request, Response, SmartView, TrackPage,
+    DescribedFilter, FilterFieldKind, QuickFilters, Request, Response, TrackPage,
 };
 use resonance_api::error::ErrorCode;
 use resonance_core::library::{AudioFormat, ScannedFile, TagField};
@@ -68,16 +68,6 @@ fn bar(response: Response) -> QuickFilters {
         Response::QuickFilters(bar)
         | Response::ChangeQuickFilters(bar)
         | Response::RecordFilterUse(bar) => bar,
-        other => panic!("unexpected {other:?}"),
-    }
-}
-
-fn views(response: Response) -> Vec<SmartView> {
-    match response {
-        Response::SmartViews(views)
-        | Response::SaveSmartView(views)
-        | Response::RenameSmartView(views)
-        | Response::DeleteSmartView(views) => views,
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -303,37 +293,26 @@ fn use_pins_moves_and_the_setting_shape_the_bar() {
 }
 
 #[test]
-fn smart_views_keep_a_query_and_reject_a_repeated_name() {
+fn a_smart_playlist_keeps_a_query_and_rejects_a_repeated_name() {
     let api = library();
     let missing = parse(&api, "missing genre").term;
-    let saved = views(call(
+    let saved = match call(
         &api,
-        json!({ "command": "save_smart_view", "params": { "name": "To tag", "query": { "text": "closer", "pill": "favourites", "filters": [missing] } } }),
-    ));
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0].query.text.as_deref(), Some("closer"));
-    assert_eq!(saved[0].query.filters.as_ref().unwrap().len(), 1);
+        json!({ "command": "save_smart_playlist", "params": { "name": "To tag", "query": { "text": "closer", "pill": "favourites", "filters": [missing] } } }),
+    ) {
+        Response::SaveSmartPlaylist(playlist) => playlist,
+        other => panic!("unexpected {other:?}"),
+    };
+    let filters = saved.filters.expect("a smart playlist has filters");
+    assert_eq!(filters.text.as_deref(), Some("closer"));
+    assert_eq!(filters.filters.as_ref().unwrap().len(), 1);
+    assert_eq!((saved.track_count, saved.mirror), (None, false));
 
     let error = api
         .handle(
-            serde_json::from_value(json!({ "command": "save_smart_view", "params": { "name": "to tag", "query": {} } }))
+            serde_json::from_value(json!({ "command": "save_smart_playlist", "params": { "name": "to tag", "query": {} } }))
                 .unwrap(),
         )
         .unwrap_err();
-    assert_eq!(
-        error.message,
-        "A smart view named \"to tag\" already exists."
-    );
-
-    let id = saved[0].id;
-    let renamed = views(call(
-        &api,
-        json!({ "command": "rename_smart_view", "params": { "view_id": id, "name": "Needs genre" } }),
-    ));
-    assert_eq!(renamed[0].name, "Needs genre");
-    let gone = views(call(
-        &api,
-        json!({ "command": "delete_smart_view", "params": { "view_id": id } }),
-    ));
-    assert!(gone.is_empty());
+    assert_eq!(error.message, "A playlist named \"to tag\" already exists.");
 }

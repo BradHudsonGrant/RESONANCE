@@ -83,7 +83,7 @@
         pin
           ? { label: 'Unpin from quick filters', run: () => onchange({ kind: 'remove', term }) }
           : { label: 'Pin to quick filters', run: () => onchange({ kind: 'pin', term }) },
-        { label: 'Save as smart view', run: onsave },
+        { label: 'Save as smart playlist', run: onsave },
         ...(onsendtoprep ? [{ label: 'Send these to Prep', run: onsendtoprep }] : []),
         { label: 'Remove', run: () => onremove(index) },
       ],

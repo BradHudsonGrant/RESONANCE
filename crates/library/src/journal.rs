@@ -55,7 +55,7 @@ pub enum Step {
     },
     /// Adds the file at `path`, relative to `beside_asset_id`'s source, as a track of its own.
     AddTrack { beside_asset_id: i64, path: String },
-    /// Carries the favourite, collections and edited fields that `fold` names from the `folded`
+    /// Carries the favourite, playlists and edited fields that `fold` names from the `folded`
     /// track over to the `kept` one.
     FoldTrack {
         kept: i64,
@@ -121,14 +121,16 @@ mod fold_json {
     #[derive(Serialize, Deserialize)]
     struct Stored {
         favourite: bool,
-        collection_ids: Vec<i64>,
+        // The name journals already have.
+        #[serde(rename = "collection_ids")]
+        playlist_ids: Vec<i64>,
         edited_fields: Vec<String>,
     }
 
     pub fn serialize<S: Serializer>(fold: &Fold, serializer: S) -> Result<S::Ok, S::Error> {
         Stored {
             favourite: fold.favourite,
-            collection_ids: fold.collection_ids.clone(),
+            playlist_ids: fold.playlist_ids.clone(),
             edited_fields: fold.edited_fields.clone(),
         }
         .serialize(serializer)
@@ -138,7 +140,7 @@ mod fold_json {
         let stored = Stored::deserialize(deserializer)?;
         Ok(Fold {
             favourite: stored.favourite,
-            collection_ids: stored.collection_ids,
+            playlist_ids: stored.playlist_ids,
             edited_fields: stored.edited_fields,
         })
     }

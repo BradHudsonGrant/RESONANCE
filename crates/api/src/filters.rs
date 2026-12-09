@@ -13,13 +13,13 @@ use resonance_core::quick_filters::{
     status_filter,
 };
 use resonance_core::ready::ReadyStatus;
-use resonance_core::search::{FilterPill, TrackQuery as CoreQuery};
-use resonance_db::{Database, DbError, now_unix_ms};
+use resonance_core::search::TrackQuery as CoreQuery;
+use resonance_db::{Database, now_unix_ms};
 
 use crate::command::{
     DescribedFilter, FilterChoice, FilterCondition, FilterConditionName, FilterField,
     FilterFieldKind, FilterSummary, FilterTerm, QuickFilterChange, QuickFilters, SlashExample,
-    SmartView, TableColumnGroup, TrackFilter, TrackFilterPill, TrackQuery,
+    TableColumnGroup, TrackFilter, TrackQuery,
 };
 use crate::error::ApiError;
 use crate::{Api, core_track_query};
@@ -102,60 +102,11 @@ impl Api {
         quick_filters(&library)
     }
 
-    pub(crate) fn smart_views(&self) -> Result<Vec<SmartView>, ApiError> {
-        smart_views(&self.library())
-    }
-
-    pub(crate) fn save_smart_view(
-        &self,
-        name: &str,
-        query: TrackQuery,
-    ) -> Result<Vec<SmartView>, ApiError> {
-        let query = core_track_query(Some(query))?;
-        let mut library = self.library();
-        library
-            .create_smart_view(name, query.text.as_deref(), query.pill, &query.filters)
-            .map_err(view_error)?;
-        smart_views(&library)
-    }
-
-    pub(crate) fn rename_smart_view(
-        &self,
-        view_id: i64,
-        name: &str,
-    ) -> Result<Vec<SmartView>, ApiError> {
-        let mut library = self.library();
-        let found = library
-            .rename_smart_view(view_id, name)
-            .map_err(view_error)?;
-        if !found {
-            return Err(ApiError::bad_request("That smart view is no longer there."));
-        }
-        smart_views(&library)
-    }
-
-    pub(crate) fn delete_smart_view(&self, view_id: i64) -> Result<Vec<SmartView>, ApiError> {
-        let mut library = self.library();
-        library
-            .delete_smart_view(view_id)
-            .map_err(ApiError::library_unreadable)?;
-        smart_views(&library)
-    }
-
     fn library(&self) -> std::sync::MutexGuard<'_, Database> {
         self.core
             .library
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-fn view_error(error: DbError) -> ApiError {
-    match error {
-        DbError::InvalidCollectionName(_) | DbError::DuplicateViewName { .. } => {
-            ApiError::invalid_input(error)
-        }
-        other => ApiError::library_unreadable(other),
     }
 }
 
@@ -206,31 +157,6 @@ fn quick_filters(library: &Database) -> Result<QuickFilters, ApiError> {
         recommend: bar.recommend,
         examples,
     })
-}
-
-fn smart_views(library: &Database) -> Result<Vec<SmartView>, ApiError> {
-    let views = library
-        .smart_views()
-        .map_err(ApiError::library_unreadable)?;
-    Ok(views
-        .into_iter()
-        .map(|view| SmartView {
-            id: view.id,
-            name: view.name,
-            query: TrackQuery {
-                text: view.search,
-                pill: match view.pill {
-                    FilterPill::All => None,
-                    FilterPill::Favourites => Some(TrackFilterPill::Favourites),
-                    FilterPill::Recent => Some(TrackFilterPill::Recent),
-                    FilterPill::Analysed => Some(TrackFilterPill::Analysed),
-                    FilterPill::Unanalysed => Some(TrackFilterPill::Unanalysed),
-                },
-                filters: Some(view.terms.iter().map(api_term).collect()),
-                ..TrackQuery::default()
-            },
-        })
-        .collect())
 }
 
 /// The filters for the bar. Only a filter on Ready has its count, which comes straight from an

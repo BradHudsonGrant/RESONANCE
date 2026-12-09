@@ -454,6 +454,7 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
   "wrap": false,
   "keep_fitted": false,
   "sort": [],
+  "playlist_sort": [],
   "drop_order": [],
   "min_width_px": 40,
   "max_width_px": 640

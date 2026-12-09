@@ -2,7 +2,7 @@
 import type { TrackQuery } from "./TrackQuery";
 
 /**
- * Which files a rename covers: the selected tracks, or every track a filter or collection
+ * Which files a rename covers: the selected tracks, or every track a filter or playlist
  * shows. An empty query is the whole library.
  */
 export type RenameScope = { "kind": "tracks", track_ids: Array<number>, } | { "kind": "query", query: TrackQuery, };

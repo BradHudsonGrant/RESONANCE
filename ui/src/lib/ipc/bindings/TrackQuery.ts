@@ -8,7 +8,7 @@ export type TrackQuery = { text?: string | null, pill?: TrackFilterPill | null,
 /**
  * Filters on columns, joined by AND.
  */
-filters?: Array<FilterTerm> | null, collection_id?: number | null, missing_only?: boolean | null, sort?: TrackSortField | null, direction?: SortDirection | null, 
+filters?: Array<FilterTerm> | null, playlist_id?: number | null, missing_only?: boolean | null, sort?: TrackSortField | null, direction?: SortDirection | null, 
 /**
  * Orders tracks that tie on `sort`.
  */

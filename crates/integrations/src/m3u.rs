@@ -4,7 +4,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use resonance_core::playlist::{
+use resonance_core::m3u::{
     M3uDocument, PathChange, PlaylistTrack, normalise_path, plan_path_changes, render_m3u8,
     resolve_entry, same_path,
 };

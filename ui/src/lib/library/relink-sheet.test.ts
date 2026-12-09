@@ -20,7 +20,7 @@ function missingTrack(index = 0): LibraryTrack {
     missing_since: 1_760_000_000_000,
     ready: { status: 'missing_file', label: 'Missing file' },
     favourite: true,
-    collections: [{ id: 1, name: 'Warm Up' }],
+    playlists: [{ id: 1, name: 'Warm Up' }],
   };
 }
 

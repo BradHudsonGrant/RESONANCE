@@ -6,7 +6,6 @@ import type { FilterSummary } from '../ipc/bindings/FilterSummary';
 import type { FilterTerm } from '../ipc/bindings/FilterTerm';
 import type { QuickFilterChange } from '../ipc/bindings/QuickFilterChange';
 import type { QuickFilters } from '../ipc/bindings/QuickFilters';
-import type { SmartView } from '../ipc/bindings/SmartView';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
 
 /** What the filters need from the core. Every rule and every label comes from there. */
@@ -17,10 +16,6 @@ export interface FiltersClient {
   recordUse: (term: FilterTerm) => Promise<QuickFilters>;
   quickFilters: () => Promise<QuickFilters>;
   changeQuickFilters: (change: QuickFilterChange) => Promise<QuickFilters>;
-  smartViews: () => Promise<SmartView[]>;
-  saveView: (name: string, query: TrackQuery) => Promise<SmartView[]>;
-  renameView: (viewId: number, name: string) => Promise<SmartView[]>;
-  deleteView: (viewId: number) => Promise<SmartView[]>;
 }
 
 export function termsOf(query: TrackQuery): FilterTerm[] {
@@ -51,13 +46,12 @@ export interface QueryHolder {
   setQuery: (next: TrackQuery) => Promise<void>;
 }
 
-/** The filters on the table, the bar's quick filters and the saved smart views. */
+/** The filters on the table and the bar's quick filters. */
 export class FilterState {
   quick = $state<QuickFilters>({ pinned: [], recommended: [], recommend: true, examples: [] });
   /** How each term reads and what it matches, by the term, so a token keeps its words while
    * its count is read again. */
   #summaries = new SvelteMap<string, FilterSummary>();
-  views = $state<SmartView[]>([]);
   fields = $state<FilterField[]>([]);
 
   #client: FiltersClient | undefined;
@@ -75,13 +69,9 @@ export class FilterState {
 
   async load(): Promise<void> {
     if (!this.#client) return;
-    const [quick, views] = await Promise.all([
-      this.#client.quickFilters(),
-      this.#client.smartViews(),
-    ]);
+    const quick = await this.#client.quickFilters();
     // A core too old to know quick filters answers with nothing, and the bar stays empty.
     if (quick) this.quick = quick;
-    if (views) this.views = views;
   }
 
   /** Reads the quick filters again, whose counts follow the library. */
@@ -182,20 +172,5 @@ export class FilterState {
   parse(text: string): Promise<DescribedFilter> {
     if (!this.#client) return Promise.reject(new Error('Filters are not available.'));
     return this.#client.parse(text);
-  }
-
-  async saveView(name: string, query: TrackQuery): Promise<void> {
-    if (!this.#client) return;
-    this.views = await this.#client.saveView(name, query);
-  }
-
-  async renameView(viewId: number, name: string): Promise<void> {
-    if (!this.#client) return;
-    this.views = await this.#client.renameView(viewId, name);
-  }
-
-  async deleteView(viewId: number): Promise<void> {
-    if (!this.#client) return;
-    this.views = await this.#client.deleteView(viewId);
   }
 }

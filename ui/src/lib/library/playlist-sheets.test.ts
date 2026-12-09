@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
 import type { PlaylistMirror } from '../ipc/bindings/PlaylistMirror';
 import PlaylistExportSheet from './PlaylistExportSheet.svelte';
 import PlaylistImportSheet from './PlaylistImportSheet.svelte';
@@ -14,16 +14,17 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false;
 };
 
-const warmUp: LibraryCollection = {
+const warmUp: LibraryPlaylist = {
   id: 7,
   name: 'Warm Up',
   position: 0,
   track_count: 3,
   mirror: false,
+  filters: null,
 };
 
 const mirror: PlaylistMirror = {
-  collection: { ...warmUp, id: 8, mirror: true },
+  playlist: { ...warmUp, id: 8, mirror: true, filters: null },
   matched: 3,
   not_in_library: 0,
   skipped: 0,
@@ -89,14 +90,12 @@ describe('PlaylistImportSheet', () => {
 
 describe('PlaylistExportSheet', () => {
   it('suggests a path in the folder without a picker', async () => {
-    const exportCollection = vi.fn(() =>
-      Promise.resolve({ path: '/music/Warm Up.m3u8', tracks: 3 }),
-    );
+    const exportPlaylist = vi.fn(() => Promise.resolve({ path: '/music/Warm Up.m3u8', tracks: 3 }));
     render(PlaylistExportSheet, {
       open: true,
-      collection: warmUp,
+      playlist: warmUp,
       folder: '/music/',
-      client: { exportCollection },
+      client: { exportPlaylist },
     });
 
     const sheet = screen.getByRole('dialog', { name: 'Export as M3U' });
@@ -108,19 +107,19 @@ describe('PlaylistExportSheet', () => {
     await waitFor(() =>
       expect(within(sheet).getByRole('status').textContent).toContain('3 tracks'),
     );
-    expect(exportCollection).toHaveBeenCalledWith(7, '/music/Warm Up.m3u8');
+    expect(exportPlaylist).toHaveBeenCalledWith(7, '/music/Warm Up.m3u8');
   });
 
   it('starts the save dialog in the folder with the suggested name and saves there', async () => {
-    const exportCollection = vi.fn(() =>
+    const exportPlaylist = vi.fn(() =>
       Promise.resolve({ path: 'D:\\Sets\\Warm Up.m3u8', tracks: 3 }),
     );
     const pickPlaylistSavePath = vi.fn(() => Promise.resolve('D:\\Sets\\Warm Up.m3u8'));
     render(PlaylistExportSheet, {
       open: true,
-      collection: warmUp,
+      playlist: warmUp,
       folder: 'D:\\Music',
-      client: { exportCollection, pickPlaylistSavePath },
+      client: { exportPlaylist, pickPlaylistSavePath },
     });
 
     const sheet = screen.getByRole('dialog', { name: 'Export as M3U' });
@@ -128,20 +127,20 @@ describe('PlaylistExportSheet', () => {
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Browse…' }));
     expect(pickPlaylistSavePath).toHaveBeenCalledWith('D:\\Music', 'Warm Up.m3u8');
     await waitFor(() => expect(field.value).toBe('D:\\Sets\\Warm Up.m3u8'));
-    expect(exportCollection).not.toHaveBeenCalled();
+    expect(exportPlaylist).not.toHaveBeenCalled();
 
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(exportCollection).toHaveBeenCalledWith(7, 'D:\\Sets\\Warm Up.m3u8'));
+    await waitFor(() => expect(exportPlaylist).toHaveBeenCalledWith(7, 'D:\\Sets\\Warm Up.m3u8'));
   });
 
   it('keeps the suggested path when the save dialog is cancelled', async () => {
     const pickPlaylistSavePath = vi.fn(() => Promise.resolve(null));
     render(PlaylistExportSheet, {
       open: true,
-      collection: warmUp,
+      playlist: warmUp,
       folder: null,
       client: {
-        exportCollection: vi.fn(() => Promise.resolve({ path: 'Warm Up.m3u8', tracks: 3 })),
+        exportPlaylist: vi.fn(() => Promise.resolve({ path: 'Warm Up.m3u8', tracks: 3 })),
         pickPlaylistSavePath,
       },
     });

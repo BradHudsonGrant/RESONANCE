@@ -17,6 +17,8 @@ export interface CellLook {
 
 /** The tick box before the data columns, and the row's actions after them. */
 export const LEADING_PX = 30;
+/** The # column between them, which only a playlist has. */
+export const POSITION_PX = 48;
 export const ACTIONS_PX = 56;
 
 /** Container width below which Title and Artist narrow their floor while keeping every column. */
@@ -192,19 +194,22 @@ export function gridTemplate(
   columns: TableColumn[],
   compact: boolean,
   live: Record<string, number> = {},
+  position = false,
 ): string {
   const tracks = columns.map((column) => track(column, compact, live[column.id]));
-  return `${LEADING_PX}px ${tracks.join(' ')} ${ACTIONS_PX}px`;
+  const leading = position ? `${LEADING_PX}px ${POSITION_PX}px` : `${LEADING_PX}px`;
+  return `${leading} ${tracks.join(' ')} ${ACTIONS_PX}px`;
 }
 
 export function tableWidth(
   columns: TableColumn[],
   live: Record<string, number> = {},
   compact = false,
+  position = false,
 ): number {
   return columns.reduce(
     (sum, column) => sum + columnWidth(column, live[column.id], compact),
-    LEADING_PX + ACTIONS_PX,
+    LEADING_PX + ACTIONS_PX + (position ? POSITION_PX : 0),
   );
 }
 

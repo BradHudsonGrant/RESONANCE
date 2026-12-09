@@ -74,8 +74,8 @@
     }}
   >
     <p class="note">
-      An M3U or M3U8 playlist shows as a collection that follows the file. Resonance never changes
-      the file unless you update it after a rename or replace.
+      An M3U or M3U8 file shows as a playlist that follows it. Resonance never changes the file
+      unless you update it after a rename or replace.
     </p>
     <div class="path-row">
       <TextInput

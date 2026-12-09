@@ -1444,10 +1444,10 @@ fn itunes_mix_hint_fallback_finds_extended_mix_without_storing_apple_art() {
             json!({ "results": [{
                 "wrapperType": "track",
                 "trackId": 1001u64,
-                "collectionId": 5001u64,
+                "playlistId": 5001u64,
                 "artistName": "Some Artist",
                 "trackName": "Night Drive (Radio Edit)",
-                "collectionName": "Night Drive - Single",
+                "playlistName": "Night Drive - Single",
                 "trackTimeMillis": 195_000u64,
                 "trackViewUrl": "https://music.apple.com/album/1001",
                 "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb.jpg"
@@ -1460,10 +1460,10 @@ fn itunes_mix_hint_fallback_finds_extended_mix_without_storing_apple_art() {
             json!({ "results": [{
                 "wrapperType": "track",
                 "trackId": 1002u64,
-                "collectionId": 5001u64,
+                "playlistId": 5001u64,
                 "artistName": "Some Artist",
                 "trackName": "Night Drive (Extended Mix)",
-                "collectionName": "Night Drive - EP",
+                "playlistName": "Night Drive - EP",
                 "primaryGenreName": "House",
                 "releaseDate": "2022-04-01T07:00:00Z",
                 "trackTimeMillis": 412_000u64,

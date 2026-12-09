@@ -1,29 +1,28 @@
-//! Other DJ apps' libraries: the collections that mirror their playlists, and the path changes
+//! Other DJ apps' libraries: the playlists that mirror their playlists, and the path changes
 //! waiting to be written into them.
 
-use resonance_core::collections::normalise_collection_name;
 use resonance_core::journal::OperationState;
-use resonance_core::playlist::{PlaylistTrack, normalise_path, path_inside, same_path};
+use resonance_core::m3u::{PlaylistTrack, normalise_path, path_inside, same_path};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::operations::set_operation_state;
-use crate::{CollectionSummary, Database, DbError, search};
+use crate::{Database, DbError, PlaylistSummary, playlists, search};
 
-/// A library the user set up, with the collection that mirrors it.
+/// A library the user set up, with the playlist that mirrors it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredExternalLibrary {
     pub id: i64,
     pub kind: String,
     pub location: String,
-    pub collection_id: Option<i64>,
+    pub playlist_id: Option<i64>,
     pub read_ns: i64,
 }
 
 /// What reading a playlist into its mirror found.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MirrorReport {
     pub library: StoredExternalLibrary,
-    pub collection: CollectionSummary,
+    pub playlist: PlaylistSummary,
     /// Entries that matched a track in the library.
     pub matched: u32,
     /// Entries naming files the library does not hold.
@@ -56,14 +55,14 @@ fn stored_library(row: &Row<'_>) -> rusqlite::Result<StoredExternalLibrary> {
         id: row.get(0)?,
         kind: row.get(1)?,
         location: row.get(2)?,
-        collection_id: row.get(3)?,
+        playlist_id: row.get(3)?,
         read_ns: row.get(4)?,
     })
 }
 
 const SELECT_LIBRARY: &str = "SELECT l.id, l.kind, l.location, c.id, l.read_ns
     FROM external_library l
-    LEFT JOIN collection c ON c.external_library_id = l.id";
+    LEFT JOIN playlist c ON c.external_library_id = l.id";
 
 /// The full path of an asset, with forward slashes.
 pub(crate) fn asset_full_path(
@@ -97,8 +96,8 @@ pub(crate) fn queue_path_change(
     }
     let libraries: Vec<i64> = tx
         .prepare_cached(
-            "SELECT c.external_library_id FROM collection c
-             JOIN collection_item ci ON ci.collection_id = c.id
+            "SELECT c.external_library_id FROM playlist c
+             JOIN playlist_item ci ON ci.playlist_id = c.id
              WHERE ci.track_id = ?1 AND c.external_library_id IS NOT NULL",
         )?
         .query_map([track_id], |row| row.get(0))?
@@ -135,18 +134,6 @@ pub(crate) fn queue_path_change(
         }
     }
     Ok(())
-}
-
-/// Whether the collection mirrors another app's playlist, which only that playlist changes.
-pub(crate) fn is_mirror(connection: &Connection, collection_id: i64) -> Result<bool, DbError> {
-    Ok(connection
-        .query_row(
-            "SELECT external_library_id IS NOT NULL FROM collection WHERE id = ?1",
-            [collection_id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(false))
 }
 
 /// The track a playlist entry names: a file in a source, or a file the library waits to be
@@ -191,27 +178,6 @@ fn track_for_entry(
         .map(|(track_id, _)| *track_id))
 }
 
-/// `base`, or `base 2`, `base 3` and on, whichever no collection has yet.
-fn free_collection_name(tx: &Transaction<'_>, base: &str) -> Result<String, DbError> {
-    let base = normalise_collection_name(base).unwrap_or_else(|_| "Playlist".to_owned());
-    let mut name = base.clone();
-    let mut number = 2;
-    loop {
-        let taken: Option<i64> = tx
-            .query_row(
-                "SELECT id FROM collection WHERE name = ?1",
-                [&name],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if taken.is_none() {
-            return Ok(name);
-        }
-        name = format!("{base} {number}");
-        number += 1;
-    }
-}
-
 impl Database {
     pub fn external_libraries(&self) -> Result<Vec<StoredExternalLibrary>, DbError> {
         let mut statement = self
@@ -234,22 +200,22 @@ impl Database {
             .optional()?)
     }
 
-    /// The library a mirror collection follows.
-    pub fn external_library_of_collection(
+    /// The library a mirror playlist follows.
+    pub fn external_library_of_playlist(
         &self,
-        collection_id: i64,
+        playlist_id: i64,
     ) -> Result<Option<StoredExternalLibrary>, DbError> {
         Ok(self
             .connection
             .query_row(
                 &format!("{SELECT_LIBRARY} WHERE c.id = ?1"),
-                [collection_id],
+                [playlist_id],
                 stored_library,
             )
             .optional()?)
     }
 
-    /// Sets up the library at `location`, or reads it again, and makes its mirror collection
+    /// Sets up the library at `location`, or reads it again, and makes its mirror playlist
     /// hold the tracks its entries name, in their order. `entries` are full paths.
     pub fn mirror_external_library(
         &mut self,
@@ -286,18 +252,18 @@ impl Database {
         };
         let mirror: Option<i64> = tx
             .query_row(
-                "SELECT id FROM collection WHERE external_library_id = ?1",
+                "SELECT id FROM playlist WHERE external_library_id = ?1",
                 [library_id],
                 |row| row.get(0),
             )
             .optional()?;
-        let collection_id = match mirror {
+        let playlist_id = match mirror {
             Some(id) => id,
             None => {
-                let name = free_collection_name(&tx, name)?;
+                let name = playlists::free_name(&tx, name)?;
                 tx.execute(
-                    "INSERT INTO collection (name, position, created_ns, external_library_id)
-                     VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM collection),
+                    "INSERT INTO playlist (name, position, created_ns, external_library_id)
+                     VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist),
                          ?2, ?3)",
                     params![name, now, library_id],
                 )?;
@@ -317,8 +283,8 @@ impl Database {
             .query_map([library_id], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;
         tx.execute(
-            "DELETE FROM collection_item WHERE collection_id = ?1",
-            [collection_id],
+            "DELETE FROM playlist_item WHERE playlist_id = ?1",
+            [playlist_id],
         )?;
         let mut matched = 0;
         let mut not_in_library = 0;
@@ -328,10 +294,10 @@ impl Database {
                 Some(track_id) => {
                     matched += 1;
                     let added = tx.execute(
-                        "INSERT OR IGNORE INTO collection_item
-                             (collection_id, track_id, position, added_ns)
+                        "INSERT OR IGNORE INTO playlist_item
+                             (playlist_id, track_id, position, added_ns)
                          VALUES (?1, ?2, ?3, ?4)",
-                        params![collection_id, track_id, position, now],
+                        params![playlist_id, track_id, position, now],
                     )?;
                     position += i64::try_from(added).unwrap_or(0);
                 }
@@ -342,12 +308,12 @@ impl Database {
         let library = self
             .external_library(library_id)?
             .ok_or(DbError::Sqlite(rusqlite::Error::QueryReturnedNoRows))?;
-        let collection = self
-            .collection(collection_id)?
+        let playlist = self
+            .playlist(playlist_id)?
             .ok_or(DbError::Sqlite(rusqlite::Error::QueryReturnedNoRows))?;
         Ok(MirrorReport {
             library,
-            collection,
+            playlist,
             matched,
             not_in_library,
         })
@@ -481,20 +447,20 @@ impl Database {
         Ok(())
     }
 
-    /// A collection's tracks in order, as a new playlist names them: each track's primary file.
-    pub fn playlist_tracks(&self, collection_id: i64) -> Result<Vec<PlaylistTrack>, DbError> {
+    /// A playlist's tracks in order, as a new playlist names them: each track's primary file.
+    pub fn playlist_tracks(&self, playlist_id: i64) -> Result<Vec<PlaylistTrack>, DbError> {
         let mut statement = self.connection.prepare(
             "SELECT source.folder, asset.path, asset.sort_artist, asset.sort_title,
                  asset.duration_ms
-             FROM collection_item ci
+             FROM playlist_item ci
              JOIN asset ON asset.track_id = ci.track_id AND asset.is_primary = 1
                  AND asset.included = 1
              JOIN source ON source.id = asset.source_id
-             WHERE ci.collection_id = ?1
+             WHERE ci.playlist_id = ?1
              ORDER BY ci.position, ci.track_id",
         )?;
         let rows = statement
-            .query_map([collection_id], |row| {
+            .query_map([playlist_id], |row| {
                 let folder: String = row.get(0)?;
                 let path: String = row.get(1)?;
                 let artist: Option<String> = row.get(2)?;

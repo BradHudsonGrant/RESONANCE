@@ -997,7 +997,7 @@ impl Database {
 
     /// Repoints `track_id`'s primary asset to `(target_source, file.path)` with freshly computed
     /// `identity`, merging and deleting any duplicate `asset`/`track` row at that path while
-    /// keeping `track_id`, `favourite` and `collection_item` memberships intact.
+    /// keeping `track_id`, `favourite` and `playlist_item` memberships intact.
     pub fn apply_track_relink(
         &mut self,
         track_id: i64,

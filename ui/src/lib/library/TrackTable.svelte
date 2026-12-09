@@ -15,15 +15,16 @@
   import { artworkUrl } from '../ipc/artwork';
   import type { FilterField } from '../ipc/bindings/FilterField';
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
+  import type { PlaylistPlace } from '../ipc/bindings/PlaylistPlace';
   import type { RenameScope } from '../ipc/bindings/RenameScope';
   import type { TableColumn } from '../ipc/bindings/TableColumn';
   import type { TableLayoutChange } from '../ipc/bindings/TableLayoutChange';
   import { fetchOverviews } from '../ipc/waveforms';
   import Waveform from '../mix/Waveform.svelte';
   import { pressed } from '../shell/shortcuts';
-  import CollectionMenu from './CollectionMenu.svelte';
+  import PlaylistMenu from './PlaylistMenu.svelte';
   import ColumnMenu from './ColumnMenu.svelte';
   import {
     cellFilters,
@@ -33,11 +34,14 @@
     fitColumns,
     gridTemplate,
     meterLevel,
+    POSITION_PX,
     tableWidth,
   } from './columns';
   import { TrackOverviews } from './overviews.svelte';
+  import { holdsOwnTracks, inOwnOrder } from './playlists';
   import { RowHeights } from './row-heights';
   import { TableLayoutState } from './table-layout.svelte';
+  import { scrollAtEdge, trackDrag } from './track-drag.svelte';
   import { trackMenu, trackMenuLabel } from './track-menu';
   import type { TrackPages } from './track-pages.svelte';
   import { TrackSelection } from './track-selection.svelte';
@@ -50,8 +54,8 @@
     selected?: number | null;
     previewTrackId?: number | null;
     previewPlaying?: boolean;
-    collections?: LibraryCollection[];
-    activeCollection?: LibraryCollection | null;
+    playlists?: LibraryPlaylist[];
+    activePlaylist?: LibraryPlaylist | null;
     /** Enter or a double click on a row. */
     onopen?: () => void;
     onpreview?: (track: LibraryTrack) => void;
@@ -68,9 +72,11 @@
     ontogglefavourite?: (track: LibraryTrack) => void;
     /** The columns, widths, wrap and sort, kept by the core. */
     layout?: TableLayoutState;
-    onaddtocollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    onremovefromcollection?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    oncreatecollectionandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    onaddtoplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    onremovefromplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    oncreateplaylistandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
+    /** Changes where tracks are in the open playlist. */
+    onmoveinplaylist?: (trackIds: number[], to: PlaylistPlace) => void;
     onanalyse?: (trackIds: number[]) => void;
     onbatchtag?: (trackIds: number[]) => void;
     /** Only the desktop app can open the file manager. */
@@ -96,8 +102,8 @@
     selected = $bindable(null),
     previewTrackId = null,
     previewPlaying = false,
-    collections = [],
-    activeCollection = null,
+    playlists = [],
+    activePlaylist = null,
     onopen,
     onpreview,
     onplay,
@@ -109,9 +115,10 @@
     onidentifyonline,
     ontogglefavourite,
     layout = new TableLayoutState(),
-    onaddtocollection,
-    onremovefromcollection,
-    oncreatecollectionandadd,
+    onaddtoplaylist,
+    onremovefromplaylist,
+    oncreateplaylistandadd,
+    onmoveinplaylist,
     onanalyse,
     onbatchtag,
     onshowinfolder,
@@ -163,9 +170,9 @@
   let overscan = $state(0);
   let rowCap = $state(untrack(() => (progressiveStartup ? 0 : Infinity)));
 
-  let collectionsOpen = $state(false);
-  let collectionsAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
-  let collectionsOpener = $state.raw<HTMLElement | null>(null);
+  let playlistsOpen = $state(false);
+  let playlistsAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
+  let playlistsOpener = $state.raw<HTMLElement | null>(null);
   let menuTrackIds = $state.raw<number[]>([]);
 
   const someChecked = $derived(selection.size > 0);
@@ -178,14 +185,20 @@
 
   // A column being dragged wider or narrower, drawn at once and saved when the pointer lifts.
   let liveWidths = $state<Record<string, number>>({});
-  const fit = $derived(fitColumns(layout.current, viewportWidth, liveWidths));
+  const inPlaylist = $derived(pages.query.playlist_id != null);
+  const canReorder = $derived(
+    onmoveinplaylist !== undefined && holdsOwnTracks(activePlaylist) && inOwnOrder(pages.query),
+  );
+  const fit = $derived(
+    fitColumns(layout.current, viewportWidth - (inPlaylist ? POSITION_PX : 0), liveWidths),
+  );
   const shownColumns = $derived(fit.shown);
   const wrap = $derived(layout.current.wrap);
   // What is playing shows on the artwork. Without that column the title carries it.
   const showsArtwork = $derived(shownColumns.some((column) => column.id === 'artwork'));
-  const columnsTemplate = $derived(gridTemplate(shownColumns, false, liveWidths));
-  const compactTemplate = $derived(gridTemplate(shownColumns, true, liveWidths));
-  const minWidth = $derived(`${tableWidth(shownColumns, liveWidths, true)}px`);
+  const columnsTemplate = $derived(gridTemplate(shownColumns, false, liveWidths, inPlaylist));
+  const compactTemplate = $derived(gridTemplate(shownColumns, true, liveWidths, inPlaylist));
+  const minWidth = $derived(`${tableWidth(shownColumns, liveWidths, true, inPlaylist)}px`);
 
   // Wrapped rows are as tall as their text, so their tops come from measured heights. Unwrapped
   // rows are all one height and need none of this.
@@ -425,13 +438,13 @@
     }
   });
 
-  let lastCollectionId = untrack(() => pages.query.collection_id ?? null);
+  let lastPlaylistId = untrack(() => pages.query.playlist_id ?? null);
   $effect(() => {
-    const nextCollection = pages.query.collection_id ?? null;
-    if (nextCollection !== lastCollectionId) {
-      lastCollectionId = nextCollection;
+    const nextPlaylist = pages.query.playlist_id ?? null;
+    if (nextPlaylist !== lastPlaylistId) {
+      lastPlaylistId = nextPlaylist;
       menu = null;
-      collectionsOpen = false;
+      playlistsOpen = false;
     }
   });
 
@@ -467,8 +480,11 @@
   });
 
   function sortOf(id: string): { order: number; direction: 'asc' | 'desc' } | null {
-    const at = layout.current.sort.findIndex((key) => key.column === id);
-    return at < 0 ? null : { order: at, direction: layout.current.sort[at]!.direction };
+    const sort = inPlaylist ? layout.current.playlist_sort : layout.current.sort;
+    // A playlist with no sort is in its own order, which is what # shows.
+    if (id === 'index' && sort.length === 0) return { order: 0, direction: 'asc' };
+    const at = sort.findIndex((key) => key.column === id);
+    return at < 0 ? null : { order: at, direction: sort[at]!.direction };
   }
 
   function headerSort(id: string): 'ascending' | 'descending' | 'none' {
@@ -493,7 +509,12 @@
       suppressClick = false;
       return;
     }
-    void changeLayout({ kind: 'sort', column: id, add: event.shiftKey });
+    void changeLayout({
+      kind: 'sort',
+      column: id,
+      add: event.shiftKey,
+      in_playlist: inPlaylist,
+    });
   }
 
   function moveBy(id: string, delta: number) {
@@ -675,7 +696,7 @@
   let columnMenuFilter = $state<FilterField | null>(null);
 
   let menu = $state.raw<{ label: string; groups: MenuItem[][]; opener?: HTMLElement } | null>(null);
-  // Where the last menu opened, so the collections open in the same place.
+  // Where the last menu opened, so the playlists open in the same place.
   let menuAt = $state.raw<{ anchor: MenuAnchor; align: 'start' | 'end' }>();
 
   /** The menu for `track`, or for the ticked tracks when it is one of them. */
@@ -697,17 +718,18 @@
           {
             trackIds,
             loaded,
-            activeCollection,
+            activePlaylist,
             previewing: previewPlaying && previewTrackId === track.id,
           },
           {
             preview: onpreview,
-            addToCollection: onaddtocollection
-              ? (ids) => openCollections(ids, at.anchor, { align: at.align })
+            addToPlaylist: onaddtoplaylist
+              ? (ids) => openPlaylists(ids, at.anchor, { align: at.align })
               : undefined,
-            removeFromCollection: onremovefromcollection
-              ? (collectionId, ids) => void removeTracksFromCollection(collectionId, ids)
+            removeFromPlaylist: onremovefromplaylist
+              ? (playlistId, ids) => void removeTracksFromPlaylist(playlistId, ids)
               : undefined,
+            moveInPlaylist: canReorder ? onmoveinplaylist : undefined,
             toggleFavourite: ontogglefavourite,
             lookUpTags: onidentifyonline,
             openInPrep: onopeninprep,
@@ -886,16 +908,16 @@
     gridEl?.focus();
   }
 
-  export function addSelectionToCollection(anchor: HTMLElement) {
-    if (collectionsOpen) collectionsOpen = false;
+  export function addSelectionToPlaylist(anchor: HTMLElement) {
+    if (playlistsOpen) playlistsOpen = false;
     else {
-      openCollections(selection.ids(), anchor.getBoundingClientRect(), { opener: anchor });
+      openPlaylists(selection.ids(), anchor.getBoundingClientRect(), { opener: anchor });
     }
   }
 
-  export function removeSelectionFromCollection() {
-    if (activeCollection && !activeCollection.mirror) {
-      void removeTracksFromCollection(activeCollection.id, selection.ids());
+  export function removeSelectionFromPlaylist() {
+    if (activePlaylist && holdsOwnTracks(activePlaylist)) {
+      void removeTracksFromPlaylist(activePlaylist.id, selection.ids());
     }
   }
 
@@ -978,21 +1000,21 @@
     }
   }
 
-  function openCollections(
+  function openPlaylists(
     trackIds: number[],
     anchor: MenuAnchor,
     { align = 'end', opener }: { align?: 'start' | 'end'; opener?: HTMLElement } = {},
   ) {
     if (trackIds.length === 0) return;
     menuTrackIds = trackIds;
-    collectionsAt = { anchor, align };
-    collectionsOpener = opener ?? null;
-    collectionsOpen = true;
+    playlistsAt = { anchor, align };
+    playlistsOpener = opener ?? null;
+    playlistsOpen = true;
   }
 
-  async function removeTracksFromCollection(collectionId: number, trackIds: number[]) {
-    await onremovefromcollection?.(collectionId, trackIds);
-    if (activeCollection?.id === collectionId) {
+  async function removeTracksFromPlaylist(playlistId: number, trackIds: number[]) {
+    await onremovefromplaylist?.(playlistId, trackIds);
+    if (activePlaylist?.id === playlistId) {
       selection.remove(trackIds);
     }
   }
@@ -1010,7 +1032,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (menu || collectionsOpen || columnMenuOpen) return;
+    if (menu || playlistsOpen || columnMenuOpen) return;
     if (event.target instanceof HTMLElement && event.target.closest('.head')) return;
     const at = selected ?? -1;
     const moves = {
@@ -1024,12 +1046,17 @@
       End: pages.total - 1,
     };
     const extending = pressed(event, 'extendSelection');
+    const shift = pressed(event, 'movePlaylistTracks');
     const move = extending ?? pressed(event, 'moveInTable') ?? pressed(event, 'jumpInTable');
     if (move) {
       event.preventDefault();
       const to = moves[move];
       if (extending) void selection.selectRange(selected ?? 0, to);
       moveTo(to);
+    } else if (shift && holdsOwnTracks(activePlaylist)) {
+      const targets = targetsForAction();
+      event.preventDefault();
+      if (targets.length > 0) onmoveinplaylist?.(targets, shift === 'Alt+Up' ? 'up' : 'down');
     } else if (pressed(event, 'openTrack') && selected !== null) {
       event.preventDefault();
       onopen?.();
@@ -1045,7 +1072,7 @@
         event.preventDefault();
         ontogglefavourite(track);
       }
-    } else if (pressed(event, 'addToCollection')) {
+    } else if (pressed(event, 'addToPlaylist')) {
       const targets = targetsForAction();
       if (targets.length > 0) {
         event.preventDefault();
@@ -1053,23 +1080,128 @@
           (selected !== null ? document.getElementById(`${id}-row-${selected}`) : null) ??
           gridEl ??
           null;
-        if (anchor) openCollections(targets, anchor.getBoundingClientRect());
+        if (anchor) openPlaylists(targets, anchor.getBoundingClientRect());
       }
     } else if (
-      pressed(event, 'removeFromCollection') &&
-      activeCollection != null &&
-      !activeCollection.mirror
+      pressed(event, 'removeFromPlaylist') &&
+      activePlaylist != null &&
+      holdsOwnTracks(activePlaylist)
     ) {
       const targets = targetsForAction();
       if (targets.length > 0) {
         event.preventDefault();
-        void removeTracksFromCollection(activeCollection.id, targets);
+        void removeTracksFromPlaylist(activePlaylist.id, targets);
       }
     } else if (pressed(event, 'clearTicks') && (selection.size > 0 || selected !== null)) {
       event.preventDefault();
       deselectAll();
     }
   }
+
+  /** The row dragged tracks would go in front of, or the row count for the end. */
+  let dropAt = $state<number | null>(null);
+
+  function rowUnder(x: number, y: number): number | null {
+    if (!canReorder || !viewport) return null;
+    const { left, right, top, bottom } = viewport.getBoundingClientRect();
+    if (x < left || x > right || y < top + headHeight || y > bottom) return null;
+    const offset = y - top - headHeight + viewport.scrollTop;
+    const index = wrap ? heights.indexAt(offset) : Math.floor(offset / rowHeight);
+    if (index >= pages.total) return pages.total;
+    const height = wrap ? heights.heightOf(index) : rowHeight;
+    return offset < rowTop(index) + height / 2 ? index : index + 1;
+  }
+
+  function dropTracks(trackIds: number[]) {
+    if (trackDrag.overPlaylist !== null) {
+      void onaddtoplaylist?.(trackDrag.overPlaylist, trackIds);
+      return;
+    }
+    if (dropAt === null) return;
+    const next = pages.track(dropAt);
+    if (next) onmoveinplaylist?.(trackIds, { before: next.id });
+    else if (dropAt >= pages.total) onmoveinplaylist?.(trackIds, 'bottom');
+  }
+
+  /**
+   * Drags a row, or the ticked rows when it is one of them, onto a playlist in the sidebar or to
+   * another place in the open one. It follows the pointer itself, because the desktop window takes
+   * the browser's own drag and drop for files.
+   */
+  function startRowDrag(event: PointerEvent) {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (!onaddtoplaylist || !(event.target instanceof Element)) return;
+    const row = event.target.closest('[role="row"]');
+    const index = Number(row?.getAttribute('aria-rowindex')) - 2;
+    const track = row ? pages.track(index) : undefined;
+    if (!track) return;
+    const { clientX: startX, clientY: startY } = event;
+    let trackIds: number[] = [];
+    let frame = 0;
+
+    const follow = () => {
+      scrollAtEdge(trackDrag.x, trackDrag.y);
+      trackDrag.move(trackDrag.x, trackDrag.y);
+      dropAt = trackDrag.overPlaylist === null ? rowUnder(trackDrag.x, trackDrag.y) : null;
+      frame = requestAnimationFrame(follow);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointercancel', abandon);
+      window.removeEventListener('blur', abandon);
+      window.removeEventListener('keydown', onKey, true);
+      trackDrag.end();
+      dropAt = null;
+      stopDrag = undefined;
+    };
+    // Nothing says when the button comes up after these, so the next release is another click's.
+    const abandon = () => {
+      window.removeEventListener('pointerup', onUp);
+      stop();
+    };
+    const onMove = (move: PointerEvent) => {
+      if (trackIds.length === 0) {
+        if (Math.hypot(move.clientX - startX, move.clientY - startY) < 4) return;
+        trackIds = targetsForAction(track);
+        if (trackIds.length === 0) return;
+        if (!selection.has(track.id)) select(index);
+        trackDrag.label =
+          trackIds.length === 1 ? track.title : `${trackIds.length.toLocaleString('en-GB')} tracks`;
+        trackDrag.move(move.clientX, move.clientY);
+        frame = requestAnimationFrame(follow);
+      }
+      trackDrag.move(move.clientX, move.clientY);
+    };
+    const onKey = (key: KeyboardEvent) => {
+      if (!pressed(key, 'clearTicks') || trackIds.length === 0) return;
+      key.preventDefault();
+      key.stopPropagation();
+      stop();
+    };
+    const onUp = () => {
+      if (trackIds.length > 0) {
+        // The release also makes a click, which would open or deselect what is under it.
+        const swallow = (click: MouseEvent) => {
+          click.preventDefault();
+          click.stopPropagation();
+        };
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, true));
+        if (trackDrag.label !== null) dropTracks(trackIds);
+      }
+      stop();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+    window.addEventListener('pointercancel', abandon);
+    window.addEventListener('blur', abandon);
+    window.addEventListener('keydown', onKey, true);
+    stopDrag = abandon;
+  }
+
+  let stopDrag: (() => void) | undefined;
+  $effect(() => () => stopDrag?.());
 
   function typing(target: EventTarget | null): boolean {
     return (
@@ -1081,7 +1213,7 @@
   function onWindowKeyDown(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
-      collectionsOpen ||
+      playlistsOpen ||
       document.querySelector('dialog[open], [role="menu"]')
     ) {
       return;
@@ -1111,7 +1243,12 @@
       const key = pressed(event, 'sortColumn');
       if (key) {
         event.preventDefault();
-        void changeLayout({ kind: 'sort', column: id, add: key === 'Shift+Enter' });
+        void changeLayout({
+          kind: 'sort',
+          column: id,
+          add: key === 'Shift+Enter',
+          in_playlist: inPlaylist,
+        });
       } else if (column) {
         onHeaderKey(event, column);
       }
@@ -1152,7 +1289,13 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="viewport" bind:this={viewport} onclick={onViewportClick} onscroll={scrolled}>
+  <div
+    class="viewport"
+    bind:this={viewport}
+    data-drop-scroll={canReorder ? '' : undefined}
+    onclick={onViewportClick}
+    onscroll={scrolled}
+  >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="head" role="rowgroup" bind:this={head} oncontextmenu={openColumnMenuAt}>
       <TableRow header aria-rowindex={1} style="grid-template-columns: var(--active-columns)">
@@ -1173,6 +1316,11 @@
             {/if}
           </button>
         </TableCell>
+        {#if inPlaylist}
+          <TableCell header numeric ariaSort={headerSort('index')}>
+            {@render sortButton('index', '#', true)}
+          </TableCell>
+        {/if}
         {#each shownColumns as column (column.id)}
           <TableCell
             header
@@ -1248,7 +1396,7 @@
         <span class="drop-line" style:left="{drag.line}px" aria-hidden="true"></span>
       {/if}
     </div>
-    <div class="body" role="rowgroup" style:height="{bodyHeight}px">
+    <div class="body" role="rowgroup" style:height="{bodyHeight}px" onpointerdown={startRowDrag}>
       <div
         class="rows"
         bind:this={rowsEl}
@@ -1307,6 +1455,11 @@
                 {/if}
               </button>
             </TableCell>
+            {#if inPlaylist}
+              <TableCell numeric size="sm" tone="secondary">
+                {track?.playlist_position?.toLocaleString('en-GB') ?? ''}
+              </TableCell>
+            {/if}
             {#each shownColumns as column (column.id)}
               {#if column.id === 'waveform'}
                 <TableCell compact>
@@ -1501,6 +1654,10 @@
           </TableRow>
         {/each}
       </div>
+      {#if dropAt !== null}
+        <span class="drop-row" style:top="{Math.max(0, rowTop(dropAt) - 2)}px" aria-hidden="true"
+        ></span>
+      {/if}
     </div>
   </div>
 </div>
@@ -1535,20 +1692,20 @@
   onclose={() => (menu = null)}
 />
 
-<CollectionMenu
-  open={collectionsOpen}
-  anchor={collectionsAt?.anchor ?? null}
-  align={collectionsAt?.align}
-  {collections}
+<PlaylistMenu
+  open={playlistsOpen}
+  anchor={playlistsAt?.anchor ?? null}
+  align={playlistsAt?.align}
+  {playlists}
   trackIds={menuTrackIds}
   loadedTracks={menuTracks}
-  {activeCollection}
-  returnFocus={collectionsOpener ?? gridEl}
-  opener={collectionsOpener}
-  onAdd={onaddtocollection}
-  onRemove={removeTracksFromCollection}
-  onCreateAndAdd={oncreatecollectionandadd}
-  onClose={() => (collectionsOpen = false)}
+  {activePlaylist}
+  returnFocus={playlistsOpener ?? gridEl}
+  opener={playlistsOpener}
+  onAdd={onaddtoplaylist}
+  onRemove={removeTracksFromPlaylist}
+  onCreateAndAdd={oncreateplaylistandadd}
+  onClose={() => (playlistsOpen = false)}
 />
 
 <style>
@@ -1598,6 +1755,7 @@
 
   /* What changes as the table scrolls is laid out and painted inside here alone. */
   .body {
+    position: relative;
     overflow: hidden;
     contain: strict;
   }
@@ -1884,6 +2042,15 @@
     pointer-events: none;
   }
 
+  .drop-row {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: var(--selection-bar-width);
+    background: var(--color-text);
+    pointer-events: none;
+  }
+
   .head-actions {
     display: inline-flex;
     align-items: center;
@@ -2058,7 +2225,8 @@
   }
 
   @media (forced-colors: active) {
-    .drop-line {
+    .drop-line,
+    .drop-row {
       background: CanvasText;
     }
 

@@ -2,7 +2,7 @@
 
 /**
  * One active filter term as the bar shows it. `count` is the tracks it keeps on its own inside
- * the search, pill and collection, and is absent when it is the only filter, whose count is the
+ * the search, pill and playlist, and is absent when it is the only filter, whose count is the
  * page's total.
  */
 export type FilterSummary = { label: string, key: string, count: number | null, };

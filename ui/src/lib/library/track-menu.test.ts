@@ -6,8 +6,9 @@ import { artistsAndTitles, trackMenu, type TrackMenuActions } from './track-menu
 function everyAction(): Required<TrackMenuActions> {
   return {
     preview: vi.fn(),
-    addToCollection: vi.fn(),
-    removeFromCollection: vi.fn(),
+    addToPlaylist: vi.fn(),
+    removeFromPlaylist: vi.fn(),
+    moveInPlaylist: vi.fn(),
     toggleFavourite: vi.fn(),
     lookUpTags: vi.fn(),
     openInPrep: vi.fn(),
@@ -30,7 +31,7 @@ describe('trackMenu', () => {
     expect(labels(trackMenu(one, everyAction()))).toEqual(
       expect.arrayContaining([
         'Preview',
-        'Add to collection',
+        'Add to playlist',
         'Look up tags',
         'Analyse',
         'Edit tags',
@@ -46,7 +47,11 @@ describe('trackMenu', () => {
     const actions = everyAction();
     const groups = trackMenu({ trackIds: [1, 2, 3], loaded: [fakeTrack(0)] }, actions);
     expect(labels(groups)).toEqual([
-      'Add 3 tracks to collection',
+      'Add 3 tracks to playlist',
+      'Move up',
+      'Move down',
+      'Move to top',
+      'Move to bottom',
       'Look up tags for 3 tracks',
       'Open 3 tracks in Prep',
       'Analyse 3 tracks',
@@ -59,6 +64,11 @@ describe('trackMenu', () => {
       .find(({ label }) => label === 'Analyse 3 tracks')
       ?.run();
     expect(actions.analyse).toHaveBeenCalledWith([1, 2, 3]);
+    groups
+      .flat()
+      .find(({ label }) => label === 'Move to top')
+      ?.run();
+    expect(actions.moveInPlaylist).toHaveBeenCalledWith([1, 2, 3], 'top');
   });
 
   it('offers Relink for a missing file and leaves it out of work that reads files', () => {

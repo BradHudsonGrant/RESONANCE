@@ -2,7 +2,7 @@ use std::sync::PoisonError;
 
 use resonance_core::columns::{
     ColumnGroup, LayoutChange, LibraryColumn, MAX_COLUMN_WIDTH_PX, MIN_COLUMN_WIDTH_PX, SortColumn,
-    TableLayout,
+    SortKey, SortedList, TableLayout,
 };
 use resonance_core::library::TagField;
 use resonance_core::search::{SortDirection as CoreSortDirection, TrackSortField as CoreField};
@@ -78,7 +78,16 @@ fn core_change(change: TableLayoutChange) -> Result<LayoutChange, ApiError> {
         ),
         TableLayoutChange::SetKeepFitted { keep } => LayoutChange::SetKeepFitted(keep),
         TableLayoutChange::SetWrap { wrap } => LayoutChange::SetWrap(wrap),
-        TableLayoutChange::Sort { column: id, add } => LayoutChange::Sort {
+        TableLayoutChange::Sort {
+            column: id,
+            add,
+            in_playlist,
+        } => LayoutChange::Sort {
+            list: if in_playlist {
+                SortedList::Playlist
+            } else {
+                SortedList::Library
+            },
             column: SortColumn::from_id(&id).ok_or_else(|| {
                 ApiError::bad_request(format!("The table cannot sort by \"{id}\"."))
             })?,
@@ -138,17 +147,8 @@ fn describe(layout: &TableLayout, tags: Vec<TagField>) -> LibraryTableLayout {
         available: offered.into_iter().map(entry).collect(),
         wrap: layout.wrap,
         keep_fitted: layout.keep_fitted,
-        sort: layout
-            .sort
-            .iter()
-            .filter_map(|key| {
-                key.column.sort_field().map(|field| TableSortKey {
-                    column: key.column.id(),
-                    field: api_sort_field(field),
-                    direction: api_direction(key.direction),
-                })
-            })
-            .collect(),
+        sort: described_sort(&layout.sort),
+        playlist_sort: described_sort(&layout.playlist_sort),
         drop_order: layout
             .drop_order()
             .into_iter()
@@ -157,6 +157,18 @@ fn describe(layout: &TableLayout, tags: Vec<TagField>) -> LibraryTableLayout {
         min_width_px: MIN_COLUMN_WIDTH_PX,
         max_width_px: MAX_COLUMN_WIDTH_PX,
     }
+}
+
+fn described_sort(sort: &[SortKey]) -> Vec<TableSortKey> {
+    sort.iter()
+        .filter_map(|key| {
+            key.column.sort_field().map(|field| TableSortKey {
+                column: key.column.id(),
+                field: api_sort_field(field),
+                direction: api_direction(key.direction),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn core_direction(direction: SortDirection) -> CoreSortDirection {

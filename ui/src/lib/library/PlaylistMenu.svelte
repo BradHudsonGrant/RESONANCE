@@ -6,24 +6,25 @@
   import ContextMenu from '../design/ContextMenu.svelte';
   import type { DismissReason } from '../design/dismiss';
   import Icon from '../design/Icon.svelte';
-  import type { LibraryCollection } from '../ipc/bindings/LibraryCollection';
+  import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
+  import { holdsOwnTracks } from './playlists';
 
   interface Props {
     open: boolean;
     anchor: MenuAnchor | null;
     align?: 'start' | 'end';
-    collections?: LibraryCollection[];
+    playlists?: LibraryPlaylist[];
     /** The tracks the menu acts on. */
     trackIds?: number[];
     /** Those of them the page holds, for what the menu says about them. */
     loadedTracks?: LibraryTrack[];
-    activeCollection?: LibraryCollection | null;
+    activePlaylist?: LibraryPlaylist | null;
     /** Gets focus back when the menu closes. */
     returnFocus?: HTMLElement | null;
     opener?: HTMLElement | null;
-    onAdd?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
-    onRemove?: (collectionId: number, trackIds: number[]) => Promise<void> | void;
+    onAdd?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
+    onRemove?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
     onCreateAndAdd?: (name: string, trackIds: number[]) => Promise<void> | void;
     onClose: () => void;
   }
@@ -32,10 +33,10 @@
     open,
     anchor,
     align = 'end',
-    collections = [],
+    playlists = [],
     trackIds = [],
     loadedTracks = [],
-    activeCollection = null,
+    activePlaylist = null,
     returnFocus = null,
     opener = null,
     onAdd,
@@ -45,28 +46,27 @@
   }: Props = $props();
 
   let nameInput = $state<HTMLInputElement | undefined>();
-  let newCollectionBtn = $state<HTMLButtonElement | undefined>();
+  let newPlaylistBtn = $state<HTMLButtonElement | undefined>();
   let creating = $state(false);
   let newName = $state('');
   let errorMsg = $state<string | null>(null);
   let busy = $state(false);
 
   const allLoaded = $derived(loadedTracks.length === trackIds.length);
-  // A collection that mirrors a playlist file changes only when the file does.
-  const editable = $derived(collections.filter((col) => !col.mirror));
+  const editable = $derived(playlists.filter(holdsOwnTracks));
   const canRemoveActive = $derived(
-    activeCollection != null &&
-      !activeCollection.mirror &&
+    activePlaylist != null &&
+      holdsOwnTracks(activePlaylist) &&
       (!allLoaded ||
         loadedTracks.some((track) =>
-          track.collections.some((col) => col.id === activeCollection.id),
+          track.playlists.some((playlist) => playlist.id === activePlaylist.id),
         )),
   );
 
-  function membershipState(collectionId: number): 'true' | 'mixed' | 'false' {
+  function membershipState(playlistId: number): 'true' | 'mixed' | 'false' {
     let hits = 0;
     for (const track of loadedTracks) {
-      if (track.collections.some((col) => col.id === collectionId)) hits += 1;
+      if (track.playlists.some((playlist) => playlist.id === playlistId)) hits += 1;
     }
     // Adding a track twice does nothing, so a track that isn't loaded counts as not in it.
     if (hits > 0 && hits === trackIds.length) return 'true';
@@ -96,7 +96,7 @@
     creating = false;
     newName = '';
     errorMsg = null;
-    void tick().then(() => newCollectionBtn?.focus());
+    void tick().then(() => newPlaylistBtn?.focus());
     return false;
   }
 
@@ -114,10 +114,10 @@
     }
   }
 
-  function toggle(collectionId: number) {
-    return membershipState(collectionId) === 'true'
-      ? onRemove?.(collectionId, trackIds)
-      : onAdd?.(collectionId, trackIds);
+  function toggle(playlistId: number) {
+    return membershipState(playlistId) === 'true'
+      ? onRemove?.(playlistId, trackIds)
+      : onAdd?.(playlistId, trackIds);
   }
 </script>
 
@@ -125,41 +125,41 @@
   {open}
   {anchor}
   {align}
-  label="Add to collection"
+  label="Add to playlist"
   {returnFocus}
   {opener}
   onclose={onClose}
   ondismiss={dismiss}
 >
   {#snippet children(close)}
-    <div class="collections">
-      {#if canRemoveActive && activeCollection && onRemove}
+    <div class="playlists">
+      {#if canRemoveActive && activePlaylist && onRemove}
         <button
           type="button"
           class="item"
           role="menuitem"
           disabled={busy}
-          onclick={() => run(() => onRemove(activeCollection.id, trackIds), close)}
+          onclick={() => run(() => onRemove(activePlaylist.id, trackIds), close)}
         >
           <Icon name="close" size="xs" />
-          <span class="item-label">Remove from {activeCollection.name}</span>
+          <span class="item-label">Remove from {activePlaylist.name}</span>
         </button>
         <div class="sep" role="separator"></div>
       {/if}
 
-      <div class="section-head">Collections</div>
+      <div class="section-head">Playlists</div>
 
       {#if editable.length > 0}
         <div class="list">
-          {#each editable as col (col.id)}
-            {@const checked = membershipState(col.id)}
+          {#each editable as playlist (playlist.id)}
+            {@const checked = membershipState(playlist.id)}
             <button
               type="button"
               class="item"
               role="menuitemcheckbox"
               aria-checked={checked}
               disabled={busy}
-              onclick={() => run(() => toggle(col.id), close)}
+              onclick={() => run(() => toggle(playlist.id), close)}
             >
               <span
                 class={['box', { checked: checked === 'true', mixed: checked === 'mixed' }]}
@@ -171,13 +171,14 @@
                   <span class="dash"></span>
                 {/if}
               </span>
-              <span class="item-label">{col.name}</span>
-              <span class="item-count numeric">{col.track_count.toLocaleString('en-GB')}</span>
+              <span class="item-label">{playlist.name}</span>
+              <span class="item-count numeric">{playlist.track_count?.toLocaleString('en-GB')}</span
+              >
             </button>
           {/each}
         </div>
       {:else}
-        <p class="empty">No collections yet.</p>
+        <p class="empty">No playlists yet.</p>
       {/if}
 
       {#if onCreateAndAdd}
@@ -194,8 +195,8 @@
               bind:this={nameInput}
               type="text"
               class="create-input"
-              aria-label="New collection name"
-              placeholder="Collection name"
+              aria-label="New playlist name"
+              placeholder="Playlist name"
               bind:value={newName}
               disabled={busy}
             />
@@ -203,7 +204,7 @@
           </form>
         {:else}
           <button
-            bind:this={newCollectionBtn}
+            bind:this={newPlaylistBtn}
             type="button"
             class="item"
             role="menuitem"
@@ -213,7 +214,7 @@
             }}
           >
             <Icon name="plus" size="xs" />
-            <span class="item-label">New collection…</span>
+            <span class="item-label">New playlist…</span>
           </button>
         {/if}
       {/if}
@@ -226,7 +227,7 @@
 </ContextMenu>
 
 <style>
-  .collections {
+  .playlists {
     display: grid;
     gap: var(--space-0-5);
   }
@@ -243,7 +244,7 @@
   .list {
     display: grid;
     gap: var(--space-0-5);
-    max-height: calc(var(--sidebar-collection-height) * 7);
+    max-height: calc(var(--sidebar-playlist-height) * 7);
     overflow-y: auto;
   }
 
