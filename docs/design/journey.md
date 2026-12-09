@@ -67,7 +67,7 @@ The sidebar, from the top:
 - **Mix** and **Replay**.
 - The dot wave at the foot.
 
-The MUSIC INTELLIGENCE / FOR DJS label, Collections, Smart views and the Active set block go. The favourite star becomes a rating and a colour ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256)). Collapsed, the rail shows Library, Playlists, Mix and Replay.
+The MUSIC INTELLIGENCE / FOR DJS label and the Active set block go. The favourite star becomes a rating and a colour ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256)). Collapsed, the rail shows Library, Playlists, Mix and Replay.
 
 ## Library
 

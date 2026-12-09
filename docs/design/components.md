@@ -80,7 +80,7 @@ In `ui/src/lib/design/`, built in #50 and shown on `/design.html` in both themes
 
 ### Context menus
 
-`ContextMenu` draws every menu, whether a right click or a button opens it. A menu that is more than a list of actions (the columns, the collections) passes its own content and keeps the same frame, keys and closing.
+`ContextMenu` draws every menu, whether a right click or a button opens it. A menu that is more than a list of actions (the columns, the playlists) passes its own content and keeps the same frame, keys and closing.
 
 - The app never shows the system menu, except in text fields, which need its cut, copy, paste and spelling. A place with no menu of its own shows nothing. The menus are listed in [journey.md](journey.md#context-menus).
 - A right click opens the menu at the pointer. `Shift+F10` and the menu key open it under the focused item, which in the table is the selected row.

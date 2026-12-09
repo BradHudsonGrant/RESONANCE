@@ -18,7 +18,7 @@ export interface CellLook {
 /** The tick box before the data columns, and the row's actions after them. */
 export const LEADING_PX = 30;
 /** The # column between them, which only a playlist has. */
-export const POSITION_PX = 48;
+export const POSITION_PX = 60;
 export const ACTIONS_PX = 56;
 
 /** Container width below which Title and Artist narrow their floor while keeping every column. */

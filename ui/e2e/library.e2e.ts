@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 import { dataFolder, musicFolder } from './core';
 
@@ -810,7 +810,8 @@ test('manual playlists create, assign via multi-select, inspect, persist and del
   const table = page.getByRole('grid', { name: 'Tracks' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
 
-  await sidebar.getByRole('button', { name: 'New playlist' }).click();
+  await sidebar.getByRole('button', { name: 'Add playlist' }).click();
+  await page.getByRole('menuitem', { name: 'New playlist' }).click();
   const createInput = sidebar.getByRole('textbox', { name: 'New playlist name' });
   await createInput.fill('Warm Up');
   await createInput.press('Enter');
@@ -904,6 +905,99 @@ test('manual playlists create, assign via multi-select, inspect, persist and del
   await expect(sidebar.getByRole('button', { name: /^Late Night/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+});
+
+test('tracks drag onto a playlist and into a new order, which the keyboard changes too', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.goto('/');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+  const sidebar = page.getByRole('navigation', { name: 'Spaces' });
+  const table = page.getByRole('grid', { name: 'Tracks' });
+  const titles = () => table.locator('.body .value[data-column="title"]').allInnerTexts();
+  const centre = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
+  };
+
+  await sidebar.getByRole('button', { name: 'Add playlist' }).click();
+  await page.getByRole('menuitem', { name: 'New playlist' }).click();
+  await sidebar.getByRole('textbox', { name: 'New playlist name' }).fill('Order');
+  await page.keyboard.press('Enter');
+  const playlist = sidebar.getByRole('button', { name: /^Order/ });
+  await expect(playlist).toBeVisible();
+  if (
+    (await sidebar.getByRole('button', { name: 'Library' }).getAttribute('aria-current')) === null
+  )
+    await sidebar.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+
+  const dragTo = async (title: string, to: { x: number; y: number }) => {
+    const from = await centre(table.locator('.body').getByText(title));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 8, from.y + 8);
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+  };
+  const all = await titles();
+  const [first, second, third] = all as [string, string, string];
+  for (const [at, title] of [first, second, third].entries()) {
+    await dragTo(title, await centre(playlist));
+    await expect(page.locator('.playlist-row.dropping')).toHaveCount(1);
+    await page.mouse.up();
+    await expect(playlist).toContainText(String(at + 1));
+  }
+
+  // Escape drops nothing, and the release after it does not open the playlist.
+  await dragTo(all[3]!, await centre(playlist));
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.drag-label')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(playlist).toContainText('3');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+
+  await playlist.click();
+  await expect.poll(titles).toEqual([first, second, third]);
+  const top = await centre(table.locator('.body').getByText(first));
+  await dragTo(third, { x: top.x, y: top.y - 8 });
+  await expect(table.locator('.drop-row')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(titles).toEqual([third, first, second]);
+
+  // The dragged track is still the selected one.
+  await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(third);
+  await table.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(titles).toEqual([first, third, second]);
+  await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(third);
+
+  // Library keeps its own sort, so the playlist stays in the order it was given.
+  await sidebar.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+  await expect(table.getByRole('button', { name: '#', exact: true })).toHaveCount(0);
+  await page.reload();
+  await playlist.click();
+  await expect.poll(titles).toEqual([first, third, second]);
+
+  await sidebar.getByRole('button', { name: 'Actions for Order' }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  const copy = sidebar.getByRole('button', { name: /^Order 2/ });
+  await copy.click();
+  await expect.poll(titles).toEqual([first, third, second]);
+
+  for (const name of ['Order 2', 'Order']) {
+    await sidebar.getByRole('button', { name: `Actions for ${name}`, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page
+      .getByRole('dialog', { name: 'Delete playlist' })
+      .getByRole('button', { name: 'Delete playlist' })
+      .click();
+    await expect(
+      sidebar.getByRole('button', { name: `Actions for ${name}`, exact: true }),
+    ).toHaveCount(0);
+  }
 });
 
 test('selecting, selecting all and clearing never move the table or the selection buttons', async ({
@@ -1383,7 +1477,8 @@ test('missing files stay in the library and playlists, warn on mismatched audio,
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
 
   // Assign Kofi Bell - Third Rail to a playlist and favourites before its file disappears.
-  await sidebar.getByRole('button', { name: 'New playlist' }).click();
+  await sidebar.getByRole('button', { name: 'Add playlist' }).click();
+  await page.getByRole('menuitem', { name: 'New playlist' }).click();
   const createInput = sidebar.getByRole('textbox', { name: 'New playlist name' });
   await createInput.fill('Crate');
   await createInput.press('Enter');
@@ -2211,7 +2306,8 @@ test('an M3U8 playlist mirrors as a playlist, follows a replace through a backed
   try {
     await call('scan', { folder: music });
 
-    await sidebar.getByRole('button', { name: 'Import playlist' }).click();
+    await sidebar.getByRole('button', { name: 'Add playlist' }).click();
+    await page.getByRole('menuitem', { name: 'Import M3U' }).click();
     const importSheet = page.getByRole('dialog', { name: 'Import playlist' });
     await importSheet.getByRole('textbox', { name: 'Playlist file' }).fill(playlist);
     await importSheet.getByRole('button', { name: 'Import', exact: true }).click();

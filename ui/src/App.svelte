@@ -463,7 +463,13 @@
   /** Opens a playlist, or Library with null. A smart playlist puts its filters on the table. */
   function selectPlaylist(playlistId: number | null) {
     const smart = playlists.find((playlist) => playlist.id === playlistId)?.filters;
-    const leavingSmart = activePlaylist?.filters != null;
+    // Changed filters stay when Library is clicked, where they already show, and go with the smart
+    // playlist they came from when another playlist opens.
+    const left =
+      playlistId === null
+        ? activePlaylist
+        : playlists.find((playlist) => playlist.id === activePlaylistId);
+    const leavingSmart = left?.filters != null;
     activePlaylistId = playlistId;
     const listId = smart ? null : playlistId;
     const next: TrackQuery = {

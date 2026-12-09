@@ -2,7 +2,7 @@
 
 The Library space is the track table and the inspector beside it: `Library.svelte`, `TrackTable.svelte` and `Inspector.svelte` in `ui/src/lib/library/`. [#52](https://github.com/BradHudsonGrant/RESONANCE/issues/52) builds them to this page. Sizes are at the reference window, 1586 by 992.
 
-The table is the library. It starts right under the filter pills, with no collection cards above it and no switch to a card view.
+The table is the library. It starts right under the filter pills, with no playlist cards above it and no switch to a card view.
 
 ## Header
 
@@ -56,7 +56,7 @@ A selected row sits on Raised inside a 1 px control border frame with 6 px corne
 
 The selected row is the one with focus, where the arrow keys move from. When several rows are ticked, the others sit on Surface 2 with a 2 px mark in the control border colour, so the focused row still reads apart from the ticked ones. The row being heard shows sound lines over its artwork. In forced colours the focused row's frame and mark are Highlight and a ticked row's mark is CanvasText.
 
-The selected track stays selected through a sort, and through any search or filter that still finds it. The table then scrolls so its row sits in the middle of the view, with its new neighbours on both sides. The inspector and the preview carry on as they were, because the track is the same one. When the new rows don't have it, the selection clears and the table starts at the top, and so it does when another collection opens. The core finds the track and sends the page it is on (`tracks_keeping`), so it is found wherever it has gone.
+The selected track stays selected through a sort, and through any search or filter that still finds it. The table then scrolls so its row sits in the middle of the view, with its new neighbours on both sides. The inspector and the preview carry on as they were, because the track is the same one. When the new rows don't have it, the selection clears and the table starts at the top, and so it does when another playlist opens. The core finds the track and sends the page it is on (`tracks_keeping`), so it is found wherever it has gone.
 
 ## Auto-preview
 
@@ -140,7 +140,7 @@ Every filter added counts once in the library database, for recommendations. Not
 The bar is the pills row. It keeps the pills' height and slot, does not wrap, and scrolls sideways when it is too long, so nothing above the table ever moves. From left to right:
 
 - The pills.
-- The active filters as removable 26 px tokens on Surface 2 with a 1 px control border: the filter's words in 12 px sans, the number of tracks it matches in mono Text 2, and a 24 px remove button separated by a 1 px hairline. Clicking a token opens its menu: Edit in the drawer, Pin to quick filters (or Unpin), Save as smart view, Remove. After the tokens, a Clear filters button when more than one filter is active.
+- The active filters as removable 26 px tokens on Surface 2 with a 1 px control border: the filter's words in 12 px sans, the number of tracks it matches in mono Text 2, and a 24 px remove button separated by a 1 px hairline. Clicking a token opens its menu: Edit in the drawer, Pin to quick filters (or Unpin), Save as smart playlist, Remove. After the tokens, a Clear filters button when more than one filter is active.
 - The pinned filters, then up to five recommended ones, as 26 px chips on Surface with a 1 px border and 12 px horizontal padding, spaced 10 px apart with no decorative dots or badges. A chip adds its filter, and its tooltip says whether it is pinned or recommended. A pinned or recommended filter that is active shows as a token and not as a chip.
 
 Right-clicking a chip, or `Shift+F10` on it, opens its menu: Move left, Move right, Pin (on a recommended one) and Remove. `Alt+Left` and `Alt+Right` move a focused chip one place. Moving a recommended chip pins it. Removing a recommended one stops it coming back.
@@ -149,19 +149,39 @@ Recommendations are on by default and come from what the user filters by most, w
 
 The match counts follow the table: while one count is on the wire only the newest waits behind it, with no timer.
 
-### Smart views
+### Smart playlists
 
-"Save as smart view" names the active filters, search and pill and adds them to the sidebar under Smart views, beside Collections. Opening one puts its filters back. A smart view holds filters, never tracks, so new tracks that match show in it. It can be renamed and deleted from its row menu.
+"Save as smart playlist" names the active filters, search and pill and adds them to the playlists in the sidebar. A smart playlist holds filters, never tracks, so new tracks that match show in it.
+
+Opening one puts its search, pill and filters on the table. Its name is the title and its row is marked for as long as they stay as saved; a sort doesn't count. After a change the table is Library with those filters. Going to Library from an open smart playlist clears them, and so does opening another playlist.
 
 The filter results are the hook for "Send these to Prep", which the Prep space wires in M3.
 
+## Playlists
+
+An open playlist is the same table with a # column after the tick box: the track's place in the playlist, in 12 px mono, Text 2 and right aligned. It is 60 px wide and can't be moved, resized or hidden. It isn't in Library or in a smart playlist.
+
+Library and playlists keep a sort each, so a playlist opens in its own order however Library is sorted. Clicking # puts that order back.
+
+Tracks can be moved while the playlist is in its own order, with no search, pill or filter on:
+
+- Drag a row. A 2 px line in Text shows where it will land, and the table scrolls while the pointer is within 32 px of its top or bottom.
+- `Alt+Up` and `Alt+Down` move it one place. When the playlist is sorted or filtered, the activity line says to sort by # and clear the filters.
+- The row menu has Move up, Move down, Move to top and Move to bottom.
+
+Dragging a row onto a playlist in the sidebar adds the track to it. Add to playlist and `C` do the same. The playlist under the pointer gets a 1 px outline in Text. Playlists that follow a file, smart playlists and the open one don't take tracks.
+
+Dragging a ticked row takes every ticked track. A label by the pointer has the title or the count, such as `3 tracks`. Escape stops the drag and nothing moves.
+
+A playlist that follows an M3U file can't be changed here. Its order is the file's.
+
 ## Selection actions
 
-Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to collection, Rename, Move to bin, Remove from the open collection, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.
+Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to playlist, Rename, Move to bin, Remove from the open playlist, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.
 
 - The pills stay in the layout, hidden, so the slot keeps their height.
 - Select all, `Ctrl+A` and the header box tick every track in the view, and a `Shift` range ticks every row between its ends, loaded or not. The core gives the IDs in the table's order (`track_ids`), and the actions wait until they arrive, so none runs on part of the choice.
-- Ticks are kept by track, so they survive a sort, a search and a filter. When some are hidden the count says so: `3 selected, 2 not in this view`. The actions still take all of them. Opening another collection clears them, and a track that leaves the library loses its tick once the whole library is in view.
+- Ticks are kept by track, so they survive a sort, a search and a filter. When some are hidden the count says so: `3 selected, 2 not in this view`. The actions still take all of them. Opening another playlist clears them, and a track that leaves the library loses its tick once the whole library is in view.
 - `Shift` clicks on rows select no text. The inspector's text can still be selected.
 - Select all stays in place and turns disabled once every track is ticked. The count uses tabular figures and a fixed minimum width, so going from 9 to 10 does not move the buttons.
 - Escape clears the selection unless a menu or sheet is open, and focus goes back to the table. The count is a polite live region.
@@ -169,7 +189,7 @@ Selection never moves the table. While any track is ticked, the selection action
 
 ### Row menu
 
-Right-clicking a row, its more button, the inspector's more button and `Shift+F10` on the selected row open one menu: Preview, Add to collection, Look up tags, Analyse, Edit tags, Show in folder (desktop app only), Copy artist and title, Replace file, Rename file and Move to bin.
+Right-clicking a row, its more button, the inspector's more button and `Shift+F10` on the selected row open one menu: Preview, Add to playlist, Look up tags, Analyse, Edit tags, Show in folder (desktop app only), Copy artist and title, Replace file, Rename file and Move to bin.
 
 - When the row is ticked the menu acts on every ticked track and says how many, as in `Analyse 12 tracks`. On a row that isn't ticked it acts on that row, and selects it without starting a preview.
 - A missing file offers Relink, and nothing that needs the file. With several tracks, the missing ones are left out of the counts for Look up tags, Analyse and Rename.
@@ -177,7 +197,7 @@ Right-clicking a row, its more button, the inspector's more button and `Shift+F1
 
 ## Renaming files
 
-Rename files, in the header beside Add music folder, opens the Rename sheet for the tracks the table shows: the open collection, the filtered view, or the whole library. Rename in the selection actions opens it for the ticked tracks. The sheet names the scope and the file count first, then the template field, its tokens, and a preview of up to 50 files with problems first: old name, new name and a status (Ready, No change, Name taken, No artist, Folder path too long, File missing). A line under it counts ready, unchanged and blocked files. The primary button says what it will do ("Rename 1,240 files") and is off when nothing is ready. After a rename, or once a large batch has finished, the sheet offers Undo for the last rename.
+Rename files, in the header beside Add music folder, opens the Rename sheet for the tracks the table shows: the open playlist, the filtered view, or the whole library. Rename in the selection actions opens it for the ticked tracks. The sheet names the scope and the file count first, then the template field, its tokens, and a preview of up to 50 files with problems first: old name, new name and a status (Ready, No change, Name taken, No artist, Folder path too long, File missing). A line under it counts ready, unchanged and blocked files. The primary button says what it will do ("Rename 1,240 files") and is off when nothing is ready. After a rename, or once a large batch has finished, the sheet offers Undo for the last rename.
 
 Move to bin asks once before anything moves: the sheet names how many tracks, says their files go to the Recycle Bin or the Trash and that Undo can put them back. When the bin refuses a file nothing moves, and the sheet turns into Delete for good, which says it cannot be undone and uses the danger button. History lists every change to files between the active and recent jobs, newest first: the summary in 12 px Text, the date in 11 px mono and the state (Done, Undone, Put back, Failed, Running, Waiting) in 11 px, both Muted, and what recovery did after a crash in Text 2. Each change that can be undone has its own Undo button. Ctrl+Z in the Library undoes the newest change that can be undone, and the [activity line](shell.md#activity-line) says what it was, so what it did, or why it could not, shows in one place ([ADR 0027](../adr/0027-operation-steps-and-recovery.md)).
 
@@ -203,7 +223,7 @@ Overview:
 
 - Genre, Label, Release and Year.
 - The energy curve (`Waveform mode="curve"` with five time labels), then five `TraitBar` rows (Danceability, Energy, Warmth, Vocal presence, Groove), once the track is analysed.
-- Collections: removable 26 px tags and a round add button.
+- Playlists: removable 26 px tags and a round add button.
 - Transition suggestions: three rows, each with a small play button, title and artist, a mono line saying why it fits, a score badge and a more button, and a "View all" link in the header. Matches arrive in M6 and transition scoring in M10.
 
 Tags:
@@ -234,6 +254,6 @@ Below 1280 px wide the inspector is a sheet, closed until a track is selected or
 
 - The Table and Card view switch. The library is always a table.
 - The Tension column, and the Tension tab beside Energy in the inspector. Tension is not a planned analysis output.
-- The four collection cards and the New collection card above the table. They move to Sets (M10), and in Library collections are listed in the sidebar.
+- The four collection cards and the New collection card above the table. They move to Sets (M10), and in Library playlists are listed in the sidebar.
 
 [ADR 0012](../adr/0012-concept-boards-as-design-target.md) records why.
