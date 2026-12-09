@@ -59,9 +59,7 @@ fn the_chooser_offers_every_fixed_column_and_the_tags_the_library_has() {
     let start = layout(&api, json!({ "command": "table_layout" }));
     assert_eq!(
         ids(&start),
-        [
-            "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready"
-        ]
+        ["artwork", "title", "artist", "bpm", "key", "time", "ready"]
     );
     assert!(!start.wrap);
     let offered: Vec<&str> = start
@@ -102,7 +100,7 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     let again = layout(&api, json!({ "command": "table_layout" }));
     assert_eq!(again, sorted);
     assert!(again.wrap);
-    assert_eq!(again.columns[8].width_px, Some(90));
+    assert_eq!(again.columns[7].width_px, Some(90));
 
     let field = serde_json::to_value(again.sort[0].field).unwrap();
     assert_eq!(field, json!({ "tag": "track_number" }));
@@ -126,11 +124,42 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
     );
     assert_eq!(
         ids(&reset),
-        [
-            "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready"
-        ]
+        ["artwork", "title", "artist", "bpm", "key", "time", "ready"]
     );
     assert!(reset.sort.is_empty());
+}
+
+#[test]
+fn a_mode_adds_its_columns_pills_and_action_and_is_kept() {
+    let api = library();
+    let start = layout(&api, json!({ "command": "table_layout" }));
+    assert_eq!(serde_json::to_value(&start.mode.mode).unwrap(), json!("library"));
+    assert!(start.mode_columns.is_empty());
+    let analyse = layout(
+        &api,
+        json!({ "command": "change_table_layout", "params": { "change": { "kind": "set_mode", "mode": "analyse" } } }),
+    );
+    assert_eq!(ids(&analyse), ids(&start));
+    let added: Vec<&str> = analyse
+        .mode_columns
+        .iter()
+        .map(|column| column.id.as_str())
+        .collect();
+    assert_eq!(added, ["energy", "grid_confidence"]);
+    let pills: Vec<&str> = analyse
+        .mode
+        .pills
+        .iter()
+        .map(|pill| pill.label.as_str())
+        .collect();
+    assert_eq!(pills, ["All tracks", "Unanalysed", "Needs a check", "Analysed"]);
+    assert_eq!(analyse.mode.action_label, "Analyse");
+    assert_eq!(
+        serde_json::to_value(analyse.mode.inspector_tab).unwrap(),
+        json!("analysis")
+    );
+    let again = layout(&api, json!({ "command": "table_layout" }));
+    assert_eq!(again, analyse);
 }
 
 #[test]
@@ -194,5 +223,5 @@ fn the_default_layout_for_the_ui_is_written_from_core() {
     if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
         std::fs::write(&path, &text).unwrap();
     }
-    assert_eq!(layout.columns.len(), 8);
+    assert_eq!(layout.columns.len(), 7);
 }

@@ -102,14 +102,13 @@ const FIXED: [LibraryColumn; 30] = [
     LibraryColumn::Folder,
 ];
 
-/// The table a new library opens with.
-pub const DEFAULT_COLUMNS: [LibraryColumn; 8] = [
+/// The table a new library opens with. Energy and the grid's confidence come with Analyse mode.
+pub const DEFAULT_COLUMNS: [LibraryColumn; 7] = [
     LibraryColumn::Artwork,
     LibraryColumn::Title,
     LibraryColumn::Artist,
     LibraryColumn::Bpm,
     LibraryColumn::Key,
-    LibraryColumn::Energy,
     LibraryColumn::Time,
     LibraryColumn::Ready,
 ];

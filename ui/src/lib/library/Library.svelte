@@ -4,7 +4,7 @@
   import Button from '../design/Button.svelte';
   import FilterPill from '../design/FilterPill.svelte';
   import GridDots from '../design/GridDots.svelte';
-  import Icon, { type IconName } from '../design/Icon.svelte';
+  import Icon from '../design/Icon.svelte';
   import Sheet from '../design/Sheet.svelte';
   import Tooltip from '../design/Tooltip.svelte';
   import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
@@ -13,9 +13,10 @@
   import type { PlaylistPlace } from '../ipc/bindings/PlaylistPlace';
   import type { RenameScope } from '../ipc/bindings/RenameScope';
   import type { FilterTerm } from '../ipc/bindings/FilterTerm';
+  import type { LibraryModeName } from '../ipc/bindings/LibraryModeName';
   import type { TrackFilterPill } from '../ipc/bindings/TrackFilterPill';
   import type { TrackQuery } from '../ipc/bindings/TrackQuery';
-  import { pressed } from '../shell/shortcuts';
+  import { keyFor, pressed } from '../shell/shortcuts';
   import FilterDrawer from './FilterDrawer.svelte';
   import { FilterState, termsOf, withTerms } from './filters.svelte';
   import QuickFilterBar from './QuickFilterBar.svelte';
@@ -73,20 +74,6 @@
     /** Saves the query's search, pill and filters under a name. */
     onsavesmartplaylist?: (name: string, query: TrackQuery) => Promise<void>;
   }
-
-  interface Pill {
-    id: TrackFilterPill;
-    label: string;
-    icon?: IconName;
-  }
-
-  const pills: Pill[] = [
-    { id: 'all', label: 'All tracks' },
-    { id: 'analysed', label: 'Analysed', icon: 'check' },
-    { id: 'unanalysed', label: 'Unanalysed', icon: 'unanalysed' },
-    { id: 'favourites', label: 'Favourites', icon: 'star' },
-    { id: 'recent', label: 'Recent', icon: 'recent' },
-  ];
 
   let {
     pages,
@@ -195,11 +182,56 @@
 
   const activeFilter = $derived<TrackFilterPill>(pages.query.pill ?? 'all');
   const drawerFilterCount = $derived(countActiveDrawerFilters(pages.query));
+  const mode = $derived(tableLayout.current.mode);
 
-  function selectPill(pill: Pill) {
+  function selectPill(pill: TrackFilterPill) {
     const current = pages.query.pill ?? 'all';
-    const next: TrackFilterPill = current === pill.id ? 'all' : pill.id;
+    const next: TrackFilterPill = current === pill ? 'all' : pill;
     void pages.setQuery({ ...pages.query, pill: next });
+  }
+
+  /** Into a mode, or back to the library when it is the one in use. */
+  export async function toggleMode(clicked: LibraryModeName) {
+    const next: LibraryModeName = mode.mode === clicked ? 'library' : clicked;
+    const layout = await tableLayout.change({ kind: 'set_mode', mode: next });
+    // A pill the new mode doesn't offer would hide tracks with nothing on screen to say so.
+    const pill = pages.query.pill ?? 'all';
+    if (!layout.mode.pills.some((offered) => offered.pill === pill)) {
+      void pages.setQuery({ ...pages.query, pill: 'all' });
+    }
+  }
+
+  // The mode's action counts the tracks in view it would work on.
+  let actionCount = $state<number | null>(null);
+  $effect(() => {
+    const pill = mode.action_pill;
+    const query = pages.query;
+    void pages.viewRevision;
+    if (!pill) {
+      actionCount = null;
+      return;
+    }
+    let current = true;
+    void pages
+      .countOf({ ...query, pill })
+      .then((count) => {
+        if (current) actionCount = count;
+      })
+      .catch(() => {
+        if (current) actionCount = null;
+      });
+    return () => {
+      current = false;
+    };
+  });
+
+  async function runModeAction() {
+    const pill = mode.action_pill;
+    if (!pill) return;
+    const ids = await pages.idsOf({ ...pages.query, pill });
+    if (ids.length === 0) return;
+    if (mode.action === 'look_up_tags') onidentifyonline?.(ids);
+    else if (mode.action === 'analyse') onanalyse?.(ids);
   }
 
   function clearDrawerFilters() {
@@ -340,8 +372,36 @@
         {/if}
       </div>
       {#if pages.state.kind === 'ready' && pages.libraryTotal > 0}
+        <div class="modes" role="group" aria-label="Mode">
+          <Tooltip text="Tag mode" shortcut={keyFor('tagMode')}>
+            <Button
+              active={mode.mode === 'tag'}
+              aria-pressed={mode.mode === 'tag'}
+              onclick={() => void toggleMode('tag')}
+            >
+              Tag
+            </Button>
+          </Tooltip>
+          <Tooltip text="Analyse mode" shortcut={keyFor('analyseMode')}>
+            <Button
+              active={mode.mode === 'analyse'}
+              aria-pressed={mode.mode === 'analyse'}
+              onclick={() => void toggleMode('analyse')}
+            >
+              Analyse
+            </Button>
+          </Tooltip>
+        </div>
         <div class="actions">
-          <Button variant="quiet" onclick={onscan}>Add music folder</Button>
+          {#if mode.action === 'add_music_folder'}
+            <Button variant="quiet" onclick={onscan}>Add music folder</Button>
+          {:else}
+            <Button variant="primary" disabled={!actionCount} onclick={() => void runModeAction()}>
+              {mode.action_label}{#if actionCount}&nbsp;<span class="numeric"
+                  >({actionCount.toLocaleString('en-GB')})</span
+                >{/if}
+            </Button>
+          {/if}
           {#if onrename}
             <Button
               variant="quiet"
@@ -388,12 +448,11 @@
           aria-label="Track filters"
           inert={selecting}
         >
-          {#each pills as pill (pill.id)}
+          {#each mode.pills as pill (pill.pill)}
             <FilterPill
               label={pill.label}
-              icon={pill.icon}
-              active={activeFilter === pill.id}
-              onclick={() => selectPill(pill)}
+              active={activeFilter === pill.pill}
+              onclick={() => selectPill(pill.pill)}
             />
           {/each}
           {#if filters.available}
@@ -696,6 +755,14 @@
   .count {
     color: var(--color-text-2);
     font-size: var(--text-md);
+  }
+
+  .modes {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: var(--space-2);
+    margin-right: auto;
   }
 
   .actions {

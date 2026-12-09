@@ -90,14 +90,14 @@ describe('Library', () => {
 
     const toolbar = screen.getByRole('toolbar', { name: 'Track filters' });
     const allPill = within(toolbar).getByRole('button', { name: 'All tracks' });
-    const analysedPill = within(toolbar).getByRole('button', { name: 'Analysed' });
+    const recentPill = within(toolbar).getByRole('button', { name: 'Recent' });
     const favouritesPill = within(toolbar).getByRole('button', { name: 'Favourites' });
 
     expect(allPill.getAttribute('aria-pressed')).toBe('true');
-    await fireEvent.click(analysedPill);
-    expect(analysedPill.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(recentPill);
+    expect(recentPill.getAttribute('aria-pressed')).toBe('true');
     expect(allPill.getAttribute('aria-pressed')).toBe('false');
-    expect(queries.at(-1)?.pill).toBe('analysed');
+    expect(queries.at(-1)?.pill).toBe('recent');
     expect(screen.queryByRole('heading', { name: /arrives in/ })).toBeNull();
 
     await fireEvent.click(favouritesPill);
@@ -108,6 +108,51 @@ describe('Library', () => {
     await fireEvent.click(favouritesPill);
     expect(allPill.getAttribute('aria-pressed')).toBe('true');
     expect(queries.at(-1)?.pill).toBe('all');
+  });
+
+  it('switches into a mode and back, with its pills, its columns and its action', async () => {
+    const queries: TrackQuery[] = [];
+    const pages = pagesFrom((offset, limit, query) => {
+      if (query) queries.push(query);
+      const count = query?.pill === 'unanalysed' ? 3 : 12;
+      return Promise.resolve({
+        total: count,
+        library_total: 12,
+        offset,
+        tracks: Array.from({ length: Math.min(limit, count) }, (_, i) => fakeTrack(offset + i)),
+      });
+    });
+    await pages.load();
+    const onanalyse = vi.fn();
+    render(Library, { pages, tableLayout: fakeTableLayout(), onscan: vi.fn(), onanalyse });
+
+    const tag = screen.getByRole('button', { name: 'Tag' });
+    const analyse = screen.getByRole('button', { name: 'Analyse' });
+    expect(analyse.getAttribute('aria-pressed')).not.toBe('true');
+    expect(screen.queryByRole('columnheader', { name: /Grid confidence/ })).toBeNull();
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Track filters' });
+    await fireEvent.click(within(toolbar).getByRole('button', { name: 'Recent' }));
+    await fireEvent.click(analyse);
+    await vi.waitFor(() => expect(analyse.getAttribute('aria-pressed')).toBe('true'));
+    expect(within(toolbar).getByRole('button', { name: 'Needs a check' })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: 'Recent' })).toBeNull();
+    // Recent isn't offered here, so it no longer narrows the view.
+    await vi.waitFor(() => expect(pages.query.pill).toBe('all'));
+    expect(screen.getByRole('columnheader', { name: /Grid confidence/ })).toBeTruthy();
+
+    const action = await screen.findByRole('button', { name: 'Analyse (3)' });
+    await fireEvent.click(action);
+    await vi.waitFor(() => expect(onanalyse).toHaveBeenCalledWith([1, 2, 3]));
+
+    await fireEvent.click(tag);
+    await vi.waitFor(() => expect(tag.getAttribute('aria-pressed')).toBe('true'));
+    expect(analyse.getAttribute('aria-pressed')).not.toBe('true');
+    expect(screen.getByRole('columnheader', { name: /Label/ })).toBeTruthy();
+    await fireEvent.click(tag);
+    await vi.waitFor(() => expect(tag.getAttribute('aria-pressed')).not.toBe('true'));
+    expect(within(toolbar).getByRole('button', { name: 'Favourites' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: /Label/ })).toBeNull();
   });
 
   it('cycles column sort headers, toggles row favourites and opens the filter drawer', async () => {
