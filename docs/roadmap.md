@@ -165,7 +165,7 @@ First, the bugs and the measure:
 - [x] Saving suggestions in Prep works ([#234](https://github.com/BradHudsonGrant/RESONANCE/issues/234)). Evidence: merged in [#278](https://github.com/BradHudsonGrant/RESONANCE/pull/278); a save to a 15 MB MP3 takes 3 s instead of 13 s in the development core and says what it is doing, `prep.test.ts` covers a slow, a refused and a background-refresh save
 - [x] Select all and Shift ranges tick every track ([#266](https://github.com/BradHudsonGrant/RESONANCE/issues/266)). Evidence: merged in [#280](https://github.com/BradHudsonGrant/RESONANCE/pull/280); `Ctrl+A` ticks all 100,000 synthetic tracks in 335 ms and a fling keeps its 6.1 ms median frame ([library-table.md](benchmarks/library-table.md)), `track-selection.test.ts` covers unloaded pages, ranges and hidden ticks
 - [x] An empty batch edit changes nothing ([#267](https://github.com/BradHudsonGrant/RESONANCE/issues/267)). An empty value is refused and clearing is its own choice since [#279](https://github.com/BradHudsonGrant/RESONANCE/pull/279), and a batch edit is undone as one change since [#305](https://github.com/BradHudsonGrant/RESONANCE/pull/305)
-- [ ] A task script with reset steps, not timed ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262))
+- [x] A task script with reset steps, not timed ([#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262)). Merged in [#309](https://github.com/BradHudsonGrant/RESONANCE/pull/309); six tasks in [usability.md](usability.md), each with a start state, a finish line and what counts as needing help
 
 Then the fixes that need no new structure:
 
