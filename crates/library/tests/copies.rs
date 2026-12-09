@@ -296,7 +296,10 @@ fn three_copies(test: &str) -> ThreeCopies {
     database
         .set_track_favourite(copy_track, true)
         .expect("favourite");
-    let warm_up = database.create_playlist("Warm up").expect("playlist").id;
+    let warm_up = database
+        .create_playlist("Warm up", None)
+        .expect("playlist")
+        .id;
     database
         .add_tracks_to_playlist(warm_up, &[copy_track])
         .expect("added");

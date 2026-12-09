@@ -43,9 +43,29 @@ pub enum Request {
     },
     /// Every playlist in sidebar order, the smart ones and the ones that follow a file included.
     Playlists,
-    /// Creates an empty playlist at the end of the list.
+    /// Creates an empty playlist at the end of a folder, or of the top level.
     CreatePlaylist {
         name: String,
+        #[ts(optional, type = "number | null")]
+        parent_id: Option<i64>,
+    },
+    /// Creates an empty folder for playlists at the end of a folder, or of the top level.
+    CreatePlaylistFolder {
+        name: String,
+        #[ts(optional, type = "number | null")]
+        parent_id: Option<i64>,
+    },
+    /// Moves a playlist or folder in the sidebar, and gives the new list.
+    MovePlaylist {
+        #[ts(type = "number")]
+        playlist_id: i64,
+        to: PlaylistTreePlace,
+    },
+    /// Opens or closes a folder in the sidebar, which it keeps.
+    SetPlaylistFolderOpen {
+        #[ts(type = "number")]
+        playlist_id: i64,
+        open: bool,
     },
     /// Saves the query's search text, pill and filters as a smart playlist.
     SaveSmartPlaylist {
@@ -62,7 +82,8 @@ pub enum Request {
         playlist_id: i64,
         name: String,
     },
-    /// Deletes a playlist without deleting its tracks or files on disk.
+    /// Deletes a playlist without deleting its tracks or files on disk. What a folder held takes
+    /// its place.
     DeletePlaylist {
         #[ts(type = "number")]
         playlist_id: i64,
@@ -682,6 +703,9 @@ pub enum Response {
     SetTrackFavourite(FavouriteState),
     Playlists(Vec<LibraryPlaylist>),
     CreatePlaylist(LibraryPlaylist),
+    CreatePlaylistFolder(LibraryPlaylist),
+    MovePlaylist(Vec<LibraryPlaylist>),
+    SetPlaylistFolderOpen(()),
     SaveSmartPlaylist(LibraryPlaylist),
     DuplicatePlaylist(LibraryPlaylist),
     RenamePlaylist(LibraryPlaylist),
@@ -2176,9 +2200,19 @@ pub struct LibraryPlaylist {
     #[ts(type = "number")]
     pub id: i64,
     pub name: String,
+    /// Its place among the items in the same folder.
     #[ts(type = "number")]
     pub position: i64,
-    /// Missing for a smart playlist.
+    /// The folder it is in, or null at the top level.
+    #[ts(type = "number | null")]
+    pub parent_id: Option<i64>,
+    /// How many folders it is inside. The list comes with each folder before what it holds.
+    pub depth: u32,
+    /// Holds playlists and other folders, never tracks.
+    pub folder: bool,
+    /// Whether the sidebar shows what the folder holds. Always false for a playlist.
+    pub open: bool,
+    /// Missing for a smart playlist and a folder.
     pub track_count: Option<u32>,
     /// Follows a playlist file, so only that file changes which tracks it holds.
     pub mirror: bool,
@@ -2197,6 +2231,21 @@ pub enum PlaylistPlace {
     Bottom,
     /// In front of the track with this ID.
     Before(#[ts(type = "number")] i64),
+}
+
+/// Where a playlist or folder goes in the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PlaylistTreePlace {
+    /// One place up inside its folder.
+    Up,
+    Down,
+    /// In front of this playlist or folder, in its folder.
+    Before(#[ts(type = "number")] i64),
+    After(#[ts(type = "number")] i64),
+    /// At the end of this folder, or of the top level with null.
+    Into(#[ts(type = "number | null")] Option<i64>),
 }
 
 /// What reading a playlist file into the library found.

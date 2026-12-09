@@ -85,7 +85,7 @@ fn setup(test: &str) -> Setup {
         .expect("asset")
         .expect("known")
         .track_id;
-    let crate_ = database.create_playlist("Warm up").expect("playlist");
+    let crate_ = database.create_playlist("Warm up", None).expect("playlist");
     database
         .add_tracks_to_playlist(crate_.id, &[track_id])
         .expect("added");

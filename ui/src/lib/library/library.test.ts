@@ -256,6 +256,10 @@ describe('Library', () => {
       id: 7,
       name: 'Warm Up',
       position: 0,
+      parent_id: null,
+      depth: 0,
+      folder: false,
+      open: false,
       track_count: 0,
       mirror: false,
       filters: null,
@@ -287,8 +291,30 @@ describe('Library', () => {
     }));
     await pages.load();
     const playlists = [
-      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false, filters: null },
-      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false, filters: null },
+      {
+        id: 1,
+        name: 'Warm Up',
+        position: 0,
+        parent_id: null,
+        depth: 0,
+        folder: false,
+        open: false,
+        track_count: 1,
+        mirror: false,
+        filters: null,
+      },
+      {
+        id: 2,
+        name: 'Peak Hour',
+        position: 1,
+        parent_id: null,
+        depth: 0,
+        folder: false,
+        open: false,
+        track_count: 0,
+        mirror: false,
+        filters: null,
+      },
     ];
     const onaddtoplaylist = vi.fn(async () => {});
     const onremovefromplaylist = vi.fn(async () => {});
@@ -695,8 +721,30 @@ describe('Inspector and track formatting', () => {
       playlists: [{ id: 1, name: 'Warm Up' }],
     };
     const playlists = [
-      { id: 1, name: 'Warm Up', position: 0, track_count: 1, mirror: false, filters: null },
-      { id: 2, name: 'Peak Hour', position: 1, track_count: 0, mirror: false, filters: null },
+      {
+        id: 1,
+        name: 'Warm Up',
+        position: 0,
+        parent_id: null,
+        depth: 0,
+        folder: false,
+        open: false,
+        track_count: 1,
+        mirror: false,
+        filters: null,
+      },
+      {
+        id: 2,
+        name: 'Peak Hour',
+        position: 1,
+        parent_id: null,
+        depth: 0,
+        folder: false,
+        open: false,
+        track_count: 0,
+        mirror: false,
+        filters: null,
+      },
     ];
 
     render(Inspector, {

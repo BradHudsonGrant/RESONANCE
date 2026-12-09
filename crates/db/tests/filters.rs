@@ -335,7 +335,7 @@ fn smart_playlists_keep_their_filters_search_and_pill() {
         })
     );
     assert!(matches!(
-        db.create_playlist("needs a LABEL"),
+        db.create_playlist("needs a LABEL", None),
         Err(DbError::DuplicatePlaylistName { .. })
     ));
 

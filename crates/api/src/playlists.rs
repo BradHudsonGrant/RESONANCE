@@ -1,10 +1,12 @@
 use std::sync::{MutexGuard, PoisonError};
 
-use resonance_core::playlists::PlaylistMove;
+use resonance_core::playlists::{NodePlace, PlaylistMove};
 use resonance_core::search::FilterPill;
 use resonance_db::{Database, DbError, PlaylistContents, PlaylistSummary, SmartFilters};
 
-use crate::command::{LibraryPlaylist, PlaylistPlace, TrackFilterPill, TrackQuery};
+use crate::command::{
+    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackFilterPill, TrackQuery,
+};
 use crate::error::ApiError;
 use crate::filters::api_term;
 use crate::{Api, core_track_query};
@@ -13,12 +15,18 @@ pub(crate) fn library_playlist(summary: PlaylistSummary) -> LibraryPlaylist {
     LibraryPlaylist {
         track_count: summary.track_count(),
         mirror: summary.is_mirror(),
+        folder: summary.is_folder(),
+        open: matches!(summary.contents, PlaylistContents::Folder { open: true }),
         id: summary.id,
         name: summary.name,
         position: summary.position,
+        parent_id: summary.parent_id,
+        depth: summary.depth,
         filters: match summary.contents {
             PlaylistContents::Smart(filters) => Some(smart_query(filters)),
-            PlaylistContents::Tracks { .. } | PlaylistContents::Mirror { .. } => None,
+            PlaylistContents::Tracks { .. }
+            | PlaylistContents::Mirror { .. }
+            | PlaylistContents::Folder { .. } => None,
         },
     }
 }
@@ -43,7 +51,9 @@ fn playlist_error(error: DbError) -> ApiError {
         DbError::InvalidPlaylistName(_)
         | DbError::DuplicatePlaylistName { .. }
         | DbError::MirrorPlaylist
-        | DbError::SmartPlaylist => ApiError::invalid_input(error),
+        | DbError::SmartPlaylist
+        | DbError::PlaylistFolder
+        | DbError::PlaylistMove(_) => ApiError::invalid_input(error),
         other => ApiError::library_unreadable(other),
     }
 }
@@ -75,11 +85,61 @@ impl Api {
         listed(&self.playlist_library())
     }
 
-    pub(crate) fn create_playlist(&self, name: &str) -> Result<LibraryPlaylist, ApiError> {
+    pub(crate) fn create_playlist(
+        &self,
+        name: &str,
+        parent_id: Option<i64>,
+    ) -> Result<LibraryPlaylist, ApiError> {
         self.playlist_library()
-            .create_playlist(name)
+            .create_playlist(name, parent_id)
             .map(library_playlist)
             .map_err(playlist_error)
+    }
+
+    pub(crate) fn create_playlist_folder(
+        &self,
+        name: &str,
+        parent_id: Option<i64>,
+    ) -> Result<LibraryPlaylist, ApiError> {
+        self.playlist_library()
+            .create_playlist_folder(name, parent_id)
+            .map(library_playlist)
+            .map_err(playlist_error)
+    }
+
+    pub(crate) fn move_playlist(
+        &self,
+        playlist_id: i64,
+        to: PlaylistTreePlace,
+    ) -> Result<Vec<LibraryPlaylist>, ApiError> {
+        let to = match to {
+            PlaylistTreePlace::Up => NodePlace::Up,
+            PlaylistTreePlace::Down => NodePlace::Down,
+            PlaylistTreePlace::Before(id) => NodePlace::Before(id),
+            PlaylistTreePlace::After(id) => NodePlace::After(id),
+            PlaylistTreePlace::Into(folder) => NodePlace::Into(folder),
+        };
+        let mut library = self.playlist_library();
+        library
+            .move_playlist(playlist_id, to)
+            .map_err(playlist_error)?;
+        listed(&library)
+    }
+
+    pub(crate) fn set_playlist_folder_open(
+        &self,
+        playlist_id: i64,
+        open: bool,
+    ) -> Result<(), ApiError> {
+        let found = self
+            .playlist_library()
+            .set_playlist_folder_open(playlist_id, open)
+            .map_err(playlist_error)?;
+        if found {
+            Ok(())
+        } else {
+            Err(no_playlist(playlist_id))
+        }
     }
 
     pub(crate) fn save_smart_playlist(

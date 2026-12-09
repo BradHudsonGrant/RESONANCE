@@ -57,6 +57,11 @@ const table = {
     does: 'Move the tracks up or down in the open playlist',
     keys: ['Alt+Up', 'Alt+Down'],
   },
+  movePlaylist: {
+    group: 'Library',
+    does: 'Move the focused playlist or folder up or down',
+    keys: ['Alt+Up', 'Alt+Down'],
+  },
   undoLibrary: { group: 'Library', does: 'Undo the last change', keys: ['Ctrl+Z'] },
   moveItem: {
     group: 'Library',

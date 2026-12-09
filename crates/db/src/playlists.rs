@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use resonance_core::filter::{FilterTerm, terms_from_key, terms_key};
 use resonance_core::playlists::{
-    PlaylistMove, free_playlist_name, move_tracks, normalise_playlist_name,
+    NodeMoveError, NodePlace, PlaylistMove, PlaylistNode, free_playlist_name, move_node,
+    move_tracks, normalise_playlist_name, remove_folder, tree_order,
 };
 use resonance_core::search::FilterPill;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
@@ -14,7 +15,12 @@ use crate::{Database, DbError, TrackRow, search};
 pub struct PlaylistSummary {
     pub id: i64,
     pub name: String,
+    /// Its place among the items in the same folder.
     pub position: i64,
+    /// The folder it is in, or `None` at the top level.
+    pub parent_id: Option<i64>,
+    /// How many folders it is inside.
+    pub depth: u32,
     pub contents: PlaylistContents,
 }
 
@@ -29,6 +35,8 @@ pub enum PlaylistContents {
     },
     /// Filters, never tracks, so new tracks that match show in it.
     Smart(SmartFilters),
+    /// Playlists and other folders, never tracks.
+    Folder { open: bool },
 }
 
 impl PlaylistSummary {
@@ -37,8 +45,12 @@ impl PlaylistSummary {
         match self.contents {
             PlaylistContents::Tracks { track_count }
             | PlaylistContents::Mirror { track_count, .. } => Some(track_count),
-            PlaylistContents::Smart(_) => None,
+            PlaylistContents::Smart(_) | PlaylistContents::Folder { .. } => None,
         }
+    }
+
+    pub fn is_folder(&self) -> bool {
+        matches!(self.contents, PlaylistContents::Folder { .. })
     }
 
     pub fn is_mirror(&self) -> bool {
@@ -79,7 +91,10 @@ const SELECT_PLAYLIST: &str = "SELECT
         p.external_library_id,
         p.search,
         p.pill,
-        p.terms
+        p.terms,
+        p.parent_id,
+        p.folder,
+        p.open
     FROM playlist p";
 
 fn pill_name(pill: FilterPill) -> Option<&'static str> {
@@ -106,7 +121,9 @@ fn playlist_summary(row: &Row<'_>) -> rusqlite::Result<PlaylistSummary> {
     let track_count = row.get(3)?;
     let external_library_id: Option<i64> = row.get(4)?;
     let terms: Option<String> = row.get(7)?;
+    let folder: bool = row.get(9)?;
     let contents = match (terms, external_library_id) {
+        _ if folder => PlaylistContents::Folder { open: row.get(10)? },
         (Some(terms), _) => PlaylistContents::Smart(SmartFilters {
             search: row.get(5)?,
             pill: pill_from_name(row.get::<_, Option<String>>(6)?.as_deref()),
@@ -122,49 +139,138 @@ fn playlist_summary(row: &Row<'_>) -> rusqlite::Result<PlaylistSummary> {
         id: row.get(0)?,
         name: row.get(1)?,
         position: row.get(2)?,
+        parent_id: row.get(8)?,
+        depth: 0,
         contents,
     })
 }
 
-/// Whether another playlist than `except` has the name.
+/// Whether another item than `except` in the same folder has the name.
 fn name_taken(
     connection: &Connection,
     name: &str,
+    parent: Option<i64>,
     except: Option<i64>,
 ) -> Result<bool, rusqlite::Error> {
     connection
-        .prepare_cached("SELECT EXISTS (SELECT 1 FROM playlist WHERE name = ?1 AND id IS NOT ?2)")?
-        .query_row(params![name, except], |row| row.get(0))
+        .prepare_cached(
+            "SELECT EXISTS (
+                 SELECT 1 FROM playlist WHERE name = ?1 AND parent_id IS ?2 AND id IS NOT ?3
+             )",
+        )?
+        .query_row(params![name, parent, except], |row| row.get(0))
 }
 
-pub(crate) fn free_name(connection: &Connection, base: &str) -> Result<String, DbError> {
+/// `base`, or the first numbered name after it that is free in the folder.
+pub(crate) fn free_name(
+    connection: &Connection,
+    base: &str,
+    parent: Option<i64>,
+    except: Option<i64>,
+) -> Result<String, DbError> {
     Ok(free_playlist_name(base, |name| {
-        name_taken(connection, name, None)
+        name_taken(connection, name, parent, except)
     })?)
 }
 
-pub(crate) fn next_position(connection: &Connection) -> Result<i64, DbError> {
+/// The place after the last item in the folder.
+pub(crate) fn next_position(connection: &Connection, parent: Option<i64>) -> Result<i64, DbError> {
     Ok(connection.query_row(
-        "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist",
-        [],
+        "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist WHERE parent_id IS ?1",
+        [parent],
         |row| row.get(0),
     )?)
 }
 
+/// Every item with its folder, the items in each folder in their order.
+fn tree(connection: &Connection) -> Result<Vec<PlaylistNode>, DbError> {
+    Ok(connection
+        .prepare_cached("SELECT id, parent_id, folder FROM playlist ORDER BY position, id")?
+        .query_map([], |row| {
+            Ok(PlaylistNode {
+                id: row.get(0)?,
+                parent: row.get(1)?,
+                folder: row.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+/// Writes each item's folder and place from `nodes`. An item that lands in a folder where its
+/// name is taken gets a number.
+fn write_tree(tx: &Transaction<'_>, nodes: &[PlaylistNode]) -> Result<(), DbError> {
+    let mut places: HashMap<Option<i64>, i64> = HashMap::new();
+    let mut current = tx.prepare("SELECT name, parent_id, position FROM playlist WHERE id = ?1")?;
+    let mut place =
+        tx.prepare("UPDATE playlist SET name = ?2, parent_id = ?3, position = ?4 WHERE id = ?1")?;
+    for node in nodes {
+        let position = places.entry(node.parent).or_insert(0);
+        let (name, parent, was): (String, Option<i64>, i64) =
+            current.query_row([node.id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        if parent != node.parent || was != *position {
+            let name = if parent == node.parent {
+                name
+            } else {
+                free_name(tx, &name, node.parent, Some(node.id))?
+            };
+            place.execute(params![node.id, name, node.parent, *position])?;
+        }
+        *position += 1;
+    }
+    Ok(())
+}
+
+/// Checks that a new item can go into `parent`.
+fn known_folder(connection: &Connection, parent: Option<i64>) -> Result<(), DbError> {
+    let Some(parent) = parent else {
+        return Ok(());
+    };
+    let folder: Option<bool> = connection
+        .query_row(
+            "SELECT folder FROM playlist WHERE id = ?1",
+            [parent],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match folder {
+        Some(true) => Ok(()),
+        Some(false) => Err(NodeMoveError::NotAFolder.into()),
+        None => Err(NodeMoveError::Missing.into()),
+    }
+}
+
+/// How many folders the item is inside.
+fn depth_of(connection: &Connection, parent: Option<i64>) -> Result<u32, DbError> {
+    let mut depth = 0;
+    let mut at = parent;
+    let mut up = connection.prepare_cached("SELECT parent_id FROM playlist WHERE id = ?1")?;
+    while let Some(id) = at {
+        depth += 1;
+        // Stop on a tree that loops, which the moves never make.
+        if depth > 10_000 {
+            break;
+        }
+        at = up.query_row([id], |row| row.get(0)).optional()?.flatten();
+    }
+    Ok(depth)
+}
+
 /// Whether the playlist is there, and an error when the user can't change its tracks.
 fn holds_own_tracks(connection: &Connection, playlist_id: i64) -> Result<bool, DbError> {
-    let kind: Option<(bool, bool)> = connection
+    let kind: Option<(bool, bool, bool)> = connection
         .query_row(
-            "SELECT external_library_id IS NOT NULL, terms IS NOT NULL FROM playlist WHERE id = ?1",
+            "SELECT external_library_id IS NOT NULL, terms IS NOT NULL, folder
+             FROM playlist WHERE id = ?1",
             [playlist_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
     match kind {
         None => Ok(false),
-        Some((true, _)) => Err(DbError::MirrorPlaylist),
-        Some((_, true)) => Err(DbError::SmartPlaylist),
-        Some((false, false)) => Ok(true),
+        Some((_, _, true)) => Err(DbError::PlaylistFolder),
+        Some((true, _, _)) => Err(DbError::MirrorPlaylist),
+        Some((_, true, _)) => Err(DbError::SmartPlaylist),
+        Some((false, false, false)) => Ok(true),
     }
 }
 
@@ -190,36 +296,54 @@ pub(crate) fn take_in_smart_views(tx: &Transaction<'_>) -> Result<(), DbError> {
         .prepare("SELECT id, name FROM smart_view ORDER BY position, id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
+    // This runs before playlists had folders, so it can't use the queries that know them.
+    let mut taken = tx.prepare("SELECT EXISTS (SELECT 1 FROM playlist WHERE name = ?1)")?;
     for (id, name) in views {
+        let name = free_playlist_name(&name, |name| {
+            taken.query_row([name], |row| row.get::<_, bool>(0))
+        })?;
         tx.execute(
             "INSERT INTO playlist (name, position, created_ns, search, pill, terms)
-             SELECT ?2, ?3, created_ns, search, pill, terms FROM smart_view WHERE id = ?1",
-            params![id, free_name(tx, &name)?, next_position(tx)?],
+             SELECT ?2, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist), created_ns,
+                 search, pill, terms
+             FROM smart_view WHERE id = ?1",
+            params![id, name],
         )?;
     }
+    drop(taken);
     tx.execute("DROP TABLE smart_view", [])?;
     Ok(())
 }
 
 impl Database {
-    /// Every playlist in sidebar order.
+    /// Every playlist and folder in sidebar order: each folder before what it holds.
     pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, DbError> {
         let mut stmt = self
             .connection
             .prepare(&format!("{SELECT_PLAYLIST} ORDER BY p.position, p.id"))?;
-        let rows = stmt
+        let mut by_id: HashMap<i64, PlaylistSummary> = stmt
             .query_map([], playlist_summary)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+            .map(|row| row.map(|summary| (summary.id, summary)))
+            .collect::<Result<_, _>>()?;
+        Ok(tree_order(&tree(&self.connection)?)
+            .into_iter()
+            .filter_map(|(id, depth)| {
+                by_id
+                    .remove(&id)
+                    .map(|summary| PlaylistSummary { depth, ..summary })
+            })
+            .collect())
     }
 
     pub fn playlist(&self, playlist_id: i64) -> Result<Option<PlaylistSummary>, DbError> {
         let mut stmt = self
             .connection
             .prepare(&format!("{SELECT_PLAYLIST} WHERE p.id = ?1"))?;
-        stmt.query_row([playlist_id], playlist_summary)
-            .optional()
-            .map_err(DbError::from)
+        let Some(summary) = stmt.query_row([playlist_id], playlist_summary).optional()? else {
+            return Ok(None);
+        };
+        let depth = depth_of(&self.connection, summary.parent_id)?;
+        Ok(Some(PlaylistSummary { depth, ..summary }))
     }
 
     fn known_playlist(&self, playlist_id: i64) -> Result<PlaylistSummary, DbError> {
@@ -227,9 +351,22 @@ impl Database {
             .ok_or(DbError::Sqlite(rusqlite::Error::QueryReturnedNoRows))
     }
 
-    /// Creates an empty playlist at the end of the list.
-    pub fn create_playlist(&mut self, name: &str) -> Result<PlaylistSummary, DbError> {
-        self.add_playlist(name, None)
+    /// Creates an empty playlist at the end of a folder, or of the top level.
+    pub fn create_playlist(
+        &mut self,
+        name: &str,
+        parent: Option<i64>,
+    ) -> Result<PlaylistSummary, DbError> {
+        self.add_playlist(name, parent, None, false)
+    }
+
+    /// Creates an empty folder at the end of a folder, or of the top level.
+    pub fn create_playlist_folder(
+        &mut self,
+        name: &str,
+        parent: Option<i64>,
+    ) -> Result<PlaylistSummary, DbError> {
+        self.add_playlist(name, parent, None, true)
     }
 
     /// Saves filters as a smart playlist at the end of the list.
@@ -238,17 +375,20 @@ impl Database {
         name: &str,
         filters: &SmartFilters,
     ) -> Result<PlaylistSummary, DbError> {
-        self.add_playlist(name, Some(filters))
+        self.add_playlist(name, None, Some(filters), false)
     }
 
     fn add_playlist(
         &mut self,
         name: &str,
+        parent: Option<i64>,
         filters: Option<&SmartFilters>,
+        folder: bool,
     ) -> Result<PlaylistSummary, DbError> {
         let name = normalise_playlist_name(name)?;
         let tx = self.connection.transaction()?;
-        if name_taken(&tx, &name, None)? {
+        known_folder(&tx, parent)?;
+        if name_taken(&tx, &name, parent, None)? {
             return Err(DbError::DuplicatePlaylistName { name });
         }
         let search = filters
@@ -256,15 +396,17 @@ impl Database {
             .map(str::trim)
             .filter(|text| !text.is_empty());
         tx.execute(
-            "INSERT INTO playlist (name, position, created_ns, search, pill, terms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO playlist (name, position, created_ns, search, pill, terms, parent_id, folder)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 &name,
-                next_position(&tx)?,
+                next_position(&tx, parent)?,
                 search::now_unix_ns(),
                 search,
                 filters.and_then(|filters| pill_name(filters.pill)),
                 filters.map(|filters| terms_key(&filters.terms)),
+                parent,
+                folder,
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -281,17 +423,21 @@ impl Database {
         let Some(original) = self.playlist(playlist_id)? else {
             return Ok(None);
         };
+        if original.is_folder() {
+            return Err(DbError::PlaylistFolder);
+        }
         let tx = self.connection.transaction()?;
         tx.execute(
-            "UPDATE playlist SET position = position + 1 WHERE position > ?1",
-            [original.position],
+            "UPDATE playlist SET position = position + 1 WHERE parent_id IS ?1 AND position > ?2",
+            params![original.parent_id, original.position],
         )?;
         tx.execute(
-            "INSERT INTO playlist (name, position, created_ns, search, pill, terms)
-             SELECT ?2, position + 1, ?3, search, pill, terms FROM playlist WHERE id = ?1",
+            "INSERT INTO playlist (name, position, created_ns, search, pill, terms, parent_id)
+             SELECT ?2, position + 1, ?3, search, pill, terms, parent_id
+             FROM playlist WHERE id = ?1",
             params![
                 playlist_id,
-                free_name(&tx, &original.name)?,
+                free_name(&tx, &original.name, original.parent_id, None)?,
                 search::now_unix_ns()
             ],
         )?;
@@ -305,7 +451,7 @@ impl Database {
         self.playlist(id)
     }
 
-    /// Renames a playlist, returning `None` if none has `playlist_id`.
+    /// Renames a playlist or folder, returning `None` if none has `playlist_id`.
     pub fn rename_playlist(
         &mut self,
         playlist_id: i64,
@@ -318,7 +464,12 @@ impl Database {
         if playlist.is_mirror() {
             return Err(DbError::MirrorPlaylist);
         }
-        if name_taken(&self.connection, &name, Some(playlist_id))? {
+        if name_taken(
+            &self.connection,
+            &name,
+            playlist.parent_id,
+            Some(playlist_id),
+        )? {
             return Err(DbError::DuplicatePlaylistName { name });
         }
         self.connection.execute(
@@ -328,18 +479,48 @@ impl Database {
         self.playlist(playlist_id)
     }
 
+    /// Moves a playlist or folder in the sidebar. One that lands in a folder where its name is
+    /// taken gets a number.
+    pub fn move_playlist(&mut self, playlist_id: i64, to: NodePlace) -> Result<(), DbError> {
+        let tx = self.connection.transaction()?;
+        let nodes = move_node(&tree(&tx)?, playlist_id, to)?;
+        write_tree(&tx, &nodes)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Opens or closes a folder in the sidebar. `false` when there is no such folder.
+    pub fn set_playlist_folder_open(
+        &mut self,
+        folder_id: i64,
+        open: bool,
+    ) -> Result<bool, DbError> {
+        let changed = self.connection.execute(
+            "UPDATE playlist SET open = ?2 WHERE id = ?1 AND folder = 1",
+            params![folder_id, open],
+        )?;
+        Ok(changed > 0)
+    }
+
     /// Deletes a playlist without modifying tracks or files on disk. Deleting a mirror stops
-    /// following its playlist, and the playlist file stays as it is.
+    /// following its playlist, and the playlist file stays as it is. What a deleted folder held
+    /// takes its place.
     pub fn delete_playlist(&mut self, playlist_id: i64) -> Result<bool, DbError> {
         let tx = self.connection.transaction()?;
-        let library: Option<i64> = tx
+        let found: Option<(Option<i64>, bool)> = tx
             .query_row(
-                "SELECT external_library_id FROM playlist WHERE id = ?1",
+                "SELECT external_library_id, folder FROM playlist WHERE id = ?1",
                 [playlist_id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .optional()?
-            .flatten();
+            .optional()?;
+        let Some((library, folder)) = found else {
+            return Ok(false);
+        };
+        if folder {
+            let nodes = remove_folder(&tree(&tx)?, playlist_id);
+            write_tree(&tx, &nodes)?;
+        }
         let changed = tx.execute("DELETE FROM playlist WHERE id = ?1", [playlist_id])?;
         if let Some(library) = library {
             tx.execute("DELETE FROM external_library WHERE id = ?1", [library])?;

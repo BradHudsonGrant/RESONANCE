@@ -324,6 +324,64 @@ describe('Sidebar', () => {
     expect(screen.getByText('No set yet. Sets arrive in M10.')).toBeTruthy();
   });
 
+  it('nests playlists in folders that open, take new playlists and move with Alt and arrows', async () => {
+    const item = {
+      position: 0,
+      parent_id: null,
+      depth: 0,
+      folder: false,
+      open: false,
+      track_count: 0,
+      mirror: false,
+      filters: null,
+    };
+    const gigs = { ...item, id: 1, name: 'Gigs', folder: true, track_count: null };
+    const inside = { ...item, id: 2, name: 'Opener', parent_id: 1, depth: 1 };
+    const peak = { ...item, id: 3, name: 'Peak', position: 1 };
+    const onSetFolderOpen = vi.fn();
+    const onCreatePlaylist = vi.fn(async () => {});
+    const onMovePlaylist = vi.fn(async () => {});
+    const { rerender } = render(Sidebar, {
+      ...props,
+      playlists: [gigs, inside, peak],
+      onSetFolderOpen,
+      onCreatePlaylist,
+      onMovePlaylist,
+    });
+    const names = () =>
+      within(screen.getByRole('list'))
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('.label')?.textContent);
+
+    expect(names()).toEqual(['Gigs', 'Peak']);
+    const folder = screen.getByRole('button', { name: 'Gigs', expanded: false });
+    await fireEvent.click(folder);
+    expect(onSetFolderOpen).toHaveBeenCalledWith(1, true);
+    await rerender({ playlists: [{ ...gigs, open: true }, inside, peak] });
+    expect(names()).toEqual(['Gigs', 'Opener', 'Peak']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Actions for Gigs' }));
+    expect(screen.getByRole('menuitem', { name: 'Move up' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'New playlist' }));
+    const name = screen.getByRole('textbox', { name: 'New playlist name' });
+    await fireEvent.input(name, { target: { value: 'Closer' } });
+    await fireEvent.submit(name.closest('form')!);
+    expect(onCreatePlaylist).toHaveBeenCalledWith('Closer', 1);
+
+    await fireEvent.keyDown(screen.getByRole('button', { name: /^Peak/ }), {
+      key: 'ArrowUp',
+      altKey: true,
+    });
+    expect(onMovePlaylist).toHaveBeenCalledWith(3, 'up');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Actions for Peak' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Move to folder' }));
+    await fireEvent.click(await screen.findByRole('menuitem', { name: 'Gigs' }));
+    expect(onMovePlaylist).toHaveBeenCalledWith(3, { into: 1 });
+  });
+
   it('lists every kind of playlist in order, and one that follows a file is read-only', async () => {
     const onImportPlaylist = vi.fn();
     const onReadPlaylistAgain = vi.fn(async () => {});
@@ -334,6 +392,10 @@ describe('Sidebar', () => {
       id: 4,
       name: 'Friday',
       position: 1,
+      parent_id: null,
+      depth: 0,
+      folder: false,
+      open: false,
       track_count: 2,
       mirror: true,
       filters: null,
@@ -341,7 +403,18 @@ describe('Sidebar', () => {
     render(Sidebar, {
       ...props,
       playlists: [
-        { id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false, filters: null },
+        {
+          id: 1,
+          name: 'Warm Up',
+          position: 0,
+          parent_id: null,
+          depth: 0,
+          folder: false,
+          open: false,
+          track_count: 12,
+          mirror: false,
+          filters: null,
+        },
         friday,
       ],
       onImportPlaylist,
@@ -383,7 +456,14 @@ describe('Sidebar', () => {
 
   it('shows a smart playlist without a count, which cannot be exported or dropped on', async () => {
     const onDuplicatePlaylist = vi.fn();
-    const base = { position: 0, mirror: false };
+    const base = {
+      position: 0,
+      parent_id: null,
+      depth: 0,
+      folder: false,
+      open: false,
+      mirror: false,
+    };
     render(Sidebar, {
       ...props,
       playlists: [
@@ -411,7 +491,18 @@ describe('Sidebar', () => {
     const onRenamePlaylist = vi.fn(async () => {});
     const onDeletePlaylist = vi.fn(async () => {});
     const sample = [
-      { id: 1, name: 'Warm Up', position: 0, track_count: 12, mirror: false, filters: null },
+      {
+        id: 1,
+        name: 'Warm Up',
+        position: 0,
+        parent_id: null,
+        depth: 0,
+        folder: false,
+        open: false,
+        track_count: 12,
+        mirror: false,
+        filters: null,
+      },
     ];
 
     const { rerender } = render(Sidebar, {
@@ -430,7 +521,7 @@ describe('Sidebar', () => {
     const createField = screen.getByRole('textbox', { name: 'New playlist name' });
     await fireEvent.input(createField, { target: { value: 'Peak Hour' } });
     await fireEvent.submit(createField.closest('form')!);
-    expect(onCreatePlaylist).toHaveBeenCalledWith('Peak Hour');
+    expect(onCreatePlaylist).toHaveBeenCalledWith('Peak Hour', null);
 
     await fireEvent.click(screen.getByRole('button', { name: /^Warm Up/ }));
     expect(onSelectSpace).toHaveBeenCalledWith('Library');

@@ -336,9 +336,18 @@ impl Api {
                 .set_track_favourite(track_id, favourite)
                 .map(Response::SetTrackFavourite),
             Request::Playlists => self.playlists().map(Response::Playlists),
-            Request::CreatePlaylist { name } => {
-                self.create_playlist(&name).map(Response::CreatePlaylist)
-            }
+            Request::CreatePlaylist { name, parent_id } => self
+                .create_playlist(&name, parent_id)
+                .map(Response::CreatePlaylist),
+            Request::CreatePlaylistFolder { name, parent_id } => self
+                .create_playlist_folder(&name, parent_id)
+                .map(Response::CreatePlaylistFolder),
+            Request::MovePlaylist { playlist_id, to } => self
+                .move_playlist(playlist_id, to)
+                .map(Response::MovePlaylist),
+            Request::SetPlaylistFolderOpen { playlist_id, open } => self
+                .set_playlist_folder_open(playlist_id, open)
+                .map(Response::SetPlaylistFolderOpen),
             Request::SaveSmartPlaylist { name, query } => self
                 .save_smart_playlist(&name, query)
                 .map(Response::SaveSmartPlaylist),
@@ -1232,7 +1241,7 @@ mod tests {
             .collect();
         let playlist_id = {
             let mut library = api.core.library.lock().unwrap();
-            let id = library.create_playlist("Warm-up").unwrap().id;
+            let id = library.create_playlist("Warm-up", None).unwrap().id;
             library.add_tracks_to_playlist(id, &[ids[2]]).unwrap();
             library.add_tracks_to_playlist(id, &[ids[0]]).unwrap();
             id
