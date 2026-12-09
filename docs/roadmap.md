@@ -217,6 +217,7 @@ Carried from M5 and earlier:
 
 - [ ] Keep the app responsive while a track analyses ([#205](https://github.com/BradHudsonGrant/RESONANCE/issues/205))
 - [ ] Run analysis on the best GPU target each machine can load ([#212](https://github.com/BradHudsonGrant/RESONANCE/issues/212))
+- [ ] Analyse several tracks at once, as many as the CPU can spare ([#312](https://github.com/BradHudsonGrant/RESONANCE/issues/312))
 - [ ] Raise key accuracy on dance music ([#223](https://github.com/BradHudsonGrant/RESONANCE/issues/223))
 - [ ] Hold the table's refresh rate at 2560 by 1440 with many columns ([#136](https://github.com/BradHudsonGrant/RESONANCE/issues/136)) and with the Waveform column ([#187](https://github.com/BradHudsonGrant/RESONANCE/issues/187))
 - [ ] Find untagged versions through a fingerprint index ([#166](https://github.com/BradHudsonGrant/RESONANCE/issues/166))

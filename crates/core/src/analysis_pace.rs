@@ -9,8 +9,8 @@ pub const MODEL_THREADS: usize = 2;
 const KEPT_FREE_CORES: f32 = 1.0;
 
 /// The memory one worker can hold at its peak: a long track decoded, its spectrum and the beat
-/// model's working space.
-pub const WORKER_MEMORY: u64 = 1_200 * 1024 * 1024;
+/// model's working space. 8 workers peaked at 14.3 GB on house tracks of about 6 minutes.
+pub const WORKER_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Memory left free for everything else.
 const KEPT_FREE_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
@@ -27,9 +27,10 @@ pub struct MachineLoad {
     pub available_memory: u64,
 }
 
-/// The most workers a machine with `logical_cores` ever runs.
+/// The most workers a machine with `logical_cores` ever runs. On a 16-core laptop 8 workers kept
+/// 12 cores busy, and more finished no more tracks but held more memory.
 pub fn most_workers(logical_cores: usize) -> usize {
-    logical_cores.saturating_sub(1).max(1)
+    (logical_cores / 2).max(1)
 }
 
 /// How many workers should run, given that `current` are running and the machine is at
@@ -87,8 +88,25 @@ mod tests {
             steps.push(workers);
         }
         assert_eq!(steps[..4], [2, 3, 4, 5]);
-        // 16 cores less one kept free and 0.3 used by others, at 1.5 cores a worker.
-        assert_eq!(*steps.last().expect("steps"), 9);
+        assert_eq!(*steps.last().expect("steps"), 8);
+        // A machine with more cores than workers can use stops at what is spare: 31 cores less
+        // one kept free and 10 used by others, at 1.5 cores a worker, is room for 14.
+        let big = MachineLoad {
+            logical_cores: 32,
+            available_memory: 60 * GB,
+            ..load(10.0, 18.0)
+        };
+        assert_eq!(analysis_workers(12, big), 13);
+        assert_eq!(
+            analysis_workers(
+                14,
+                MachineLoad {
+                    own_busy: 21.0,
+                    ..big
+                }
+            ),
+            14
+        );
     }
 
     #[test]
@@ -101,7 +119,7 @@ mod tests {
     fn a_worker_is_never_counted_below_one_core_or_above_its_threads() {
         // 4 workers using 2.4 cores count as 1 core each.
         assert_eq!(analysis_workers(4, load(0.0, 2.4)), 5);
-        assert_eq!(analysis_workers(15, load(0.0, 9.0)), 15);
+        assert_eq!(analysis_workers(8, load(0.0, 4.8)), 8);
         // Workers busier than their threads allow count as their threads and one more.
         assert_eq!(analysis_workers(7, load(0.0, 100.0)), 5);
     }
@@ -118,11 +136,21 @@ mod tests {
     #[test]
     fn memory_limits_the_workers_too() {
         let short = MachineLoad {
-            available_memory: GB,
-            ..load(0.0, 3.0)
+            available_memory: 3 * GB,
+            ..load(0.0, 4.5)
         };
-        // 1 GB free and 2 workers' worth held, less 2 GB kept free.
-        assert_eq!(analysis_workers(2, short), 1);
+        // 3 GB free and 3 workers' worth held, less 2 GB kept free.
+        assert_eq!(analysis_workers(3, short), 3);
+        assert_eq!(
+            analysis_workers(
+                3,
+                MachineLoad {
+                    available_memory: GB,
+                    ..short
+                }
+            ),
+            2
+        );
         let none = MachineLoad {
             available_memory: 0,
             ..load(0.0, 1.5)
