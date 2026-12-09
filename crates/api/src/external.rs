@@ -163,6 +163,9 @@ impl Api {
                 .playlist(playlist_id)
                 .map_err(ApiError::library_unreadable)?
                 .ok_or_else(|| no_playlist(playlist_id))?;
+            if playlist.is_folder() {
+                return Err(ApiError::invalid_input(DbError::PlaylistFolder));
+            }
             if playlist.track_count().is_none() {
                 return Err(ApiError::invalid_input(DbError::SmartPlaylist));
             }

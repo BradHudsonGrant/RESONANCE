@@ -107,7 +107,7 @@ fn deleting_to_the_bin_and_undoing_puts_files_and_tracks_back() {
     let two = track_of(&database, "two.mp3");
     let before_one = byte_hash_hex(&library.music.join("one.mp3")).expect("hash");
     let before_two = byte_hash_hex(&library.music.join("two.mp3")).expect("hash");
-    let crate_ = database.create_playlist("Warm-up").expect("playlist");
+    let crate_ = database.create_playlist("Warm-up", None).expect("playlist");
     database
         .add_tracks_to_playlist(crate_.id, &[one, two])
         .expect("added");

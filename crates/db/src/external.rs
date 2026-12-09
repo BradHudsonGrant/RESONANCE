@@ -260,12 +260,11 @@ impl Database {
         let playlist_id = match mirror {
             Some(id) => id,
             None => {
-                let name = playlists::free_name(&tx, name)?;
+                let name = playlists::free_name(&tx, name, None, None)?;
                 tx.execute(
                     "INSERT INTO playlist (name, position, created_ns, external_library_id)
-                     VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist),
-                         ?2, ?3)",
-                    params![name, now, library_id],
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![name, playlists::next_position(&tx, None)?, now, library_id],
                 )?;
                 tx.last_insert_rowid()
             }

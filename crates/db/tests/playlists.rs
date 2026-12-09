@@ -1,6 +1,6 @@
 use resonance_core::identity::{AssetIdentity, ContentHash};
 use resonance_core::library::{AudioFacts, AudioFormat, ScannedFile, TagField};
-use resonance_core::playlists::PlaylistMove;
+use resonance_core::playlists::{NodeMoveError, NodePlace, PlaylistMove};
 use resonance_core::search::{FilterPill, SortDirection, TrackQuery, TrackSortField};
 use resonance_db::{Database, DbError, TrackPlaylist};
 
@@ -80,27 +80,27 @@ fn playlist_crud_validation_and_safe_delete() {
     assert_eq!(tracks.len(), 4);
 
     assert!(matches!(
-        db.create_playlist("   "),
+        db.create_playlist("   ", None),
         Err(DbError::InvalidPlaylistName(_))
     ));
     assert!(matches!(
-        db.create_playlist("Warm\nUp"),
+        db.create_playlist("Warm\nUp", None),
         Err(DbError::InvalidPlaylistName(_))
     ));
 
     let warm = db
-        .create_playlist("  Warm Up  ")
+        .create_playlist("  Warm Up  ", None)
         .expect("creates normalised playlist");
     assert_eq!(warm.name, "Warm Up");
     assert_eq!(warm.position, 0);
     assert_eq!(warm.track_count(), Some(0));
 
     assert!(matches!(
-        db.create_playlist("warm up"),
+        db.create_playlist("warm up", None),
         Err(DbError::DuplicatePlaylistName { .. })
     ));
 
-    let peak = db.create_playlist("Peak Hour").expect("second creates");
+    let peak = db.create_playlist("Peak Hour", None).expect("second creates");
     assert_eq!(peak.position, 1);
 
     assert!(matches!(
@@ -132,8 +132,8 @@ fn playlist_crud_validation_and_safe_delete() {
 fn membership_order_idempotency_removal_and_row_hydration() {
     let mut db = seed_catalogue();
     let tracks = db.tracks().expect("tracks list");
-    let col_a = db.create_playlist("First").expect("first creates");
-    let col_b = db.create_playlist("Second").expect("second creates");
+    let col_a = db.create_playlist("First", None).expect("first creates");
+    let col_b = db.create_playlist("Second", None).expect("second creates");
 
     let t3 = tracks[2].track_id;
     let t1 = tracks[0].track_id;
@@ -249,7 +249,7 @@ fn playlist_queries_combine_search_filters_sorts_without_temp_btree() {
     db.set_track_favourite(charlie, true)
         .expect("favourites charlie");
 
-    let col = db.create_playlist("Bicep Box").expect("creates");
+    let col = db.create_playlist("Bicep Box", None).expect("creates");
     db.add_tracks_to_playlist(col.id, &[delta, alpha, charlie, bravo])
         .expect("adds all four");
 
@@ -326,7 +326,7 @@ fn playlist_queries_combine_search_filters_sorts_without_temp_btree() {
     assert_eq!(fav_tracks.len(), 1);
     assert_eq!(fav_tracks[0].file.path, "sub/03/charlie.flac");
 
-    let empty_col = db.create_playlist("Empty").expect("empty");
+    let empty_col = db.create_playlist("Empty", None).expect("empty");
     assert_eq!(
         db.query_track_count(&TrackQuery {
             playlist_id: Some(empty_col.id),
@@ -346,7 +346,7 @@ fn exclusion_source_removal_and_external_file_moves_keep_playlists_consistent() 
     let t2 = track_id_for(&tracks, "02/bravo.mp3");
     let t3 = track_id_for(&tracks, "sub/03/charlie.flac");
 
-    let col = db.create_playlist("Moved Set").expect("creates");
+    let col = db.create_playlist("Moved Set", None).expect("creates");
     db.add_tracks_to_playlist(col.id, &[t3, t1, t2])
         .expect("adds three");
     assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(3));
@@ -486,7 +486,7 @@ fn moved_tracks_keep_their_place_and_rows_say_where_they_are() {
     let [a, b, c, d] = ids[..] else {
         panic!("expected 4 tracks")
     };
-    let playlist = db.create_playlist("Warm up").expect("creates").id;
+    let playlist = db.create_playlist("Warm up", None).expect("creates").id;
     db.add_tracks_to_playlist(playlist, &ids).expect("adds");
     let query = TrackQuery {
         playlist_id: Some(playlist),
@@ -543,9 +543,9 @@ fn a_copy_comes_after_its_playlist_with_the_same_tracks_in_order() {
     let mut db = seed_catalogue();
     let tracks = db.tracks().expect("tracks list");
     let order = [tracks[2].track_id, tracks[0].track_id];
-    let first = db.create_playlist("Warm up").expect("creates").id;
+    let first = db.create_playlist("Warm up", None).expect("creates").id;
     db.add_tracks_to_playlist(first, &order).expect("adds");
-    db.create_playlist("Peak").expect("creates");
+    db.create_playlist("Peak", None).expect("creates");
 
     let copy = db
         .duplicate_playlist(first)
@@ -567,4 +567,151 @@ fn a_copy_comes_after_its_playlist_with_the_same_tracks_in_order() {
         order.to_vec()
     );
     assert_eq!(db.duplicate_playlist(999_999).expect("no playlist"), None);
+}
+
+/// The sidebar as `(name, depth)`, folders before what they hold.
+fn sidebar(db: &Database) -> Vec<(String, u32)> {
+    db.playlists()
+        .expect("playlists list")
+        .into_iter()
+        .map(|playlist| (playlist.name, playlist.depth))
+        .collect()
+}
+
+fn named(rows: &[(&str, u32)]) -> Vec<(String, u32)> {
+    rows.iter()
+        .map(|(name, depth)| ((*name).to_owned(), *depth))
+        .collect()
+}
+
+#[test]
+fn folders_nest_hold_playlists_and_keep_their_open_state() {
+    let mut db = seed_catalogue();
+    let gigs = db.create_playlist_folder("Gigs", None).unwrap();
+    let year = db.create_playlist_folder("2026", Some(gigs.id)).unwrap();
+    let warm = db.create_playlist("Warm up", Some(year.id)).unwrap();
+    db.create_playlist("Peak", None).unwrap();
+    assert_eq!(warm.depth, 2);
+    assert_eq!(
+        sidebar(&db),
+        named(&[("Gigs", 0), ("2026", 1), ("Warm up", 2), ("Peak", 0)])
+    );
+
+    // A name only has to be free inside its folder.
+    db.create_playlist("Warm up", None).unwrap();
+    assert!(matches!(
+        db.create_playlist("warm UP", Some(year.id)),
+        Err(DbError::DuplicatePlaylistName { .. })
+    ));
+    assert!(matches!(
+        db.create_playlist("Inside", Some(warm.id)),
+        Err(DbError::PlaylistMove(NodeMoveError::NotAFolder))
+    ));
+    assert!(matches!(
+        db.add_tracks_to_playlist(gigs.id, &[1]),
+        Err(DbError::PlaylistFolder)
+    ));
+    assert!(matches!(
+        db.duplicate_playlist(gigs.id),
+        Err(DbError::PlaylistFolder)
+    ));
+
+    let closed = db.playlist(gigs.id).unwrap().unwrap();
+    assert_eq!(closed.track_count(), None);
+    assert!(closed.is_folder());
+    assert!(db.set_playlist_folder_open(gigs.id, true).unwrap());
+    assert!(!db.set_playlist_folder_open(warm.id, true).unwrap());
+    assert_eq!(
+        db.playlist(gigs.id).unwrap().unwrap().contents,
+        resonance_db::PlaylistContents::Folder { open: true }
+    );
+}
+
+#[test]
+fn moves_reorder_refile_and_number_a_taken_name() {
+    let mut db = seed_catalogue();
+    let gigs = db.create_playlist_folder("Gigs", None).unwrap();
+    let warm = db.create_playlist("Warm up", Some(gigs.id)).unwrap();
+    let peak = db.create_playlist("Peak", None).unwrap();
+    let other = db.create_playlist("Warm up", None).unwrap();
+
+    db.move_playlist(peak.id, NodePlace::Up).unwrap();
+    assert_eq!(
+        sidebar(&db),
+        named(&[("Peak", 0), ("Gigs", 0), ("Warm up", 1), ("Warm up", 0)])
+    );
+    db.move_playlist(peak.id, NodePlace::Down).unwrap();
+    assert_eq!(sidebar(&db)[2], ("Peak".to_owned(), 0));
+    db.move_playlist(peak.id, NodePlace::Before(gigs.id)).unwrap();
+    assert_eq!(sidebar(&db)[0], ("Peak".to_owned(), 0));
+
+    db.move_playlist(other.id, NodePlace::Into(Some(gigs.id)))
+        .unwrap();
+    assert_eq!(
+        sidebar(&db),
+        named(&[("Peak", 0), ("Gigs", 0), ("Warm up", 1), ("Warm up 2", 1)])
+    );
+    db.move_playlist(other.id, NodePlace::Before(warm.id))
+        .unwrap();
+    assert_eq!(sidebar(&db)[2], ("Warm up 2".to_owned(), 1));
+
+    assert!(matches!(
+        db.move_playlist(gigs.id, NodePlace::Into(Some(gigs.id))),
+        Err(DbError::PlaylistMove(NodeMoveError::IntoItself))
+    ));
+    let positions: Vec<i64> = db
+        .playlists()
+        .unwrap()
+        .iter()
+        .map(|playlist| playlist.position)
+        .collect();
+    assert_eq!(positions, [0, 1, 0, 1]);
+}
+
+#[test]
+fn deleting_a_folder_moves_what_it_held_up_a_level() {
+    let mut db = seed_catalogue();
+    db.create_playlist("Opener", None).unwrap();
+    let gigs = db.create_playlist_folder("Gigs", None).unwrap();
+    let year = db.create_playlist_folder("2026", Some(gigs.id)).unwrap();
+    let held = db.create_playlist("Opener", Some(gigs.id)).unwrap();
+    db.add_tracks_to_playlist(held.id, &[1, 2]).unwrap();
+    db.create_playlist("Closer", Some(year.id)).unwrap();
+    db.create_playlist("Last", None).unwrap();
+
+    assert!(db.delete_playlist(gigs.id).unwrap());
+    assert_eq!(
+        sidebar(&db),
+        named(&[
+            ("Opener", 0),
+            ("2026", 0),
+            ("Closer", 1),
+            ("Opener 2", 0),
+            ("Last", 0),
+        ])
+    );
+    assert_eq!(
+        db.playlist(held.id).unwrap().unwrap().track_count(),
+        Some(2)
+    );
+}
+
+#[test]
+fn three_hundred_playlists_in_folders_list_in_tree_order() {
+    let mut db = seed_catalogue();
+    let mut expected = Vec::new();
+    for year in 0..30 {
+        let folder = db
+            .create_playlist_folder(&format!("Year {year}"), None)
+            .unwrap();
+        expected.push((format!("Year {year}"), 0));
+        for gig in 0..9 {
+            db.create_playlist(&format!("Gig {gig}"), Some(folder.id))
+                .unwrap();
+            expected.push((format!("Gig {gig}"), 1));
+        }
+    }
+    let started = std::time::Instant::now();
+    assert_eq!(sidebar(&db), expected);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
 }

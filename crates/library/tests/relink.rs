@@ -113,7 +113,7 @@ fn deleted_wav_flags_missing_and_relinks_to_reencoded_copy_preserving_id_favouri
     assert_eq!(initial[0].missing_since, None);
 
     db.set_track_favourite(original_track_id, true).unwrap();
-    let crate_col = db.create_playlist("Peak Time").unwrap();
+    let crate_col = db.create_playlist("Peak Time", None).unwrap();
     db.add_tracks_to_playlist(crate_col.id, &[original_track_id])
         .unwrap();
 

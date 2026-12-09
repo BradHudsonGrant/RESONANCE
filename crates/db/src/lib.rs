@@ -68,9 +68,9 @@ pub use replace::{Detachment, Replacement, StoredCue};
 use resonance_core::library::{
     AudioFacts, AudioFormat, ScannedFile, TagField, is_asset_path_included,
 };
-use resonance_core::playlists::PlaylistNameError;
+use resonance_core::playlists::{NodeMoveError, PlaylistNameError};
 use resonance_core::staging::effective_tags;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 pub use search::{KeptTrackRows, LibraryFacets, now_unix_ms};
 pub use sources::{SourceAssetPresence, SourceConfig};
 pub use tags::{AcceptReport, StagingQueueEntry, TagLayers, TagWriteTarget};
@@ -88,7 +88,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 37] = [
+const MIGRATIONS: [&str; 38] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -126,6 +126,7 @@ const MIGRATIONS: [&str; 37] = [
     include_str!("../migrations/0035_ready.sql"),
     include_str!("../migrations/0036_waiting_edits.sql"),
     include_str!("../migrations/0037_playlists.sql"),
+    include_str!("../migrations/0038_playlist_folders.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -163,6 +164,9 @@ pub enum DbError {
     MirrorPlaylist,
     /// The playlist holds filters, so it has no tracks of its own to change.
     SmartPlaylist,
+    /// A folder holds playlists, not tracks.
+    PlaylistFolder,
+    PlaylistMove(NodeMoveError),
 }
 
 impl fmt::Display for DbError {
@@ -206,6 +210,8 @@ impl fmt::Display for DbError {
             Self::SmartPlaylist => {
                 f.write_str("This playlist holds filters. It shows every track that matches them.")
             }
+            Self::PlaylistFolder => f.write_str("A folder holds playlists, not tracks."),
+            Self::PlaylistMove(error) => error.fmt(f),
         }
     }
 }
@@ -215,6 +221,12 @@ impl std::error::Error for DbError {}
 impl From<rusqlite::Error> for DbError {
     fn from(source: rusqlite::Error) -> Self {
         Self::Sqlite(source)
+    }
+}
+
+impl From<NodeMoveError> for DbError {
+    fn from(source: NodeMoveError) -> Self {
+        Self::PlaylistMove(source)
     }
 }
 
@@ -292,6 +304,16 @@ fn broken_references(connection: &Connection) -> Result<u64, DbError> {
     )
 }
 
+/// The part of a migration that SQL alone can't do.
+fn finish_migration(transaction: &Transaction<'_>, index: usize) -> Result<(), DbError> {
+    match index {
+        3 => search::backfill_v4_metadata(transaction),
+        14 => search::backfill_v15_columns(transaction),
+        36 => playlists::take_in_smart_views(transaction),
+        _ => Ok(()),
+    }
+}
+
 fn migrate(connection: &mut Connection) -> Result<(), DbError> {
     let found: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if found > SCHEMA_VERSION {
@@ -308,15 +330,7 @@ fn migrate(connection: &mut Connection) -> Result<(), DbError> {
         let transaction = connection.transaction()?;
         let broken_before = broken_references(&transaction)?;
         transaction.execute_batch(migration)?;
-        if index == 3 {
-            search::backfill_v4_metadata(&transaction)?;
-        }
-        if index == 14 {
-            search::backfill_v15_columns(&transaction)?;
-        }
-        if index == 36 {
-            playlists::take_in_smart_views(&transaction)?;
-        }
+        finish_migration(&transaction, index)?;
         if broken_references(&transaction)? > broken_before {
             return Err(DbError::BrokenMigration {
                 version: index as u32 + 1,
@@ -873,9 +887,13 @@ mod tests {
 
         for version in 0..SCHEMA_VERSION {
             let mut old = Connection::open_in_memory().expect("a database opens");
-            for migration in &MIGRATIONS[..version as usize] {
-                old.execute_batch(migration)
+            for (index, migration) in MIGRATIONS[..version as usize].iter().enumerate() {
+                let transaction = old.transaction().expect("a transaction starts");
+                transaction
+                    .execute_batch(migration)
                     .expect("an earlier migration runs");
+                finish_migration(&transaction, index).expect("an earlier migration finishes");
+                transaction.commit().expect("an earlier migration commits");
             }
             old.pragma_update(None, "user_version", version)
                 .expect("the version is stamped");
@@ -1118,7 +1136,7 @@ mod tests {
             artwork: None,
             settled_operations: Arc::default(),
         };
-        let col = db.create_playlist("Warm Up").expect("playlist creates");
+        let col = db.create_playlist("Warm Up", None).expect("playlist creates");
         db.add_tracks_to_playlist(col.id, &[1])
             .expect("track adds to playlist");
         assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(1));

@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use resonance_api::Api;
 use resonance_api::command::{
-    LibraryPlaylist, Request, Response, TrackPage, TrackPlaylist, TrackQuery,
+    LibraryPlaylist, PlaylistTreePlace, Request, Response, TrackPage, TrackPlaylist, TrackQuery,
 };
 use resonance_api::error::ErrorCode;
 use resonance_db::Database;
@@ -62,6 +62,7 @@ fn create(api: &Api, name: &str) -> LibraryPlaylist {
     match api
         .handle(Request::CreatePlaylist {
             name: name.to_owned(),
+            parent_id: None,
         })
         .unwrap()
     {
@@ -88,6 +89,7 @@ fn api_playlist_crud_filtering_and_validation() {
     let blank_err = api
         .handle(Request::CreatePlaylist {
             name: "  ".to_owned(),
+            parent_id: None,
         })
         .unwrap_err();
     assert_eq!(blank_err.code, ErrorCode::BadRequest);
@@ -96,6 +98,7 @@ fn api_playlist_crud_filtering_and_validation() {
     let dup_err = api
         .handle(Request::CreatePlaylist {
             name: "warm up".to_owned(),
+            parent_id: None,
         })
         .unwrap_err();
     assert_eq!(dup_err.code, ErrorCode::BadRequest);
@@ -241,4 +244,56 @@ fn tracks_move_to_a_place_named_in_the_request() {
 
     let first = query_tracks(&api, Some(playlist)).tracks.remove(0);
     assert_eq!((first.id, first.playlist_position), (last, Some(1)));
+}
+
+#[test]
+fn folders_hold_playlists_and_move_through_the_api() {
+    let api = Api::new(Database::open_in_memory().unwrap());
+    let folder = match api
+        .handle(Request::CreatePlaylistFolder {
+            name: "Gigs".to_owned(),
+            parent_id: None,
+        })
+        .unwrap()
+    {
+        Response::CreatePlaylistFolder(folder) => folder,
+        other => panic!("expected CreatePlaylistFolder, got {other:?}"),
+    };
+    assert!(folder.folder);
+    assert!(!folder.open);
+    assert_eq!(folder.track_count, None);
+    let peak = create(&api, "Peak");
+
+    let listed = match api
+        .handle(Request::MovePlaylist {
+            playlist_id: peak.id,
+            to: PlaylistTreePlace::Into(Some(folder.id)),
+        })
+        .unwrap()
+    {
+        Response::MovePlaylist(listed) => listed,
+        other => panic!("expected MovePlaylist, got {other:?}"),
+    };
+    let shape: Vec<(&str, Option<i64>, u32)> = listed
+        .iter()
+        .map(|playlist| (playlist.name.as_str(), playlist.parent_id, playlist.depth))
+        .collect();
+    assert_eq!(shape, [("Gigs", None, 0), ("Peak", Some(folder.id), 1)]);
+
+    api.handle(Request::SetPlaylistFolderOpen {
+        playlist_id: folder.id,
+        open: true,
+    })
+    .unwrap();
+    let refused = api
+        .handle(Request::MovePlaylist {
+            playlist_id: folder.id,
+            to: PlaylistTreePlace::Into(Some(peak.id)),
+        })
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::BadRequest);
+    match api.handle(Request::Playlists).unwrap() {
+        Response::Playlists(list) => assert!(list[0].open),
+        other => panic!("expected Playlists, got {other:?}"),
+    }
 }
