@@ -148,7 +148,12 @@ fn is_within(nodes: &[PlaylistNode], id: i64, ancestor: i64) -> bool {
     for _ in 0..=nodes.len() {
         match at {
             Some(current) if current == ancestor => return true,
-            Some(current) => at = nodes.iter().find(|n| n.id == current).and_then(|n| n.parent),
+            Some(current) => {
+                at = nodes
+                    .iter()
+                    .find(|n| n.id == current)
+                    .and_then(|n| n.parent)
+            }
             None => return false,
         }
     }
@@ -215,11 +220,17 @@ pub fn move_node(
             if beside == id {
                 return Ok(next);
             }
-            if target.parent.is_some_and(|parent| is_within(nodes, parent, id)) {
+            if target
+                .parent
+                .is_some_and(|parent| is_within(nodes, parent, id))
+            {
                 return Err(NodeMoveError::IntoItself);
             }
             next.remove(at);
-            let place = next.iter().position(|n| n.id == beside).unwrap_or(next.len());
+            let place = next
+                .iter()
+                .position(|n| n.id == beside)
+                .unwrap_or(next.len());
             let place = if matches!(to, NodePlace::After(_)) {
                 place + 1
             } else {
@@ -317,7 +328,10 @@ mod tests {
 
     #[test]
     fn the_tree_lists_each_folder_before_what_it_holds() {
-        assert_eq!(tree_order(&tree()), [(1, 0), (2, 1), (3, 1), (4, 2), (5, 0)]);
+        assert_eq!(
+            tree_order(&tree()),
+            [(1, 0), (2, 1), (3, 1), (4, 2), (5, 0)]
+        );
         let orphan = [node(7, Some(99), false), node(5, None, false)];
         assert_eq!(tree_order(&orphan), [(5, 0), (7, 0)]);
     }
@@ -378,7 +392,10 @@ mod tests {
     #[test]
     fn a_removed_folder_leaves_what_it_held_in_its_place() {
         let left = remove_folder(&tree(), 3);
-        assert_eq!(shape(&left), [(1, None), (2, Some(1)), (4, Some(1)), (5, None)]);
+        assert_eq!(
+            shape(&left),
+            [(1, None), (2, Some(1)), (4, Some(1)), (5, None)]
+        );
         let left = remove_folder(&tree(), 1);
         assert_eq!(tree_order(&left), [(2, 0), (3, 0), (4, 1), (5, 0)]);
     }

@@ -100,7 +100,9 @@ fn playlist_crud_validation_and_safe_delete() {
         Err(DbError::DuplicatePlaylistName { .. })
     ));
 
-    let peak = db.create_playlist("Peak Hour", None).expect("second creates");
+    let peak = db
+        .create_playlist("Peak Hour", None)
+        .expect("second creates");
     assert_eq!(peak.position, 1);
 
     assert!(matches!(
@@ -642,7 +644,8 @@ fn moves_reorder_refile_and_number_a_taken_name() {
     );
     db.move_playlist(peak.id, NodePlace::Down).unwrap();
     assert_eq!(sidebar(&db)[2], ("Peak".to_owned(), 0));
-    db.move_playlist(peak.id, NodePlace::Before(gigs.id)).unwrap();
+    db.move_playlist(peak.id, NodePlace::Before(gigs.id))
+        .unwrap();
     assert_eq!(sidebar(&db)[0], ("Peak".to_owned(), 0));
 
     db.move_playlist(other.id, NodePlace::Into(Some(gigs.id)))

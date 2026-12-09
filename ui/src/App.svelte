@@ -10,6 +10,7 @@
   import type { InspectorWidth } from './lib/ipc/bindings/InspectorWidth';
   import type { LibraryTrack } from './lib/ipc/bindings/LibraryTrack';
   import type { PlaylistPlace } from './lib/ipc/bindings/PlaylistPlace';
+  import type { PlaylistTreePlace } from './lib/ipc/bindings/PlaylistTreePlace';
   import type { ReadyStatusName } from './lib/ipc/bindings/ReadyStatusName';
   import type { RenameScope } from './lib/ipc/bindings/RenameScope';
   import type { TrackArtwork } from './lib/ipc/bindings/TrackArtwork';
@@ -525,10 +526,37 @@
     }
   }
 
-  async function createPlaylist(name: string): Promise<LibraryPlaylist> {
-    const created = await core.call('create_playlist', { name });
-    mergePlaylistSummary(created);
+  async function createPlaylist(
+    name: string,
+    parentId: number | null = null,
+  ): Promise<LibraryPlaylist> {
+    const created = await core.call('create_playlist', { name, parent_id: parentId });
+    // One inside a folder goes in the middle of the list, which comes in tree order.
+    if (parentId === null) mergePlaylistSummary(created);
+    else await loadPlaylists();
     return created;
+  }
+
+  async function createPlaylistFolder(name: string, parentId: number | null) {
+    await core.call('create_playlist_folder', { name, parent_id: parentId });
+    await loadPlaylists();
+  }
+
+  async function movePlaylist(playlistId: number, to: PlaylistTreePlace) {
+    try {
+      playlists = await core.call('move_playlist', { playlist_id: playlistId, to });
+    } catch (error) {
+      activityLine.fail(error);
+    }
+  }
+
+  async function setPlaylistFolderOpen(folderId: number, open: boolean) {
+    playlists = playlists.map((item) => (item.id === folderId ? { ...item, open } : item));
+    try {
+      await core.call('set_playlist_folder_open', { playlist_id: folderId, open });
+    } catch (error) {
+      activityLine.fail(error);
+    }
   }
 
   async function renamePlaylist(playlistId: number, name: string) {
@@ -1283,9 +1311,12 @@
         activePlaylistId={activePlaylist?.id ?? null}
         onSelectSpace={(nextSpace) => (space = nextSpace)}
         onSelectPlaylist={selectPlaylist}
-        onCreatePlaylist={async (name) => {
-          await createPlaylist(name);
+        onCreatePlaylist={async (name, parentId) => {
+          await createPlaylist(name, parentId);
         }}
+        onCreateFolder={createPlaylistFolder}
+        onMovePlaylist={movePlaylist}
+        onSetFolderOpen={setPlaylistFolderOpen}
         onRenamePlaylist={renamePlaylist}
         onDuplicatePlaylist={duplicatePlaylist}
         onDeletePlaylist={deletePlaylist}

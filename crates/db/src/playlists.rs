@@ -200,12 +200,9 @@ fn tree(connection: &Connection) -> Result<Vec<PlaylistNode>, DbError> {
 /// name is taken gets a number.
 fn write_tree(tx: &Transaction<'_>, nodes: &[PlaylistNode]) -> Result<(), DbError> {
     let mut places: HashMap<Option<i64>, i64> = HashMap::new();
-    let mut current = tx.prepare(
-        "SELECT name, parent_id, position FROM playlist WHERE id = ?1",
-    )?;
-    let mut place = tx.prepare(
-        "UPDATE playlist SET name = ?2, parent_id = ?3, position = ?4 WHERE id = ?1",
-    )?;
+    let mut current = tx.prepare("SELECT name, parent_id, position FROM playlist WHERE id = ?1")?;
+    let mut place =
+        tx.prepare("UPDATE playlist SET name = ?2, parent_id = ?3, position = ?4 WHERE id = ?1")?;
     for node in nodes {
         let position = places.entry(node.parent).or_insert(0);
         let (name, parent, was): (String, Option<i64>, i64) =
@@ -229,9 +226,11 @@ fn known_folder(connection: &Connection, parent: Option<i64>) -> Result<(), DbEr
         return Ok(());
     };
     let folder: Option<bool> = connection
-        .query_row("SELECT folder FROM playlist WHERE id = ?1", [parent], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT folder FROM playlist WHERE id = ?1",
+            [parent],
+            |row| row.get(0),
+        )
         .optional()?;
     match folder {
         Some(true) => Ok(()),
@@ -298,8 +297,7 @@ pub(crate) fn take_in_smart_views(tx: &Transaction<'_>) -> Result<(), DbError> {
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     // This runs before playlists had folders, so it can't use the queries that know them.
-    let mut taken =
-        tx.prepare("SELECT EXISTS (SELECT 1 FROM playlist WHERE name = ?1)")?;
+    let mut taken = tx.prepare("SELECT EXISTS (SELECT 1 FROM playlist WHERE name = ?1)")?;
     for (id, name) in views {
         let name = free_playlist_name(&name, |name| {
             taken.query_row([name], |row| row.get::<_, bool>(0))
@@ -341,10 +339,7 @@ impl Database {
         let mut stmt = self
             .connection
             .prepare(&format!("{SELECT_PLAYLIST} WHERE p.id = ?1"))?;
-        let Some(summary) = stmt
-            .query_row([playlist_id], playlist_summary)
-            .optional()?
-        else {
+        let Some(summary) = stmt.query_row([playlist_id], playlist_summary).optional()? else {
             return Ok(None);
         };
         let depth = depth_of(&self.connection, summary.parent_id)?;
@@ -469,7 +464,12 @@ impl Database {
         if playlist.is_mirror() {
             return Err(DbError::MirrorPlaylist);
         }
-        if name_taken(&self.connection, &name, playlist.parent_id, Some(playlist_id))? {
+        if name_taken(
+            &self.connection,
+            &name,
+            playlist.parent_id,
+            Some(playlist_id),
+        )? {
             return Err(DbError::DuplicatePlaylistName { name });
         }
         self.connection.execute(
@@ -490,7 +490,11 @@ impl Database {
     }
 
     /// Opens or closes a folder in the sidebar. `false` when there is no such folder.
-    pub fn set_playlist_folder_open(&mut self, folder_id: i64, open: bool) -> Result<bool, DbError> {
+    pub fn set_playlist_folder_open(
+        &mut self,
+        folder_id: i64,
+        open: bool,
+    ) -> Result<bool, DbError> {
         let changed = self.connection.execute(
             "UPDATE playlist SET open = ?2 WHERE id = ?1 AND folder = 1",
             params![folder_id, open],

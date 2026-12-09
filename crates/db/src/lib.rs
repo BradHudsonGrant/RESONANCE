@@ -1136,7 +1136,9 @@ mod tests {
             artwork: None,
             settled_operations: Arc::default(),
         };
-        let col = db.create_playlist("Warm Up", None).expect("playlist creates");
+        let col = db
+            .create_playlist("Warm Up", None)
+            .expect("playlist creates");
         db.add_tracks_to_playlist(col.id, &[1])
             .expect("track adds to playlist");
         assert_eq!(db.playlists().expect("lists")[0].track_count(), Some(1));

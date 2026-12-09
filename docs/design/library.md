@@ -175,6 +175,18 @@ Dragging a ticked row takes every ticked track. A label by the pointer has the t
 
 A playlist that follows an M3U file can't be changed here. Its order is the file's.
 
+### Folders
+
+Playlists sit in folders, and folders in folders, as deep as needed. A folder row has an arrow before its name and no count, and each level is indented 12 px. Clicking a folder opens or closes it. Folders start closed, and the library keeps which ones are open.
+
+Playlists and folders are moved in three ways:
+
+- Dragging one in the sidebar. The top or bottom half of a row puts it before or after that row, shown by a 2 px line in Text. The middle half of a folder puts it at the end of the folder, shown by a 1 px outline. Escape stops the drag.
+- `Alt+Up` and `Alt+Down` on a focused row move it one place inside its folder.
+- Move up, Move down and Move to folder in its menu. Move to folder lists every folder by its path, such as `2026 / Fabric`, and Top level.
+
+A name has to be free only inside its folder. One moved into a folder that already has its name gets a number, such as `Warm up 2`. Deleting a folder keeps what it held: its playlists and folders take its place, one level up. A folder holds no tracks, so it can't be opened, exported or given tracks.
+
 ## Selection actions
 
 Selection never moves the table. While any track is ticked, the selection actions take the place of the quick filters bar, in the same slot: the count ("3 selected"), Select all, Add to playlist, Rename, Move to bin, Remove from the open playlist, and Clear. When the selection clears, the bar comes back. Nothing is inserted above the table, so the header and every row stay where they were and the pointer stays on the row it clicked. No bar, chip row or banner may appear above the table and push it down.

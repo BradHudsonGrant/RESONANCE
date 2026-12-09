@@ -63,7 +63,7 @@ Three spaces: Library, Mix and Replay, on `1` to `3`. Prep becomes Tag mode. Set
 The sidebar, from the top:
 
 - **Library**: All tracks with the count, and Recently added (tracks added in the last 30 days).
-- **Playlists**, with an add button: playlists and smart playlists, in folders nested to any depth ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259)). A playlist that mirrors an M3U or M3U8 file says so in its tooltip. Tracks dragged onto a playlist are added to it.
+- **Playlists**, with an add button: playlists and smart playlists, in folders nested to any depth. Folders start closed and stay open or closed as they were left. A name has to be free only inside its folder ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259)). A playlist that mirrors an M3U or M3U8 file says so in its tooltip. Tracks dragged onto a playlist are added to it.
 - **Mix** and **Replay**.
 - The dot wave at the foot.
 
@@ -146,8 +146,8 @@ The app draws every menu. The system menu shows only in text fields.
 | A cell | The row menu, with the cell's filters first: Only tracks from this label, Hide this label |
 | The table header | The column menu |
 | Empty table space | Add music folder, Fit columns, Select all |
-| A playlist | Open, Mix this playlist (M7), Rename, Duplicate, Move to folder, Export as M3U, Delete |
-| A playlist folder | New playlist, New folder, Rename, Delete |
+| A playlist | Open, Mix this playlist (M7), Rename, Duplicate, Export as M3U, Move up, Move down, Move to folder, Delete |
+| A playlist folder | New playlist, New folder, Rename, Move up, Move down, Move to folder, Delete |
 | Inspector artwork | Use a picture, Use the file's cover, Show larger |
 | A waveform | Set a cue here, Set downbeat here (Analysis tab) |
 | Anywhere else | Nothing |

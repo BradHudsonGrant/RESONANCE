@@ -5,13 +5,25 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
 import type { TrackQuery } from '../ipc/bindings/TrackQuery';
 import { fakeTableLayout, fakeTrack, pagesFrom } from './fake-library';
-import { holdsOwnTracks, inOwnOrder, showsFilters } from './playlists';
+import {
+  folderPath,
+  holdsOwnTracks,
+  inOwnOrder,
+  isWithin,
+  shownInSidebar,
+  showsFilters,
+  treeDrop,
+} from './playlists';
 import TrackTable from './TrackTable.svelte';
 
 const warmUp: LibraryPlaylist = {
   id: 7,
   name: 'Warm up',
   position: 0,
+  parent_id: null,
+  depth: 0,
+  folder: false,
+  open: false,
   track_count: 3,
   mirror: false,
   filters: null,
@@ -23,6 +35,33 @@ describe('playlists', () => {
     expect(holdsOwnTracks({ ...warmUp, mirror: true })).toBe(false);
     expect(holdsOwnTracks({ ...warmUp, filters: {} })).toBe(false);
     expect(holdsOwnTracks(null)).toBe(false);
+  });
+
+  it('hides what closed folders hold and names a folder with the folders it is in', () => {
+    const folder = { ...warmUp, folder: true, track_count: null };
+    const gigs = { ...folder, id: 1, name: 'Gigs', open: true };
+    const year = { ...folder, id: 2, name: '2026', parent_id: 1, depth: 1 };
+    const held = { ...warmUp, id: 3, parent_id: 2, depth: 2 };
+    const last = { ...warmUp, id: 4, name: 'Last' };
+    const list = [gigs, year, held, last];
+    expect(shownInSidebar(list).map(({ id }) => id)).toEqual([1, 2, 4]);
+    expect(
+      shownInSidebar([{ ...gigs, open: false }, year, held, last]).map(({ id }) => id),
+    ).toEqual([1, 4]);
+    expect(folderPath(list, year)).toBe('Gigs / 2026');
+    expect(isWithin(list, held, 1)).toBe(true);
+    expect(isWithin(list, last, 1)).toBe(false);
+    expect(holdsOwnTracks(gigs)).toBe(false);
+  });
+
+  it('drops into the middle of a folder and beside anything else', () => {
+    const folder = { ...warmUp, id: 1, folder: true };
+    expect(treeDrop(warmUp, 0.2, null)).toEqual({ before: 7 });
+    expect(treeDrop(warmUp, 0.6, null)).toEqual({ after: 7 });
+    expect(treeDrop(folder, 0.1, null)).toEqual({ before: 1 });
+    expect(treeDrop(folder, 0.5, null)).toEqual({ into: 1 });
+    expect(treeDrop(folder, 0.9, null)).toEqual({ after: 1 });
+    expect(treeDrop({ ...folder, open: true }, 0.9, 5)).toEqual({ before: 5 });
   });
 
   it('leaves a smart playlist when its filters change, and not for a sort', () => {
