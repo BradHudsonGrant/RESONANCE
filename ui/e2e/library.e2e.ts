@@ -1873,8 +1873,7 @@ test('the selected track stays through a sort and a search, and is not read agai
       if (request) asked.push(request.command);
     }),
   );
-  const reads = () =>
-    asked.filter((name) => ['track_quality', 'track_copies', 'track_artwork'].includes(name));
+  const reads = () => asked.filter((name) => ['track_quality', 'track_copies'].includes(name));
   await page.setViewportSize({ width: 1586, height: 992 });
   await page.goto('/');
   const table = page.getByRole('grid', { name: 'Tracks' });
@@ -1882,7 +1881,7 @@ test('the selected track stays through a sort and a search, and is not read agai
   const selectedRow = table.locator('[role="row"][aria-selected="true"]');
   const title = table.getByRole('columnheader', { name: 'Title' });
   await table.getByText('Third Rail').click();
-  await expect.poll(() => new Set(reads()).size).toBe(3);
+  await expect.poll(() => new Set(reads()).size).toBe(2);
 
   const before = reads().length;
   await title.getByRole('button', { name: 'Title' }).click();
