@@ -5,13 +5,15 @@ use resonance_core::columns::{
     SortKey, SortedList, TableLayout,
 };
 use resonance_core::library::TagField;
+use resonance_core::library_mode::{InspectorTab, LibraryMode, ModeAction};
 use resonance_core::search::{SortDirection as CoreSortDirection, TrackSortField as CoreField};
 use resonance_db::Database;
 
 use crate::Api;
 use crate::command::{
-    LibraryTableLayout, SortDirection, TableColumn, TableColumnGroup, TableLayoutChange,
-    TableSortKey, TrackSortField,
+    InspectorTabName, LibraryModeName, LibraryModeView, LibraryTableLayout, ModeActionName,
+    ModePill, SortDirection, TableColumn, TableColumnGroup, TableLayoutChange, TableSortKey,
+    TrackSortField,
 };
 use crate::error::ApiError;
 use crate::staging::{tag_field, tag_name};
@@ -78,6 +80,11 @@ fn core_change(change: TableLayoutChange) -> Result<LayoutChange, ApiError> {
         ),
         TableLayoutChange::SetKeepFitted { keep } => LayoutChange::SetKeepFitted(keep),
         TableLayoutChange::SetWrap { wrap } => LayoutChange::SetWrap(wrap),
+        TableLayoutChange::SetMode { mode } => LayoutChange::SetMode(match mode {
+            LibraryModeName::Library => LibraryMode::Library,
+            LibraryModeName::Tag => LibraryMode::Tag,
+            LibraryModeName::Analyse => LibraryMode::Analyse,
+        }),
         TableLayoutChange::Sort {
             column: id,
             add,
@@ -156,6 +163,39 @@ fn describe(layout: &TableLayout, tags: Vec<TagField>) -> LibraryTableLayout {
             .collect(),
         min_width_px: MIN_COLUMN_WIDTH_PX,
         max_width_px: MAX_COLUMN_WIDTH_PX,
+        mode: mode_view(layout.mode),
+        mode_columns: layout.mode_columns().into_iter().map(entry).collect(),
+    }
+}
+
+fn mode_view(mode: LibraryMode) -> LibraryModeView {
+    LibraryModeView {
+        mode: match mode {
+            LibraryMode::Library => LibraryModeName::Library,
+            LibraryMode::Tag => LibraryModeName::Tag,
+            LibraryMode::Analyse => LibraryModeName::Analyse,
+        },
+        pills: mode
+            .pills()
+            .iter()
+            .map(|pill| ModePill {
+                pill: crate::api_pill(*pill),
+                label: pill.label().to_owned(),
+            })
+            .collect(),
+        action: match mode.action() {
+            ModeAction::AddMusicFolder => ModeActionName::AddMusicFolder,
+            ModeAction::LookUpTags => ModeActionName::LookUpTags,
+            ModeAction::Analyse => ModeActionName::Analyse,
+        },
+        action_label: mode.action().label().to_owned(),
+        action_pill: mode.action_pill().map(crate::api_pill),
+        inspector_tab: match mode.inspector_tab() {
+            InspectorTab::Overview => InspectorTabName::Overview,
+            InspectorTab::Tags => InspectorTabName::Tags,
+            InspectorTab::Analysis => InspectorTabName::Analysis,
+            InspectorTab::File => InspectorTabName::File,
+        },
     }
 }
 
@@ -211,6 +251,7 @@ pub(crate) fn core_sort_field(field: TrackSortField) -> CoreField {
         TrackSortField::FileSize => CoreField::FileSize,
         TrackSortField::Modified => CoreField::Modified,
         TrackSortField::Ready => CoreField::Ready,
+        TrackSortField::GridConfidence => CoreField::GridConfidence,
         TrackSortField::Path => CoreField::Path,
         TrackSortField::Tag(name) => CoreField::Tag(tag_field(name)),
     }
@@ -242,6 +283,7 @@ fn api_sort_field(field: CoreField) -> TrackSortField {
         CoreField::FileSize => TrackSortField::FileSize,
         CoreField::Modified => TrackSortField::Modified,
         CoreField::Ready => TrackSortField::Ready,
+        CoreField::GridConfidence => TrackSortField::GridConfidence,
         CoreField::Path => TrackSortField::Path,
         CoreField::Tag(field) => TrackSortField::Tag(tag_name(field)),
     }

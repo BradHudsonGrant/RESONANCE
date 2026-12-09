@@ -148,11 +148,11 @@ describe('column fitting', () => {
     const wide = fitColumns(layout, 5000);
     expect(wide.hidden).toEqual([]);
     const middle = fitColumns(layout, 960);
-    expect(middle.hidden.map((column) => column.id)).toEqual(['energy']);
+    expect(middle.hidden.map((column) => column.id)).toEqual([]);
     const narrow = fitColumns(layout, 819);
-    expect(narrow.hidden.map((column) => column.id)).toEqual(['energy', 'label']);
+    expect(narrow.hidden.map((column) => column.id)).toEqual(['label']);
     const tiny = fitColumns(layout, 100);
-    expect(tiny.hidden.map((column) => column.id)).toEqual(['energy', 'label', 'genre']);
+    expect(tiny.hidden.map((column) => column.id)).toEqual(['label', 'genre']);
     expect(tiny.shown.map((column) => column.id)).toEqual([
       'artwork',
       'title',
@@ -164,19 +164,22 @@ describe('column fitting', () => {
     ]);
   });
 
-  it('drops Energy below 820 px even when it would fit', () => {
-    const layout = DEFAULT_TABLE_LAYOUT;
-    expect(fitColumns(layout, 820).shown.map((column) => column.id)).toContain('energy');
-    expect(fitColumns(layout, 819).hidden.map((column) => column.id)).toEqual(['energy']);
+  it('adds the mode columns after the user columns and never drops them', () => {
+    const [grid] = DEFAULT_TABLE_LAYOUT.available.filter(
+      (column) => column.id === 'grid_confidence',
+    );
+    const layout = { ...DEFAULT_TABLE_LAYOUT, mode_columns: [grid!] };
+    expect(fitColumns(layout, 5000).shown.at(-1)?.id).toBe('grid_confidence');
+    expect(fitColumns(layout, 100).shown.at(-1)?.id).toBe('grid_confidence');
   });
 
   it('gives a dragged width in pixels and lets title and artist share the rest', () => {
     const columns = DEFAULT_TABLE_LAYOUT.columns;
     expect(gridTemplate(columns, false)).toBe(
-      '30px 44px minmax(150px, 1.8fr) minmax(120px, 1.3fr) 58px 52px 54px 56px 112px 56px',
+      '30px 44px minmax(150px, 1.8fr) minmax(120px, 1.3fr) 58px 52px 56px 112px 56px',
     );
     expect(gridTemplate(columns, true, { title: 300 })).toBe(
-      '30px 44px 300px minmax(68px, 1.3fr) 58px 52px 54px 56px 112px 56px',
+      '30px 44px 300px minmax(68px, 1.3fr) 58px 52px 56px 112px 56px',
     );
   });
 });

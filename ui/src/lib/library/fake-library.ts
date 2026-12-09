@@ -3,9 +3,12 @@ import type { DescribedFilter } from '../ipc/bindings/DescribedFilter';
 import type { FilterField } from '../ipc/bindings/FilterField';
 import type { FilterTerm } from '../ipc/bindings/FilterTerm';
 import type { QuickFilters } from '../ipc/bindings/QuickFilters';
+import type { LibraryModeName } from '../ipc/bindings/LibraryModeName';
+import type { LibraryModeView } from '../ipc/bindings/LibraryModeView';
 import type { LibraryTableLayout } from '../ipc/bindings/LibraryTableLayout';
 import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
 import type { TableSortKey } from '../ipc/bindings/TableSortKey';
+import type { TrackFilterPill } from '../ipc/bindings/TrackFilterPill';
 import type { TrackSortField } from '../ipc/bindings/TrackSortField';
 import { FilterState, type FiltersClient } from './filters.svelte';
 import { TableLayoutState } from './table-layout.svelte';
@@ -57,6 +60,8 @@ export function fakeTrack(index: number): LibraryTrack {
         ? { status: 'ready', label: 'Ready' }
         : { status: 'needs_analysis', label: 'Needs analysis' },
     energy_level: index % 2 === 0 ? (index % 5) + 1 : null,
+    grid_confidence: index % 2 === 0 ? 0.9 : null,
+    grid_checked: false,
   };
 }
 
@@ -106,15 +111,65 @@ const defaultFields: Record<string, TrackSortField> = {
   ready: 'ready',
 };
 
+const pills = (...pills: [TrackFilterPill, string][]) =>
+  pills.map(([pill, label]) => ({ pill, label }));
+
+/** The modes as the core describes them. */
+export const FAKE_MODES: Record<LibraryModeName, LibraryModeView> = {
+  library: DEFAULT_TABLE_LAYOUT.mode,
+  tag: {
+    mode: 'tag',
+    pills: pills(
+      ['all', 'All tracks'],
+      ['to_review', 'To review'],
+      ['not_looked_up', 'Not looked up'],
+      ['no_match', 'No match'],
+      ['tags_done', 'Done'],
+    ),
+    action: 'look_up_tags',
+    action_label: 'Look up tags',
+    action_pill: 'not_looked_up',
+    inspector_tab: 'tags',
+  },
+  analyse: {
+    mode: 'analyse',
+    pills: pills(
+      ['all', 'All tracks'],
+      ['unanalysed', 'Unanalysed'],
+      ['needs_check', 'Needs a check'],
+      ['analysed', 'Analysed'],
+    ),
+    action: 'analyse',
+    action_label: 'Analyse',
+    action_pill: 'unanalysed',
+    inspector_tab: 'analysis',
+  },
+};
+
+const MODE_COLUMNS: Record<LibraryModeName, string[]> = {
+  library: [],
+  tag: ['genre', 'label', 'year'],
+  analyse: ['energy', 'grid_confidence'],
+};
+
 /**
  * A layout source for tests that answers header clicks the way the core does for one sort key:
- * up, then down, then library order.
+ * up, then down, then library order. It switches modes too.
  */
 export function fakeTableLayout(sort: TableSortKey[] = []): TableLayoutState {
   let current: LibraryTableLayout = { ...DEFAULT_TABLE_LAYOUT, sort };
   return new TableLayoutState(
     async () => current,
     async (change) => {
+      if (change.kind === 'set_mode') {
+        current = {
+          ...current,
+          mode: FAKE_MODES[change.mode],
+          mode_columns: current.available.filter((column) =>
+            MODE_COLUMNS[change.mode].includes(column.id),
+          ),
+        };
+      }
       if (change.kind === 'sort') {
         const list = change.in_playlist ? 'playlist_sort' : 'sort';
         const now = current[list][0];

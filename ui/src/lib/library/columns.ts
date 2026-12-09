@@ -24,9 +24,6 @@ export const ACTIONS_PX = 56;
 /** Container width below which Title and Artist narrow their floor while keeping every column. */
 export const COMPACT_TABLE_BELOW_PX = 600;
 
-/** Container width below which Energy gives way first. The inspector still shows it. */
-export const ENERGY_DROPS_BELOW_PX = 820;
-
 const COMPACT_FLOOR_PX: Record<string, number> = { title: 96, artist: 68 };
 const SHARE: Record<string, number> = { title: 1.8, artist: 1.3 };
 
@@ -59,6 +56,12 @@ function folder(location: string): string {
   return cut > 0 ? location.slice(0, cut) : '';
 }
 
+function gridConfidence(track: LibraryTrack): string {
+  if (track.grid_checked) return 'Checked';
+  if (track.grid_confidence == null) return '';
+  return `${Math.round(track.grid_confidence * 100)} %`;
+}
+
 function channels(count: number | null | undefined): string {
   if (count == null) return '';
   if (count === 1) return 'Mono';
@@ -84,6 +87,7 @@ const text: Record<string, (track: LibraryTrack) => string> = {
   artwork: () => '',
   waveform: () => '',
   energy: () => '',
+  grid_confidence: (track) => gridConfidence(track),
   format: (track) => track.format.toUpperCase(),
   bitrate: (track) => (track.audio?.bitrate_kbps ? `${track.audio.bitrate_kbps} kbps` : ''),
   sample_rate: (track) => (track.audio?.sample_rate ? sampleRate(track.audio.sample_rate) : ''),
@@ -214,23 +218,18 @@ export function tableWidth(
 }
 
 /**
- * The columns that fit in `width`. Energy goes first, and always below 820 px, so it never costs
- * the user a column they picked. Then the core's drop order: the last picked first. The other
- * default columns never drop, so a table narrower than them scrolls instead.
+ * The columns that fit in `width`: the user's, then the mode's. Columns go in the core's drop
+ * order, the last picked first. The default columns and the mode's never drop, so a table
+ * narrower than them scrolls instead.
  */
 export function fitColumns(
   layout: LibraryTableLayout,
   width: number,
   live: Record<string, number> = {},
 ): { shown: TableColumn[]; hidden: TableColumn[] } {
-  let shown = layout.columns;
+  let shown = [...layout.columns, ...layout.mode_columns];
   const hidden: TableColumn[] = [];
   if (width <= 0) return { shown, hidden };
-  const energy = shown.find((column) => column.id === 'energy');
-  if (energy && (width < ENERGY_DROPS_BELOW_PX || tableWidth(shown, live) > width)) {
-    hidden.push(energy);
-    shown = shown.filter((column) => column !== energy);
-  }
   for (const id of layout.drop_order) {
     if (tableWidth(shown, live) <= width) break;
     const column = shown.find((candidate) => candidate.id === id);

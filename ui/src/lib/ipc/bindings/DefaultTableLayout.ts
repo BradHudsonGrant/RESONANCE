@@ -65,18 +65,6 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "removable": true
     },
     {
-      "id": "energy",
-      "label": "Energy",
-      "group": "track",
-      "shown": true,
-      "width_px": null,
-      "default_width_px": 54,
-      "floor_width_px": 54,
-      "numeric": false,
-      "sortable": false,
-      "removable": true
-    },
-    {
       "id": "time",
       "label": "Time",
       "group": "track",
@@ -166,12 +154,24 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "id": "energy",
       "label": "Energy",
       "group": "track",
-      "shown": true,
+      "shown": false,
       "width_px": null,
       "default_width_px": 54,
       "floor_width_px": 54,
       "numeric": false,
       "sortable": false,
+      "removable": true
+    },
+    {
+      "id": "grid_confidence",
+      "label": "Grid confidence",
+      "group": "track",
+      "shown": false,
+      "width_px": null,
+      "default_width_px": 136,
+      "floor_width_px": 136,
+      "numeric": true,
+      "sortable": true,
       "removable": true
     },
     {
@@ -457,5 +457,27 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
   "playlist_sort": [],
   "drop_order": [],
   "min_width_px": 40,
-  "max_width_px": 640
+  "max_width_px": 640,
+  "mode": {
+    "mode": "library",
+    "pills": [
+      {
+        "pill": "all",
+        "label": "All tracks"
+      },
+      {
+        "pill": "favourites",
+        "label": "Favourites"
+      },
+      {
+        "pill": "recent",
+        "label": "Recent"
+      }
+    ],
+    "action": "add_music_folder",
+    "action_label": "Add music folder",
+    "action_pill": null,
+    "inspector_tab": "overview"
+  },
+  "mode_columns": []
 };

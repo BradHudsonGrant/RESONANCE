@@ -276,6 +276,14 @@
   let inspectorDock = $state<HTMLElement>();
   let windowWidth = $state(innerWidth);
   let inspectorTab = $state<InspectorTab>('overview');
+  // Each mode opens the inspector on the tab that does its work. A tab picked after that stays.
+  let tabFor: string | null = null;
+  $effect(() => {
+    const { mode, inspector_tab } = tableLayout.current.mode;
+    if (mode === tabFor) return;
+    tabFor = mode;
+    untrack(() => (inspectorTab = inspector_tab));
+  });
   let sheetOpen = $state(false);
   let historyOpen = $state(false);
   let historyMounted = $state(false);
@@ -1227,6 +1235,10 @@
     ['autoPreview', toggleAutoPreview],
     ['shortcuts', openShortcuts],
   ];
+  const libraryKeys: [ShortcutId, () => void][] = [
+    ['tagMode', () => void library?.toggleMode('tag')],
+    ['analyseMode', () => void library?.toggleMode('analyse')],
+  ];
   // Mix and its keys are only there when the space is.
   const shortcutGroups: ShortcutGroup[] = [
     'Everywhere',
@@ -1257,6 +1269,15 @@
     }
     // A plain key in a text field is text.
     if (!(event.ctrlKey || event.metaKey) && typing(event.target)) return;
+    // The grid editor's own keys come first: it takes T to tap the tempo.
+    const mode = event.defaultPrevented
+      ? undefined
+      : libraryKeys.find(([id]) => pressed(event, id))?.[1];
+    if (mode && space === 'Library' && library) {
+      event.preventDefault();
+      mode();
+      return;
+    }
     const action = shellKeys.find(([id]) => pressed(event, id))?.[1];
     if (!action) return;
     event.preventDefault();

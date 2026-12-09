@@ -45,6 +45,8 @@ const table = {
     keys: ['Escape', 'Ctrl+Shift+A'],
   },
   openTrack: { group: 'Library', does: 'Show the track in the inspector', keys: ['Enter'] },
+  tagMode: { group: 'Library', does: 'Switch Tag mode on or off', keys: ['T'] },
+  analyseMode: { group: 'Library', does: 'Switch Analyse mode on or off', keys: ['A'] },
   favourite: { group: 'Library', does: 'Add to or remove from favourites', keys: ['F'] },
   addToPlaylist: { group: 'Library', does: 'Add to a playlist', keys: ['C'] },
   removeFromPlaylist: {

@@ -13,6 +13,13 @@ pub enum FilterPill {
     /// Tracks whose recording has been through every analyser.
     Analysed,
     Unanalysed,
+    /// Analysed tracks whose grid the analyser is unsure of and the user hasn't checked.
+    NeedsCheck,
+    /// Tracks in each of the [`crate::prep::PrepStage`]s.
+    ToReview,
+    NotLookedUp,
+    NoMatch,
+    TagsDone,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -43,6 +50,7 @@ pub enum TrackSortField {
     Modified,
     /// What the track still needs, worst first.
     Ready,
+    GridConfidence,
     /// By source folder, then by the file's path inside it.
     Path,
     /// A tag with no column of its own, read from the tag value index.

@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use resonance_core::beat_grid::GRID_CHECK_BELOW;
 use resonance_core::columns::{LibraryColumn, generic_tag_fields, tag_sort_value};
 use resonance_core::filter::{Condition, FieldFilter, FilterTerm};
 use resonance_core::key::Key;
 use resonance_core::library::{TagField, bpm_from_tags, title_from_tags};
+use resonance_core::prep::PrepStage;
 use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{
     FilterPill, SortDirection, TrackQuery, TrackSortField, build_fts_match_query,
@@ -842,6 +844,12 @@ fn filter_target(column: LibraryColumn) -> FilterTarget {
         LibraryColumn::Artwork => FilterTarget::Artwork,
         LibraryColumn::Waveform => FilterTarget::Waveform,
         LibraryColumn::Energy => FilterTarget::Energy,
+        // Filtered in percent, kept from 0 to 1.
+        LibraryColumn::GridConfidence => FilterTarget::Column {
+            sql: crate::analysis::GRID_CONFIDENCE_SQL,
+            scale: 0.01,
+            missing: None,
+        },
         LibraryColumn::Quality => FilterTarget::Quality,
         LibraryColumn::Ready => FilterTarget::Ready,
         LibraryColumn::Tag(field) => FilterTarget::Tag(field.name()),
@@ -1165,6 +1173,22 @@ fn build_query_sql(query: &TrackQuery, rows: QueryRows, dedup_prep: bool) -> (St
         FilterPill::Unanalysed => {
             conditions.push(format!("NOT {}", crate::analysis::ANALYSED_SQL));
         }
+        FilterPill::NeedsCheck => {
+            let below = bind_param(&mut params, Value::Real(f64::from(GRID_CHECK_BELOW)));
+            conditions.push(crate::analysis::needs_grid_check_sql(&below));
+        }
+        FilterPill::ToReview
+        | FilterPill::NotLookedUp
+        | FilterPill::NoMatch
+        | FilterPill::TagsDone => {
+            let stage = match query.pill {
+                FilterPill::ToReview => PrepStage::Review,
+                FilterPill::NotLookedUp => PrepStage::NotSearched,
+                FilterPill::NoMatch => PrepStage::NoMatch,
+                _ => PrepStage::Done,
+            };
+            conditions.push(format!("asset.tag_stage = {}", stage.rank()));
+        }
     }
 
     if query.missing_only {
@@ -1377,6 +1401,7 @@ fn sort_terms(
         TrackSortField::FileSize => column("asset.size_bytes"),
         TrackSortField::Modified => column("asset.modified_ns"),
         TrackSortField::Ready => column("asset.ready"),
+        TrackSortField::GridConfidence => nullable(crate::analysis::GRID_CONFIDENCE_SQL),
         TrackSortField::Tag(tag) => {
             let slot = bind_param(params, Value::Text(tag.name().to_owned()));
             nullable(&format!(

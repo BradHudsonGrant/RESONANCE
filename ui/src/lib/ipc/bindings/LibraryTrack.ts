@@ -53,4 +53,12 @@ analysed: boolean, ready: TrackReady,
 /**
  * The analysed energy as a meter level from 1 to 5.
  */
-energy_level: number | null, };
+energy_level: number | null, 
+/**
+ * How sure the beat grid is, from 0 to 1. A grid the user checked is sure.
+ */
+grid_confidence: number | null, 
+/**
+ * The user checked the grid in the editor.
+ */
+grid_checked: boolean, };

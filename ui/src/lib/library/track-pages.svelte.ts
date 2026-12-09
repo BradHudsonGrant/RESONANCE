@@ -106,6 +106,16 @@ export class TrackPages {
     return this.#readIds(offset, limit, this.query);
   }
 
+  /** How many tracks another query holds, without reading any of them. */
+  async countOf(query: TrackQuery): Promise<number> {
+    return (await this.#read(0, 0, query)).total;
+  }
+
+  /** Every track another query holds, in its order. */
+  idsOf(query: TrackQuery): Promise<number[]> {
+    return this.#readIds(0, null, query);
+  }
+
   get selected(): number | null {
     return this.#selected;
   }
