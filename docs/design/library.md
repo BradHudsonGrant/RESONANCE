@@ -7,8 +7,26 @@ The table is the library. It starts right under the filter pills, with no playli
 ## Header
 
 - The title "Library" in 27 px Space Grotesk 500, and the track count beside it in 13 px mono and Text 2.
-- On the right, a 34 px filter button with a sliders icon (the filter drawer arrives in M2), and the Add music folder form while the library is empty.
-- 16 px under the title, the quick filters bar (below). It starts with the filter pills: All tracks, Analysed, Unanalysed, Favourites and Recent, 24 px apart. The active pill is inverted. The others are Text 2 with a 13 px icon. Analysed keeps tracks whose recording has been through every analyser, at any version; Unanalysed keeps the rest.
+- Beside the count, the Tag and Analyse buttons (`T` and `A`), 34 px high. They switch the table into a mode, below. The one in use shows pressed, and a second click goes back to the plain library.
+- On the right, the mode's action, then a 34 px filter button with a sliders icon, and the Add music folder form while the library is empty.
+- 16 px under the title, the quick filters bar (below). It starts with the mode's filter pills, 24 px apart. The active pill is inverted, the others are Text 2.
+
+## Modes
+
+The plain library is for finding and choosing tracks. Tag and Analyse mode change the tools for one job and leave the frame alone: the sidebar, the search box, the selection, the player, the inspector header and the user's own columns stay as they are. The rules for each mode live in `crates/core/src/library_mode.rs`, and the mode is kept with the table's columns in the library database.
+
+| | Library | Tag | Analyse |
+| --- | --- | --- | --- |
+| Adds columns | None | Genre, Label, Year | Energy, Grid confidence |
+| Pills after All tracks | Favourites, Recent | To review, Not looked up, No match, Done | Unanalysed, Needs a check, Analysed |
+| Action | Add music folder | Look up tags (N), for the tracks in view not looked up yet | Analyse (N), for the tracks in view not analysed yet |
+| Inspector opens on | Overview | Tags | Analysis |
+
+- A mode's columns sit after the user's and are never dropped on a narrow table, which scrolls instead. A column the user already shows stays where they put it. Leaving the mode takes its columns away, and a sort on one of them with it. Picking a column in the chooser makes it the user's own in every mode.
+- The pill in use stays when the new mode offers it and goes back to All tracks when it doesn't, so a filter never hides tracks with nothing on screen to say so.
+- Tag mode's pills follow the look-up stages in `crates/core/src/prep.rs`. Analyse mode's Needs a check holds analysed tracks whose grid is under 75 % confidence and hasn't been checked, the same rule as Ready's Check the grid. Analysed holds every analysed track, checked or not.
+- The action's count is of the tracks in view, so inside a playlist it works on the playlist. It is greyed out at 0.
+- The inspector moves to the mode's tab when the mode changes. A tab picked after that stays as the selection moves.
 
 ## Track table
 
@@ -23,12 +41,13 @@ A virtualised table: a 31 px header and 33 px rows, with 1 px lines between rows
 | Artist   | `minmax(120px, 1.3fr)`    | 13 px sans, Text 2                                                  | never                                    | #52                       |
 | BPM      | 58 px                     | 13 px mono, right aligned                                           | never                                    | #52, analysed in M5       |
 | Key      | 52 px                     | 13 px mono, in the notation chosen in Settings                      | never                                    | #52, analysed in M5       |
-| Energy   | 54 px                     | `MeterBar`, the analysed energy as a level from 1 to 5               | hides below 820 px                       | #52, analysed in M5       |
 | Time     | 56 px                     | 13 px mono, right aligned, Text 2                                   | never                                    | #52                       |
 | Ready    | 112 px                    | What the track still needs, 13 px sans, Text 2, and Ready in Muted. The whole cell opens the fix | never                                    | M6 |
+| Energy   | 54 px                     | `MeterBar`, the analysed energy as a level from 1 to 5. Added by Analyse mode, or picked in the chooser | as a picked column                       | #52, analysed in M5       |
+| Grid confidence | 136 px             | 13 px mono, right aligned: how sure the analyser is of the grid in percent, or Checked once the user has checked it in the grid editor. Added by Analyse mode | as a picked column | #244 |
 | Actions  | 56 px                     | 24 px favourite button and 24 px more button                        | never                                    | #52 for more, M2 for star |
 
-The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. Energy goes first, always below 820 px and above it when the columns don't fit, and energy stays in the inspector. Every other column stays at every size.
+The table is a container (`container-type: inline-size`), so it drops columns by its own width, whatever narrowed it: the window, the sidebar or the inspector. The default columns, Artwork, Title, Artist, BPM, Key, Time and Ready, stay at every size.
 
 Artwork is where a row plays. Hovering it shows play, the row being heard shows sound lines, a paused one shows play, and a missing file shows the missing icon, which opens Relink. The icon sits on the cover under a 72 % wash of the background colour, so it reads on any picture. Covers are left out while the table scrolls faster than 4 px a millisecond and load 100 ms after it slows down. In a table without the Artwork column, the sound lines or the missing icon go in front of the title, and a double click or `Space` plays. A missing file's row reads in Muted, except its Ready value. The table has no row numbers: a track's position shows once playlists have one ([#247](https://github.com/BradHudsonGrant/RESONANCE/issues/247)).
 
@@ -70,14 +89,14 @@ Settings has Previews, for where an auto-preview starts: the beginning, 30 % in,
 
 ## Columns
 
-The table opens with Artwork, Title, Artist, BPM, Key, Energy, Time and Ready. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
+The table opens with Artwork, Title, Artist, BPM, Key, Time and Ready. A library kept from before still shows Energy until it is taken out in the chooser. Every other column is one step away and never shown until the user picks it. The rules live in `crates/core/src/columns.rs` and the choice is kept in the library database, so it is the same after a restart.
 
 ### Column chooser
 
 A 24 px columns button sits in the header cell above the row actions, and right-clicking anywhere on the header opens the same menu under the pointer. It is a `role="menu"` popover on Surface with a 1 px control border:
 
 - A search field at the top. Typing narrows the list by column name.
-- The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Energy, Ready, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
+- The columns in five groups, each under a mono label: Track (Title, Artist, BPM, Key, Time, Energy, Grid confidence, Ready, Composer, Remixer, Mix, Comment), Release (Album, Genre, Label, Catalogue number, Year, Artwork), Audio (Format, Bitrate, Sample rate, Bit depth, Channels, Quality), File (File size, Date added, Date modified, Path, Folder) and Tags. Tags lists the tags the library holds that have no column of their own, as "Tag: Album artist", "Tag: Track number" and so on, and only the ones at least one track has.
 - Each column is a `menuitemcheckbox`. Title is always ticked and cannot be cleared.
 - Under the list, "Fit columns", then "Keep columns fitted" and "Wrap long text" as checkboxes, and "Reset to default", which puts back the default columns, their widths, library order, no wrap and no kept fit.
 
@@ -109,7 +128,7 @@ Wrap is off by default. Off, every row is 33 px, a value too long for its column
 
 ### Narrow tables
 
-The defaults still drop the way the track table above says. When the columns don't fit at their widths, Energy goes, then the columns the user picked, the last picked first. When any have dropped, a "+N" mono button sits beside the columns button and opens the chooser, where each dropped column is marked "Hidden, too narrow". The columns come back in reverse order as the table widens. Nothing moves above the table, and the header keeps its height.
+When the columns don't fit at their widths, the columns the user picked go, the last picked first. The default columns and the mode's never go. When any have dropped, a "+N" mono button sits beside the columns button and opens the chooser, where each dropped column is marked "Hidden, too narrow". The columns come back in reverse order as the table widens. Nothing moves above the table, and the header keeps its height.
 
 ## Filters
 
@@ -118,7 +137,7 @@ Any column can narrow the table, with conditions that suit what it holds. The ru
 | Column holds | Conditions |
 | --- | --- |
 | Text (Title, Artist, Album, Genre, Label, Catalogue number, Composer, Remixer, Mix, Comment, tags) | contains, is, is not, starts with, is any of, is none of |
-| A number (BPM, Time, Year, Bitrate, Sample rate, Bit depth, Channels, File size) | between, under, over |
+| A number (BPM, Time, Year, Bitrate, Sample rate, Bit depth, Channels, File size, Grid confidence in percent) | between, under, over |
 | A date (Date added, Date modified) | between, before, after |
 | A choice (Key, Format, Quality, Ready) | is any of, is none of |
 | Artwork | is missing, is present |

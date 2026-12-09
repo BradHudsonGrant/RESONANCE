@@ -165,10 +165,16 @@ mod tests {
     #[test]
     fn the_mode_is_kept_with_the_table() {
         let mut db = Database::open_in_memory().expect("db");
-        assert_eq!(db.table_layout().expect("layout").mode, LibraryMode::Library);
+        assert_eq!(
+            db.table_layout().expect("layout").mode,
+            LibraryMode::Library
+        );
         let mut layout = db.table_layout().expect("layout");
         layout.apply(LayoutChange::SetMode(LibraryMode::Analyse));
         db.save_table_layout(&layout).expect("save");
-        assert_eq!(db.table_layout().expect("layout").mode, LibraryMode::Analyse);
+        assert_eq!(
+            db.table_layout().expect("layout").mode,
+            LibraryMode::Analyse
+        );
     }
 }

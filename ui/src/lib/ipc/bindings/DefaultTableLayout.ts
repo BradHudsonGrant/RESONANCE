@@ -168,8 +168,8 @@ export const DEFAULT_TABLE_LAYOUT: LibraryTableLayout = {
       "group": "track",
       "shown": false,
       "width_px": null,
-      "default_width_px": 112,
-      "floor_width_px": 112,
+      "default_width_px": 136,
+      "floor_width_px": 136,
       "numeric": true,
       "sortable": true,
       "removable": true

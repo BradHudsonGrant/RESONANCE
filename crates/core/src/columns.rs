@@ -284,7 +284,8 @@ impl LibraryColumn {
             Self::Format | Self::Year => Some(64),
             Self::Bitrate | Self::SampleRate | Self::FileSize => Some(84),
             Self::Added | Self::Modified => Some(96),
-            Self::CatNo | Self::Quality | Self::Ready | Self::GridConfidence => Some(112),
+            Self::CatNo | Self::Quality | Self::Ready => Some(112),
+            Self::GridConfidence => Some(136),
             Self::Path => Some(280),
             Self::Comment | Self::Folder => Some(180),
             Self::Composer
@@ -823,9 +824,7 @@ mod tests {
         let layout = TableLayout::default();
         assert_eq!(
             ids(&layout),
-            [
-                "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready"
-            ]
+            ["artwork", "title", "artist", "bpm", "key", "time", "ready"]
         );
         assert!(!layout.wrap);
         assert!(layout.query_sort().is_empty());
@@ -874,19 +873,18 @@ mod tests {
         assert_eq!(
             ids(&layout),
             [
-                "artwork", "title", "artist", "bpm", "key", "energy", "time", "ready", "genre",
-                "bitrate"
+                "artwork", "title", "artist", "bpm", "key", "time", "ready", "genre", "bitrate"
             ]
         );
-        assert_eq!(layout.columns[8].chosen, 1);
-        assert_eq!(layout.columns[9].chosen, 2);
+        assert_eq!(layout.columns[7].chosen, 1);
+        assert_eq!(layout.columns[8].chosen, 2);
 
         assert!(layout.apply(LayoutChange::Toggle(LibraryColumn::Artist)));
         assert!(!layout.apply(LayoutChange::Toggle(LibraryColumn::Title)));
         assert_eq!(
             ids(&layout),
             [
-                "artwork", "title", "bpm", "key", "energy", "time", "ready", "genre", "bitrate"
+                "artwork", "title", "bpm", "key", "time", "ready", "genre", "bitrate"
             ]
         );
     }
@@ -913,9 +911,7 @@ mod tests {
         }));
         assert_eq!(
             ids(&layout),
-            [
-                "time", "artwork", "title", "artist", "bpm", "key", "energy", "ready"
-            ]
+            ["time", "artwork", "title", "artist", "bpm", "key", "ready"]
         );
         layout.apply(LayoutChange::Move {
             column: LibraryColumn::Time,
@@ -923,9 +919,7 @@ mod tests {
         });
         assert_eq!(
             ids(&layout),
-            [
-                "artwork", "title", "artist", "bpm", "key", "energy", "ready", "time"
-            ]
+            ["artwork", "title", "artist", "bpm", "key", "ready", "time"]
         );
 
         layout.apply(LayoutChange::Resize {
@@ -1221,7 +1215,10 @@ mod tests {
             [LibraryColumn::Label, LibraryColumn::Year]
         );
         layout.apply(LayoutChange::SetMode(LibraryMode::Analyse));
-        assert_eq!(layout.mode_columns(), [LibraryColumn::GridConfidence]);
+        assert_eq!(
+            layout.mode_columns(),
+            [LibraryColumn::Energy, LibraryColumn::GridConfidence]
+        );
         layout.apply(LayoutChange::SetMode(LibraryMode::Library));
         assert!(layout.mode_columns().is_empty());
         assert_eq!(layout.columns, users);

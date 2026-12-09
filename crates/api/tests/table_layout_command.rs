@@ -133,7 +133,10 @@ fn changes_persist_and_the_sort_reaches_the_track_query() {
 fn a_mode_adds_its_columns_pills_and_action_and_is_kept() {
     let api = library();
     let start = layout(&api, json!({ "command": "table_layout" }));
-    assert_eq!(serde_json::to_value(&start.mode.mode).unwrap(), json!("library"));
+    assert_eq!(
+        serde_json::to_value(&start.mode.mode).unwrap(),
+        json!("library")
+    );
     assert!(start.mode_columns.is_empty());
     let analyse = layout(
         &api,
@@ -152,7 +155,10 @@ fn a_mode_adds_its_columns_pills_and_action_and_is_kept() {
         .iter()
         .map(|pill| pill.label.as_str())
         .collect();
-    assert_eq!(pills, ["All tracks", "Unanalysed", "Needs a check", "Analysed"]);
+    assert_eq!(
+        pills,
+        ["All tracks", "Unanalysed", "Needs a check", "Analysed"]
+    );
     assert_eq!(analyse.mode.action_label, "Analyse");
     assert_eq!(
         serde_json::to_value(analyse.mode.inspector_tab).unwrap(),

@@ -86,9 +86,17 @@ The library view is the default: the user's own columns, the quick filters, and 
 | Selection actions | Add to playlist, Preview blend (M7), Rename files, Move to bin | Look up tags, Save all, Edit tags, Rename files | Analyse, Save to tags |
 | Inspector opens on | Overview | Tags | Analysis |
 
-A mode's own columns sit after the user's and go when the mode is left, so the library's columns never change behind the user's back. Its pills filter on the Ready detail. The tab picked in the inspector stays as the selection moves. The mode is kept in the library database. Needs a check holds tracks with a low-confidence grid or key.
+A mode's own columns sit after the user's and go when the mode is left, so the library's columns never change behind the user's back. Its pills filter on the Ready detail. The tab picked in the inspector stays as the selection moves. The mode is kept in the library database. The rules are in `crates/core/src/library_mode.rs`, and [library.md](library.md#modes) has the details.
 
-The modes are tried as a browser prototype on fake data, against the tasks in [#262](https://github.com/BradHudsonGrant/RESONANCE/issues/262), before they are built.
+The modes were tried in the browser on a fresh copy of the local fixtures, against tasks 2, 3 and 5 in [usability.md](../usability.md), before the rest was built ([#244](https://github.com/BradHudsonGrant/RESONANCE/issues/244)). What changed from the plan above:
+
+- **The action works on the tracks in view.** Tasks 2 and 3 start in a playlist, and Look up tags (N) and Analyse (N) count and take only that playlist's tracks, so nothing has to be ticked first. Look up tags counts the tracks not looked up yet; a track with no match is looked up again from the selection.
+- **Needs a check holds grids only.** A key can't be confirmed yet, so a low-confidence key would never leave the pill. It uses Ready's rule for Check the grid. Analysed holds every analysed track, checked or not.
+- **A mode's columns never drop.** On a narrow table they are the reason for the mode, so the table scrolls instead. Energy leaves the default columns and comes with Analyse mode.
+- **Finding a track by key and tempo needs no mode.** Task 5 is the plain library with `/key` and `/bpm`.
+- **The plain library keeps Favourites and Recent** as its pills until rating replaces the star ([#256](https://github.com/BradHudsonGrant/RESONANCE/issues/256)) and Recently added moves to the sidebar ([#248](https://github.com/BradHudsonGrant/RESONANCE/issues/248)). Analysed and Unanalysed move to Analyse mode.
+- **The selection actions don't change with the mode yet.** Tag mode's come with [#245](https://github.com/BradHudsonGrant/RESONANCE/issues/245).
+- The keys are `T` for Tag and `A` for Analyse, from anywhere in Library outside a text field. The grid editor keeps `T` for tapping the tempo while it has focus.
 
 Tag mode keeps everything Prep did: the statuses and their order from `crates/core/src/prep.rs`, the look-up progress strip, Show them first, and the review keys. `1` to `9` choose a match only while the Tags tab has focus, so they never clash with the space keys.
 

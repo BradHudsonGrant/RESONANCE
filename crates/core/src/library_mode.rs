@@ -164,9 +164,18 @@ mod tests {
 
     #[test]
     fn a_click_on_the_mode_in_use_goes_back_to_the_library() {
-        assert_eq!(LibraryMode::Library.toggled(LibraryMode::Tag), LibraryMode::Tag);
-        assert_eq!(LibraryMode::Tag.toggled(LibraryMode::Analyse), LibraryMode::Analyse);
-        assert_eq!(LibraryMode::Tag.toggled(LibraryMode::Tag), LibraryMode::Library);
+        assert_eq!(
+            LibraryMode::Library.toggled(LibraryMode::Tag),
+            LibraryMode::Tag
+        );
+        assert_eq!(
+            LibraryMode::Tag.toggled(LibraryMode::Analyse),
+            LibraryMode::Analyse
+        );
+        assert_eq!(
+            LibraryMode::Tag.toggled(LibraryMode::Tag),
+            LibraryMode::Library
+        );
     }
 
     #[test]
@@ -185,8 +194,14 @@ mod tests {
             LibraryMode::Analyse.keeps(FilterPill::Unanalysed),
             FilterPill::Unanalysed
         );
-        assert_eq!(LibraryMode::Tag.keeps(FilterPill::Unanalysed), FilterPill::All);
-        assert_eq!(LibraryMode::Library.keeps(FilterPill::ToReview), FilterPill::All);
+        assert_eq!(
+            LibraryMode::Tag.keeps(FilterPill::Unanalysed),
+            FilterPill::All
+        );
+        assert_eq!(
+            LibraryMode::Library.keeps(FilterPill::ToReview),
+            FilterPill::All
+        );
     }
 
     #[test]

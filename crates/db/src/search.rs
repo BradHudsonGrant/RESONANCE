@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use resonance_core::beat_grid::GRID_CHECK_BELOW;
 use resonance_core::columns::{LibraryColumn, generic_tag_fields, tag_sort_value};
 use resonance_core::filter::{Condition, FieldFilter, FilterTerm};
 use resonance_core::key::Key;
 use resonance_core::library::{TagField, bpm_from_tags, title_from_tags};
-use resonance_core::beat_grid::GRID_CHECK_BELOW;
 use resonance_core::prep::PrepStage;
 use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{

@@ -34,7 +34,7 @@ test('a scanned folder fills the table, and a selected track fills the inspector
 
   await expect(page.getByText('5 tracks')).toBeVisible();
   const table = page.getByRole('grid', { name: 'Tracks' });
-  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Energy', 'Time', 'Ready']) {
+  for (const header of ['Artwork', 'Title', 'Artist', 'BPM', 'Key', 'Time', 'Ready']) {
     await expect(table.getByRole('columnheader', { name: header })).toBeVisible();
   }
   for (const title of [
@@ -59,10 +59,10 @@ test('a scanned folder fills the table, and a selected track fills the inspector
   await expect(inspector).toContainText('Garage');
 
   const filters = page.getByRole('toolbar', { name: 'Track filters' });
-  // Nothing is analysed yet, so the Analysed pill keeps no tracks.
-  await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
+  // No track is a favourite yet, so the Favourites pill keeps none.
+  await filters.getByRole('button', { name: 'Favourites', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No tracks match' })).toBeVisible();
-  await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
+  await filters.getByRole('button', { name: 'Favourites', exact: true }).click();
   await expect(table).toBeVisible();
 
   await page.setViewportSize({ width: 1100, height: 700 });
@@ -576,7 +576,7 @@ test('columns are chosen, moved, sized, wrapped and sorted from the keyboard, an
   await page.keyboard.press('Escape');
   await expect
     .poll(order)
-    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'energy', 'time', 'ready']);
+    .toEqual(['artwork', 'title', 'artist', 'bpm', 'key', 'time', 'ready']);
   await expect(bpm).toHaveAttribute('aria-sort', 'none');
   await expect
     .poll(() => titleCell.evaluate((cell) => getComputedStyle(cell).whiteSpace))
@@ -1309,7 +1309,7 @@ test('the grid editor taps a grid, corrects it with its tools and keeps it acros
   await player.getByRole('slider', { name: 'Volume' }).fill('100');
 });
 
-test('analysed tracks fill the pills, the Energy column and the inspector, with provenance drawn apart', async ({
+test('Analyse mode fills its pills and columns, and the inspector draws provenance apart', async ({
   page,
 }) => {
   // The browser tests have no beat model, so the fixtures write made-up results for three of
@@ -1347,6 +1347,28 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
     'Kofi Bell - Third Rail',
     'Zara Lin - Sixth Sense',
   ];
+
+  // Analyse mode adds its columns and pills, and opens the inspector on Analysis.
+  const analyseMode = page.getByRole('group', { name: 'Mode' }).getByRole('button', {
+    name: 'Analyse',
+  });
+  await expect(table.getByRole('columnheader', { name: 'Energy' })).toHaveCount(0);
+  await analyseMode.click();
+  await expect(analyseMode).toHaveAttribute('aria-pressed', 'true');
+  await expect(table.getByRole('columnheader', { name: 'Grid confidence' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Analyse (2)' })).toBeVisible();
+  const confidence = (title: string) =>
+    table
+      .getByRole('row')
+      .filter({ hasText: title })
+      .locator('.value[data-column="grid_confidence"]');
+  await expect(confidence('Ada Marsh - First Light')).toHaveText('Checked');
+  await filters.getByRole('button', { name: 'Needs a check', exact: true }).click();
+  await expect(page.getByText('1 track', { exact: true })).toBeVisible();
+  await expect(table.getByText('Ada Marsh - Second Wind')).toBeVisible();
+  await page.reload();
+  await expect(analyseMode).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
 
   await filters.getByRole('button', { name: 'Analysed', exact: true }).click();
   await expect(page.getByText('4 tracks', { exact: true })).toBeVisible();
@@ -1461,7 +1483,7 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
   }
   await page.emulateMedia({ colorScheme: null, forcedColors: 'none' });
 
-  // Energy gives way first in a narrow table, and nothing overflows the window.
+  // The mode's columns stay in a narrow table, which scrolls inside rather than the window.
   for (const size of [
     { width: 1100, height: 700 },
     { width: 760, height: 480 },
@@ -1471,10 +1493,14 @@ test('analysed tracks fill the pills, the Energy column and the inspector, with 
       size.width,
     );
   }
-  await expect(table.getByRole('columnheader', { name: 'Energy' })).toHaveCount(0);
-  await expect(table.getByRole('columnheader', { name: 'Key' })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Grid confidence' })).toHaveCount(1);
   await page.setViewportSize({ width: 1586, height: 992 });
-  await expect(table.getByRole('columnheader', { name: 'Energy' })).toBeVisible();
+
+  // A second click goes back to the library, and the mode's columns go with it.
+  await analyseMode.click();
+  await expect(analyseMode).toHaveAttribute('aria-pressed', 'false');
+  await expect(table.getByRole('columnheader', { name: 'Energy' })).toHaveCount(0);
+  await expect(filters.getByRole('button', { name: 'Favourites', exact: true })).toBeVisible();
 });
 
 test('missing files stay in the library and playlists, warn on mismatched audio, and relink to moved copies', async ({

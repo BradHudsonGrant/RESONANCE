@@ -4,9 +4,7 @@ use resonance_core::playlists::{NodePlace, PlaylistMove};
 use resonance_core::search::FilterPill;
 use resonance_db::{Database, DbError, PlaylistContents, PlaylistSummary, SmartFilters};
 
-use crate::command::{
-    LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackQuery, UndoReport,
-};
+use crate::command::{LibraryPlaylist, PlaylistPlace, PlaylistTreePlace, TrackQuery, UndoReport};
 use crate::error::ApiError;
 use crate::filters::api_term;
 use crate::tag_writes::journal_operation;
