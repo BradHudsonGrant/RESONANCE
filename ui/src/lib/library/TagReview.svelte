@@ -284,7 +284,9 @@
           <tr>
             <th scope="col">Tag</th>
             <th scope="col">In the file</th>
-            <th scope="col">Suggested</th>
+            <th scope="col"
+              ><span class="wide-only">Suggested</span><span class="narrow-only">Value</span></th
+            >
             <th scope="col" aria-label="Action"></th>
           </tr>
         </thead>
@@ -309,6 +311,15 @@
                   src={artworkUrl(cover.artwork)}
                   alt="Suggested cover"
                 />
+              {:else}
+                <span class={['in-file', { missing: !item.artwork.artwork }]}>
+                  {#if item.artwork.artwork}<Thumb
+                      seed={item.track.id}
+                      size="sm"
+                      src={artworkUrl(item.artwork.artwork)}
+                      alt="Cover in the file"
+                    />{:else}Missing{/if}
+                </span>
               {/if}
             </td>
             <td class="action">
@@ -336,6 +347,8 @@
               <td title={field.proposed_value ?? ''}>
                 {#if offered}{field.proposed_value || 'Clear'}{:else if field.changes}<span
                     class="kept">{field.proposed_value}</span
+                  >{:else}<span class={['in-file', { missing: !field.current_value }]}
+                    >{field.current_value || 'Missing'}</span
                   >{/if}
                 {#if field.changes && field.provider === 'analysis' && field.confidence !== null}<span
                     class="source"
@@ -765,10 +778,23 @@
   .spacer {
     flex: 1;
   }
+  /* With room for one value, a tag with nothing suggested shows what the file holds. */
+  .in-file,
+  .narrow-only {
+    display: none;
+  }
+  .in-file:not(.missing) {
+    color: var(--color-text-2);
+  }
   @container (max-width: 520px) {
     .tags th:nth-child(2),
-    .tags td:nth-child(2) {
+    .tags td:nth-child(2),
+    .wide-only {
       display: none;
+    }
+    .in-file,
+    .narrow-only {
+      display: inline;
     }
     .link {
       grid-template-columns: minmax(0, 1fr) auto;
