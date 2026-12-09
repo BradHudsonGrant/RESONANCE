@@ -898,13 +898,20 @@ test('manual playlists create, assign via multi-select, inspect, persist and del
 
   await sidebar.getByRole('button', { name: 'Actions for Late Night' }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  const confirmSheet = page.getByRole('dialog', { name: 'Delete playlist' });
-  await expect(confirmSheet).toContainText('Tracks and files on disk will stay');
-  await confirmSheet.getByRole('button', { name: 'Delete playlist' }).click();
 
   await expect(sidebar.getByRole('button', { name: /^Late Night/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
+  const line = page.getByRole('group', { name: 'Activity' });
+  await expect(line.getByRole('status')).toHaveText('Deleted the playlist Late Night');
+  await line.getByRole('button', { name: 'Undo' }).click();
+  await expect(line.getByRole('status')).toHaveText('Undone: Deleted the playlist Late Night');
+  await sidebar.getByRole('button', { name: /^Late Night/ }).click();
+  await expect(table.getByText('Kofi Bell - Third Rail')).toBeVisible();
+
+  await sidebar.getByRole('button', { name: 'Actions for Late Night' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(sidebar.getByRole('button', { name: /^Late Night/ })).toHaveCount(0);
 });
 
 test('tracks drag onto a playlist and into a new order, which the keyboard changes too', async ({
@@ -973,6 +980,15 @@ test('tracks drag onto a playlist and into a new order, which the keyboard chang
   await expect.poll(titles).toEqual([first, third, second]);
   await expect(table.locator('[role="row"][aria-selected="true"]')).toContainText(third);
 
+  // A removed track comes back to its place with Ctrl+Z.
+  await page.keyboard.press('Delete');
+  await expect.poll(titles).toEqual([first, second]);
+  await expect(page.getByRole('group', { name: 'Activity' }).getByRole('status')).toHaveText(
+    'Removed 1 track from Order',
+  );
+  await page.keyboard.press('Control+z');
+  await expect.poll(titles).toEqual([first, third, second]);
+
   // Library keeps its own sort, so the playlist stays in the order it was given.
   await sidebar.getByRole('button', { name: 'Library' }).click();
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible();
@@ -990,10 +1006,6 @@ test('tracks drag onto a playlist and into a new order, which the keyboard chang
   for (const name of ['Order 2', 'Order']) {
     await sidebar.getByRole('button', { name: `Actions for ${name}`, exact: true }).click();
     await page.getByRole('menuitem', { name: 'Delete' }).click();
-    await page
-      .getByRole('dialog', { name: 'Delete playlist' })
-      .getByRole('button', { name: 'Delete playlist' })
-      .click();
     await expect(
       sidebar.getByRole('button', { name: `Actions for ${name}`, exact: true }),
     ).toHaveCount(0);

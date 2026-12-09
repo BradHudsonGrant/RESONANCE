@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use resonance_core::filter::{FilterTerm, terms_from_key, terms_key};
+use resonance_core::playlist_undo::PlaylistEdit;
 use resonance_core::playlists::{
     NodeMoveError, NodePlace, PlaylistMove, PlaylistNode, free_playlist_name, move_node,
     move_tracks, normalise_playlist_name, remove_folder, tree_order,
@@ -8,6 +9,7 @@ use resonance_core::playlists::{
 use resonance_core::search::FilterPill;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
 
+use crate::playlist_undo::Edited;
 use crate::{Database, DbError, TrackRow, search};
 
 /// A playlist as the sidebar lists it.
@@ -146,7 +148,7 @@ fn playlist_summary(row: &Row<'_>) -> rusqlite::Result<PlaylistSummary> {
 }
 
 /// Whether another item than `except` in the same folder has the name.
-fn name_taken(
+pub(crate) fn name_taken(
     connection: &Connection,
     name: &str,
     parent: Option<i64>,
@@ -386,21 +388,26 @@ impl Database {
         folder: bool,
     ) -> Result<PlaylistSummary, DbError> {
         let name = normalise_playlist_name(name)?;
-        let tx = self.connection.transaction()?;
-        known_folder(&tx, parent)?;
-        if name_taken(&tx, &name, parent, None)? {
-            return Err(DbError::DuplicatePlaylistName { name });
-        }
-        let search = filters
-            .and_then(|filters| filters.search.as_deref())
-            .map(str::trim)
-            .filter(|text| !text.is_empty());
-        tx.execute(
+        let edit = if filters.is_some() {
+            PlaylistEdit::SaveSmart
+        } else {
+            PlaylistEdit::Create
+        };
+        let id = self.edit_playlists(&[], |tx| {
+            known_folder(tx, parent)?;
+            if name_taken(tx, &name, parent, None)? {
+                return Err(DbError::DuplicatePlaylistName { name });
+            }
+            let search = filters
+                .and_then(|filters| filters.search.as_deref())
+                .map(str::trim)
+                .filter(|text| !text.is_empty());
+            tx.execute(
             "INSERT INTO playlist (name, position, created_ns, search, pill, terms, parent_id, folder)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 &name,
-                next_position(&tx, parent)?,
+                next_position(tx, parent)?,
                 search::now_unix_ns(),
                 search,
                 filters.and_then(|filters| pill_name(filters.pill)),
@@ -409,8 +416,13 @@ impl Database {
                 folder,
             ],
         )?;
-        let id = tx.last_insert_rowid();
-        tx.commit()?;
+            let id = tx.last_insert_rowid();
+            Ok(Edited {
+                value: id,
+                playlist_id: id,
+                edit,
+            })
+        })?;
         self.known_playlist(id)
     }
 
@@ -426,28 +438,34 @@ impl Database {
         if original.is_folder() {
             return Err(DbError::PlaylistFolder);
         }
-        let tx = self.connection.transaction()?;
-        tx.execute(
-            "UPDATE playlist SET position = position + 1 WHERE parent_id IS ?1 AND position > ?2",
-            params![original.parent_id, original.position],
-        )?;
-        tx.execute(
-            "INSERT INTO playlist (name, position, created_ns, search, pill, terms, parent_id)
-             SELECT ?2, position + 1, ?3, search, pill, terms, parent_id
-             FROM playlist WHERE id = ?1",
-            params![
-                playlist_id,
-                free_name(&tx, &original.name, original.parent_id, None)?,
-                search::now_unix_ns()
-            ],
-        )?;
-        let id = tx.last_insert_rowid();
-        tx.execute(
-            "INSERT INTO playlist_item (playlist_id, track_id, position, added_ns)
-             SELECT ?2, track_id, position, added_ns FROM playlist_item WHERE playlist_id = ?1",
-            [playlist_id, id],
-        )?;
-        tx.commit()?;
+        let id = self.edit_playlists(&[], |tx| {
+            tx.execute(
+                "UPDATE playlist SET position = position + 1
+                 WHERE parent_id IS ?1 AND position > ?2",
+                params![original.parent_id, original.position],
+            )?;
+            tx.execute(
+                "INSERT INTO playlist (name, position, created_ns, search, pill, terms, parent_id)
+                 SELECT ?2, position + 1, ?3, search, pill, terms, parent_id
+                 FROM playlist WHERE id = ?1",
+                params![
+                    playlist_id,
+                    free_name(tx, &original.name, original.parent_id, None)?,
+                    search::now_unix_ns()
+                ],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO playlist_item (playlist_id, track_id, position, added_ns)
+                 SELECT ?2, track_id, position, added_ns FROM playlist_item WHERE playlist_id = ?1",
+                [playlist_id, id],
+            )?;
+            Ok(Edited {
+                value: id,
+                playlist_id: id,
+                edit: PlaylistEdit::Duplicate,
+            })
+        })?;
         self.playlist(id)
     }
 
@@ -472,21 +490,34 @@ impl Database {
         )? {
             return Err(DbError::DuplicatePlaylistName { name });
         }
-        self.connection.execute(
-            "UPDATE playlist SET name = ?2 WHERE id = ?1",
-            params![playlist_id, &name],
-        )?;
+        self.edit_playlists(&[], |tx| {
+            tx.execute(
+                "UPDATE playlist SET name = ?2 WHERE id = ?1",
+                params![playlist_id, &name],
+            )?;
+            Ok(Edited {
+                value: (),
+                playlist_id,
+                edit: PlaylistEdit::Rename {
+                    from: playlist.name,
+                },
+            })
+        })?;
         self.playlist(playlist_id)
     }
 
     /// Moves a playlist or folder in the sidebar. One that lands in a folder where its name is
     /// taken gets a number.
     pub fn move_playlist(&mut self, playlist_id: i64, to: NodePlace) -> Result<(), DbError> {
-        let tx = self.connection.transaction()?;
-        let nodes = move_node(&tree(&tx)?, playlist_id, to)?;
-        write_tree(&tx, &nodes)?;
-        tx.commit()?;
-        Ok(())
+        self.edit_playlists(&[], |tx| {
+            let nodes = move_node(&tree(tx)?, playlist_id, to)?;
+            write_tree(tx, &nodes)?;
+            Ok(Edited {
+                value: (),
+                playlist_id,
+                edit: PlaylistEdit::Move,
+            })
+        })
     }
 
     /// Opens or closes a folder in the sidebar. `false` when there is no such folder.
@@ -502,31 +533,40 @@ impl Database {
         Ok(changed > 0)
     }
 
-    /// Deletes a playlist without modifying tracks or files on disk. Deleting a mirror stops
-    /// following its playlist, and the playlist file stays as it is. What a deleted folder held
-    /// takes its place.
+    /// Deletes a playlist without modifying tracks or files on disk, with undo. Deleting a mirror
+    /// stops following its playlist, and the playlist file stays as it is; that asks first
+    /// instead of having undo. What a deleted folder held takes its place.
     pub fn delete_playlist(&mut self, playlist_id: i64) -> Result<bool, DbError> {
-        let tx = self.connection.transaction()?;
-        let found: Option<(Option<i64>, bool)> = tx
+        let found: Option<(Option<i64>, bool)> = self
+            .connection
             .query_row(
                 "SELECT external_library_id, folder FROM playlist WHERE id = ?1",
                 [playlist_id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let Some((library, folder)) = found else {
-            return Ok(false);
-        };
-        if folder {
-            let nodes = remove_folder(&tree(&tx)?, playlist_id);
-            write_tree(&tx, &nodes)?;
+        match found {
+            None => Ok(false),
+            Some((Some(library), _)) => {
+                let tx = self.connection.transaction()?;
+                tx.execute("DELETE FROM playlist WHERE id = ?1", [playlist_id])?;
+                tx.execute("DELETE FROM external_library WHERE id = ?1", [library])?;
+                tx.commit()?;
+                Ok(true)
+            }
+            Some((None, folder)) => self.edit_playlists(&[playlist_id], |tx| {
+                if folder {
+                    let nodes = remove_folder(&tree(tx)?, playlist_id);
+                    write_tree(tx, &nodes)?;
+                }
+                let changed = tx.execute("DELETE FROM playlist WHERE id = ?1", [playlist_id])?;
+                Ok(Edited {
+                    value: changed > 0,
+                    playlist_id,
+                    edit: PlaylistEdit::Delete,
+                })
+            }),
         }
-        let changed = tx.execute("DELETE FROM playlist WHERE id = ?1", [playlist_id])?;
-        if let Some(library) = library {
-            tx.execute("DELETE FROM external_library WHERE id = ?1", [library])?;
-        }
-        tx.commit()?;
-        Ok(changed > 0)
     }
 
     /// Adds tracks to the end of a playlist in the order given. One it already holds stays where
@@ -536,32 +576,20 @@ impl Database {
         playlist_id: i64,
         track_ids: &[i64],
     ) -> Result<Option<PlaylistSummary>, DbError> {
-        let tx = self.connection.transaction()?;
-        if !holds_own_tracks(&tx, playlist_id)? {
+        let found = self.edit_playlists(&[playlist_id], |tx| {
+            let found = holds_own_tracks(tx, playlist_id)?;
+            if found && !track_ids.is_empty() {
+                add_tracks(tx, playlist_id, track_ids)?;
+            }
+            Ok(Edited {
+                value: found,
+                playlist_id,
+                edit: PlaylistEdit::AddTracks,
+            })
+        })?;
+        if !found {
             return Ok(None);
         }
-        if !track_ids.is_empty() {
-            let mut next_position: i64 = tx.query_row(
-                "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_item WHERE playlist_id = ?1",
-                [playlist_id],
-                |row| row.get(0),
-            )?;
-            let added_ns = search::now_unix_ns();
-            let mut insert = tx.prepare(
-                "INSERT OR IGNORE INTO playlist_item (playlist_id, track_id, position, added_ns)
-                 SELECT ?1, id, ?3, ?4
-                 FROM track
-                 WHERE id = ?2",
-            )?;
-            for &track_id in track_ids {
-                let inserted =
-                    insert.execute(params![playlist_id, track_id, next_position, added_ns])?;
-                if inserted > 0 {
-                    next_position += 1;
-                }
-            }
-        }
-        tx.commit()?;
         self.playlist(playlist_id)
     }
 
@@ -571,18 +599,25 @@ impl Database {
         playlist_id: i64,
         track_ids: &[i64],
     ) -> Result<Option<PlaylistSummary>, DbError> {
-        let tx = self.connection.transaction()?;
-        if !holds_own_tracks(&tx, playlist_id)? {
+        let found = self.edit_playlists(&[playlist_id], |tx| {
+            let found = holds_own_tracks(tx, playlist_id)?;
+            if found {
+                let mut delete = tx.prepare(
+                    "DELETE FROM playlist_item WHERE playlist_id = ?1 AND track_id = ?2",
+                )?;
+                for &track_id in track_ids {
+                    delete.execute(params![playlist_id, track_id])?;
+                }
+            }
+            Ok(Edited {
+                value: found,
+                playlist_id,
+                edit: PlaylistEdit::RemoveTracks,
+            })
+        })?;
+        if !found {
             return Ok(None);
         }
-        if !track_ids.is_empty() {
-            let mut delete =
-                tx.prepare("DELETE FROM playlist_item WHERE playlist_id = ?1 AND track_id = ?2")?;
-            for &track_id in track_ids {
-                delete.execute(params![playlist_id, track_id])?;
-            }
-        }
-        tx.commit()?;
         self.playlist(playlist_id)
     }
 
@@ -594,40 +629,75 @@ impl Database {
         track_ids: &[i64],
         to: PlaylistMove,
     ) -> Result<bool, DbError> {
-        let tx = self.connection.transaction()?;
-        if !holds_own_tracks(&tx, playlist_id)? {
-            return Ok(false);
-        }
-        let order = playlist_order(&tx, playlist_id)?;
-        let shown: Vec<i64> = order
-            .iter()
-            .filter(|(_, shown)| *shown)
-            .map(|(id, _)| *id)
-            .collect();
-        let mut moved = move_tracks(&shown, track_ids, to).into_iter();
-        {
-            let mut place = tx.prepare(
-                "UPDATE playlist_item SET position = ?3
-                 WHERE playlist_id = ?1 AND track_id = ?2 AND position <> ?3",
-            )?;
-            for (position, (id, shown)) in order.into_iter().enumerate() {
-                let id = if shown {
-                    moved.next().unwrap_or(id)
-                } else {
-                    id
-                };
-                place.execute(params![playlist_id, id, position as i64])?;
+        self.edit_playlists(&[playlist_id], |tx| {
+            let found = holds_own_tracks(tx, playlist_id)?;
+            if found {
+                move_in_playlist(tx, playlist_id, track_ids, to)?;
             }
-        }
-        tx.commit()?;
-        Ok(true)
+            Ok(Edited {
+                value: found,
+                playlist_id,
+                edit: PlaylistEdit::MoveTracks,
+            })
+        })
     }
-
     /// Playlists a single track belongs to, in sidebar display order.
     pub fn playlists_for_track(&self, track_id: i64) -> Result<Vec<TrackPlaylist>, DbError> {
         let mut by_track = playlists_by_track_ids(&self.connection, &[track_id])?;
         Ok(by_track.remove(&track_id).unwrap_or_default())
     }
+}
+
+/// Adds tracks to the end of a playlist in the order given. One it already holds stays where it
+/// is.
+fn add_tracks(tx: &Transaction<'_>, playlist_id: i64, track_ids: &[i64]) -> Result<(), DbError> {
+    let mut next_position: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_item WHERE playlist_id = ?1",
+        [playlist_id],
+        |row| row.get(0),
+    )?;
+    let added_ns = search::now_unix_ns();
+    let mut insert = tx.prepare(
+        "INSERT OR IGNORE INTO playlist_item (playlist_id, track_id, position, added_ns)
+         SELECT ?1, id, ?3, ?4
+         FROM track
+         WHERE id = ?2",
+    )?;
+    for &track_id in track_ids {
+        let inserted = insert.execute(params![playlist_id, track_id, next_position, added_ns])?;
+        if inserted > 0 {
+            next_position += 1;
+        }
+    }
+    Ok(())
+}
+
+fn move_in_playlist(
+    tx: &Transaction<'_>,
+    playlist_id: i64,
+    track_ids: &[i64],
+    to: PlaylistMove,
+) -> Result<(), DbError> {
+    let order = playlist_order(tx, playlist_id)?;
+    let shown: Vec<i64> = order
+        .iter()
+        .filter(|(_, shown)| *shown)
+        .map(|(id, _)| *id)
+        .collect();
+    let mut moved = move_tracks(&shown, track_ids, to).into_iter();
+    let mut place = tx.prepare(
+        "UPDATE playlist_item SET position = ?3
+         WHERE playlist_id = ?1 AND track_id = ?2 AND position <> ?3",
+    )?;
+    for (position, (id, shown)) in order.into_iter().enumerate() {
+        let id = if shown {
+            moved.next().unwrap_or(id)
+        } else {
+            id
+        };
+        place.execute(params![playlist_id, id, position as i64])?;
+    }
+    Ok(())
 }
 
 pub(crate) fn playlists_by_track_ids(

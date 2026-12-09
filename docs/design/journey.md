@@ -63,7 +63,7 @@ Three spaces: Library, Mix and Replay, on `1` to `3`. Prep becomes Tag mode. Set
 The sidebar, from the top:
 
 - **Library**: All tracks with the count, and Recently added (tracks added in the last 30 days).
-- **Playlists**, with an add button: playlists and smart playlists, in folders nested to any depth. Folders start closed and stay open or closed as they were left. A name has to be free only inside its folder ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259)). A playlist that mirrors an M3U or M3U8 file says so in its tooltip. Tracks dragged onto a playlist are added to it.
+- **Playlists**, with an add button: playlists and smart playlists, in folders nested to any depth. Folders start closed and stay open or closed as they were left. A name has to be free only inside its folder ([#259](https://github.com/BradHudsonGrant/RESONANCE/issues/259)). A playlist that mirrors an M3U or M3U8 file says so in its tooltip. Tracks dragged onto a playlist are added to it. Every playlist edit has Undo and none asks first, except Stop following an M3U file ([#270](https://github.com/BradHudsonGrant/RESONANCE/issues/270)).
 - **Mix** and **Replay**.
 - The dot wave at the foot.
 
