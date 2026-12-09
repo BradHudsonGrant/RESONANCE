@@ -1361,9 +1361,11 @@ test('Analyse mode fills its pills and columns, and the inspector draws provenan
       .filter({ hasText: title })
       .locator('.value[data-column="grid_confidence"]');
   await expect(confidence('Ada Marsh - First Light')).toHaveText('Checked');
+  // Sixth Sense shares First Light's recording but not the grid checked on First Light.
   await filters.getByRole('button', { name: 'Needs a check', exact: true }).click();
-  await expect(page.getByText('1 track', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 tracks', { exact: true })).toBeVisible();
   await expect(table.getByText('Ada Marsh - Second Wind')).toBeVisible();
+  await expect(table.getByText('Zara Lin - Sixth Sense')).toBeVisible();
   await page.reload();
   await expect(analyseMode).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('6 tracks', { exact: true })).toBeVisible({ timeout: 10_000 });
