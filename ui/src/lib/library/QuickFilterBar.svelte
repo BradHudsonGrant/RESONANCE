@@ -25,8 +25,6 @@
     onsave: () => void;
     onclear: () => void;
     onchange: (change: QuickFilterChange) => void;
-    /** The hook for sending the filtered tracks to Prep, wired when Prep lands. */
-    onsendtoprep?: () => void;
   }
 
   let {
@@ -40,7 +38,6 @@
     onsave,
     onclear,
     onchange,
-    onsendtoprep,
   }: Props = $props();
 
   let menuOpen = $state(false);
@@ -84,7 +81,6 @@
           ? { label: 'Unpin from quick filters', run: () => onchange({ kind: 'remove', term }) }
           : { label: 'Pin to quick filters', run: () => onchange({ kind: 'pin', term }) },
         { label: 'Save as smart playlist', run: onsave },
-        ...(onsendtoprep ? [{ label: 'Send these to Prep', run: onsendtoprep }] : []),
         { label: 'Remove', run: () => onremove(index) },
       ],
       at,

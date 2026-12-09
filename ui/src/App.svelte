@@ -13,17 +13,19 @@
   import type { PlaylistTreePlace } from './lib/ipc/bindings/PlaylistTreePlace';
   import type { ReadyStatusName } from './lib/ipc/bindings/ReadyStatusName';
   import type { RenameScope } from './lib/ipc/bindings/RenameScope';
-  import type { TrackArtwork } from './lib/ipc/bindings/TrackArtwork';
   import type { TrackCopies } from './lib/ipc/bindings/TrackCopies';
   import type { TrackQuality } from './lib/ipc/bindings/TrackQuality';
   import type { TrackQuery } from './lib/ipc/bindings/TrackQuery';
+  import { onStorePage, openStoreSearch } from './lib/ipc/store-window';
   import { pictureBase64 } from './lib/ipc/artwork';
   import { fetchOverviews } from './lib/ipc/waveforms';
-  import BatchTagSheet from './lib/prep/BatchTagSheet.svelte';
-  import { failuresText } from './lib/prep/prep-view';
-  import { TagSaveReview } from './lib/prep/save-review.svelte';
-  import WriteTagsSheet from './lib/prep/WriteTagsSheet.svelte';
-  import type { PrepClient } from './lib/prep/Prep.svelte';
+  import BatchTagSheet from './lib/library/BatchTagSheet.svelte';
+  import type { LookedUp } from './lib/library/LookUpStrip.svelte';
+  import { TagSaveReview } from './lib/library/save-review.svelte';
+  import TagReview from './lib/library/TagReview.svelte';
+  import { TagReviewState } from './lib/library/tag-review-state.svelte';
+  import { failuresText } from './lib/library/tag-review';
+  import WriteTagsSheet from './lib/library/WriteTagsSheet.svelte';
   import { CoreError } from './lib/ipc/client';
   import { core } from './lib/ipc/core';
   import { audioPaths, onFileDrop } from './lib/ipc/file-drop';
@@ -211,63 +213,8 @@
     load: () => core.call('tag_write_settings'),
     save: (rule) => core.call('set_tag_write_rule', { rule }),
   };
-  const prepClient: PrepClient = {
-    trackIds: (query, track_ids, stage) =>
-      core.call('prep_track_ids', {
-        query,
-        ...(track_ids === null ? {} : { track_ids }),
-        ...(stage === null ? {} : { stage }),
-      }),
-    prepOrder: (query, track_ids, by_stage) =>
-      core.call('prep_order', {
-        query,
-        ...(track_ids === null ? {} : { track_ids }),
-        ...(by_stage === null ? {} : { by_stage }),
-      }),
-    prepItems: async (track_ids) =>
-      (await core.call('prep_queue', { query: null, proposals_only: false, track_ids })).items,
-    skipItems: (track_ids, fields) => core.call('skip_prep_items', { track_ids, fields }),
-    acceptAndWrite: (track_ids, fields, include_artwork, expected_review) =>
-      tagSaves.save(track_ids, { kind: 'suggestions', fields, include_artwork }, () =>
-        core.call('accept_and_write', {
-          track_ids,
-          fields,
-          include_artwork,
-          ...(expected_review == null ? {} : { expected_review }),
-        }),
-      ),
-    selectCandidate: (track_id, candidate_index, expected_review) =>
-      core.call('select_prep_candidate', { track_id, candidate_index, expected_review }),
-    useCandidateArtwork: (track_id, candidate_index, accept, expected_review) =>
-      core.call('use_prep_candidate_artwork', {
-        track_id,
-        candidate_index,
-        accept,
-        expected_review,
-      }),
-    candidateArtwork: (track_id, candidate_index) =>
-      core.call('fetch_prep_candidate_artwork', { track_id, candidate_index }),
-    skipArtwork: (track_id) => core.call('skip_prep_artwork', { track_id }),
-    identifyOnline: (track_ids, only_selected) =>
-      core.call('identify_online', { track_ids, only_selected }),
-    identifyWithUrl: (track_id, url) => core.call('identify_with_url', { track_id, url }),
-    storeSearchPage: (track_id, site) => core.call('store_search_page', { track_id, site }),
-    previewBatchTag: (track_ids, tool) => core.call('preview_batch_tag', { track_ids, tool }),
-    applyBatchTag: (track_ids, tool) =>
-      tagSaves.save(track_ids, { kind: 'edits', tool }, () =>
-        core.call('apply_batch_tag', { track_ids, tool }),
-      ),
-    undoOperation: (operation_id) => core.call('undo_operation', { operation_id }),
-    trackCopies: (track_id) => core.call('track_copies', { track_id }),
-    keepCopy: (track_id, asset_id) => core.call('keep_copy', { track_id, asset_id }),
-  };
-
   let shell: HTMLDivElement;
   let space = $state<SpaceName>('Library');
-  let prepPaletteOpen = $state(false);
-  $effect(() => {
-    if (space !== 'Prep') prepPaletteOpen = false;
-  });
   // The window size sets the layout in CSS. These hold only what the user chose over it.
   let sidebarChoice = $state<Fold>();
   let inspectorHidden = $state(false);
@@ -294,6 +241,47 @@
     last_change: null,
   });
   const activityLine = new ActivityLineState(historyClient, changeUndone);
+  const tagReview = new TagReviewState(
+    {
+      item: async (track_id) =>
+        (
+          await core.call('prep_queue', {
+            query: null,
+            proposals_only: false,
+            track_ids: [track_id],
+          })
+        ).items[0] ?? null,
+      acceptAndWrite: (track_ids, fields, include_artwork, expected_review) =>
+        tagSaves.save(track_ids, { kind: 'suggestions', fields, include_artwork }, () =>
+          core.call('accept_and_write', {
+            track_ids,
+            fields,
+            include_artwork,
+            ...(expected_review == null ? {} : { expected_review }),
+          }),
+        ),
+      skip: (track_ids, fields) => core.call('skip_prep_items', { track_ids, fields }),
+      selectCandidate: (track_id, candidate_index, expected_review) =>
+        core.call('select_prep_candidate', { track_id, candidate_index, expected_review }),
+      useCandidateArtwork: (track_id, candidate_index, accept, expected_review) =>
+        core.call('use_prep_candidate_artwork', {
+          track_id,
+          candidate_index,
+          accept,
+          expected_review,
+        }),
+      candidateArtwork: (track_id, candidate_index) =>
+        core.call('fetch_prep_candidate_artwork', { track_id, candidate_index }),
+      skipArtwork: (track_id) => core.call('skip_prep_artwork', { track_id }),
+      identifyWithUrl: (track_id, url) => core.call('identify_with_url', { track_id, url }),
+      storeSearchPage: (track_id, site) => core.call('store_search_page', { track_id, site }),
+      openStoreSearch: async (url) => {
+        await openStoreSearch(url);
+        if (!desktop) activityLine.say('Open the release, copy its address and paste it here');
+      },
+    },
+    activityLine,
+  );
   let settingsOpen = $state(false);
   let waitingEditsOpen = $state(false);
   let settingsMounted = $state(false);
@@ -326,17 +314,12 @@
   let batchTagOpen = $state(false);
   let batchTagMounted = $state(false);
   let batchTagTrackIds = $state<number[]>([]);
-  let prepBatchQuery = $state<TrackQuery | null>(null);
-  let prepBatchLabel = $state<string | null>(null);
-  let prepTrackIds = $state<number[] | null>(null);
-  let prepCount = $state<number | null>(null);
   let settingsFocusSection = $state<'providers' | null>(null);
   let relinkTarget = $state<LibraryTrack | null>(null);
   let sourcesRevision = $state(0);
   let mixPlaying = $state(false);
   let searchText = $state('');
   let library = $state<Library>();
-  let prepTrackId = $state<number | null>(null);
 
   // A space is rebuilt each time it opens, so its list is told to take focus, unless focus belongs
   // in the search box.
@@ -678,28 +661,6 @@
     settingsOpen = true;
   }
 
-  let prepCountInFlight = false;
-  let prepCountQueued = false;
-
-  async function refreshPrepCount() {
-    if (prepCountInFlight) {
-      prepCountQueued = true;
-      return;
-    }
-    prepCountInFlight = true;
-    try {
-      do {
-        prepCountQueued = false;
-        const page = await core.call('staging_queue', { offset: 0, limit: 0 });
-        prepCount = page.total;
-      } while (prepCountQueued);
-    } catch {
-      // Initial load handles core error states; ignore transient count refresh failure.
-    } finally {
-      prepCountInFlight = false;
-    }
-  }
-
   function openScan() {
     scanMounted = true;
     scanOpen = true;
@@ -776,21 +737,6 @@
     batchTagOpen = true;
   }
 
-  function sendToPrep(query: TrackQuery, label: string) {
-    prepTrackIds = null;
-    prepBatchQuery = { ...query };
-    prepBatchLabel = label;
-    space = 'Prep';
-  }
-
-  function openTracksInPrep(trackIds: number[]) {
-    if (trackIds.length === 0) return;
-    prepBatchQuery = null;
-    prepBatchLabel = null;
-    prepTrackIds = [...trackIds];
-    space = 'Prep';
-  }
-
   async function identifyTracksOnline(trackIds: number[]) {
     if (trackIds.length === 0) return;
     try {
@@ -798,11 +744,86 @@
         track_ids: trackIds,
         only_selected: true,
       });
+      lookUpIds = trackIds;
+      lookedUp = null;
       if (next) showActivity(next);
-      openTracksInPrep(trackIds);
     } catch (error) {
       activityLine.fail(error);
     }
+  }
+
+  // The tracks the last look-up was asked for, and what it found for them once it ended.
+  let lookUpIds: number[] = [];
+  let lookedUp = $state<LookedUp | null>(null);
+  let lookUpSeen = untrack(() => recentOnlineJob?.id ?? null);
+  $effect(() => {
+    const job = recentOnlineJob;
+    if (!job || job.id === lookUpSeen) return;
+    lookUpSeen = job.id;
+    const searched = lookUpIds;
+    lookUpIds = [];
+    if (job.status === 'failed' || job.status === 'cancelled' || searched.length === 0) return;
+    void core
+      .call('prep_order', { query: null, track_ids: searched })
+      .then(({ stages }) => {
+        lookedUp = { searched: searched.length, review: stages.review, noMatch: stages.no_match };
+      })
+      .catch((error: unknown) => activityLine.fail(error));
+  });
+
+  /** Saves every suggestion waiting on these tracks. The core names the save, with its undo. */
+  async function saveSuggestions(trackIds: number[]) {
+    if (trackIds.length === 0) return;
+    try {
+      // Fixes from the file names of tracks never listed are read first, so they are saved too.
+      await core.call('prep_order', { query: null, track_ids: trackIds });
+      const report = await tagSaves.save(
+        trackIds,
+        { kind: 'suggestions', fields: null, include_artwork: true },
+        () =>
+          core.call('accept_and_write', {
+            track_ids: trackIds,
+            fields: null,
+            include_artwork: true,
+          }),
+      );
+      if (report?.failed.length) activityLine.fail(failuresText(report.failed));
+    } catch (error) {
+      activityLine.fail(error);
+    }
+  }
+
+  /** Tag mode's keys on the selected row, which the review in the Tags tab shows. */
+  function tagKey(event: KeyboardEvent, row: LibraryTrack): boolean {
+    if (pressed(event, 'editTags')) {
+      const ticked = library?.ticked() ?? null;
+      openBatchTag(ticked && ticked.length > 0 ? ticked : [row.id]);
+      return true;
+    }
+    if (pressed(event, 'lookUpTags')) {
+      if (!identifyingOnline) void identifyTracksOnline([row.id]);
+      return true;
+    }
+    const item = tagReview.item?.track.id === row.id ? tagReview.item : null;
+    if (pressed(event, 'saveTrack')) {
+      showInspector();
+      inspectorTab = 'tags';
+      if (!item || tagReview.busy) return true;
+      if (tagReview.waiting) void tagReview.acceptAll();
+      else if (item.stage !== 'done' && !identifyingOnline) void identifyTracksOnline([row.id]);
+      return true;
+    }
+    if (pressed(event, 'skipTrack') && item && tagReview.waiting && !tagReview.busy) {
+      void tagReview.skip();
+      return true;
+    }
+    return false;
+  }
+
+  function openProviders() {
+    settingsFocusSection = 'providers';
+    settingsMounted = true;
+    settingsOpen = true;
   }
 
   async function analyseTracks(trackIds: number[]) {
@@ -823,7 +844,6 @@
       void removeTracksFromPlaylist(playlistId, trackIds),
     toggleFavourite: (item) => void toggleFavourite(item),
     lookUpTags: (trackIds) => void identifyTracksOnline(trackIds),
-    openInPrep: openTracksInPrep,
     analyse: (trackIds) => void analyseTracks(trackIds),
     editTags: openBatchTag,
     showInFolder,
@@ -847,7 +867,6 @@
   const sheetMenuActions: TrackMenuActions = {
     ...menuActions,
     lookUpTags: leavingSheet(menuActions.lookUpTags),
-    openInPrep: leavingSheet(menuActions.openInPrep),
     editTags: leavingSheet(menuActions.editTags),
     relink: leavingSheet(menuActions.relink),
     replace: leavingSheet(menuActions.replace),
@@ -866,23 +885,13 @@
   }
 
   function toggleAutoPreview() {
-    if (space === 'Library' || space === 'Prep') void preview.toggleAutoPreview(track?.id ?? null);
+    if (space === 'Library') void preview.toggleAutoPreview(track?.id ?? null);
   }
 
   const track = $derived(pages.selectedTrack);
   const fixing = $derived(fixAsked && fixAsked.trackId === track?.id ? fixAsked : null);
 
-  let trackArtwork = $state<TrackArtwork | null>(null);
   let artworkError = $state<string | null>(null);
-
-  async function loadArtwork(trackId: number) {
-    try {
-      const loaded = await core.call('track_artwork', { track_id: trackId });
-      if (track?.id === trackId) trackArtwork = loaded;
-    } catch {
-      if (track?.id === trackId) trackArtwork = null;
-    }
-  }
 
   async function saveArtwork(
     trackId: number,
@@ -894,7 +903,6 @@
       if (track?.id === trackId && report?.failed.length) {
         artworkError = failuresText(report.failed);
       }
-      await loadArtwork(trackId);
     } catch (error) {
       if (track?.id === trackId) {
         artworkError =
@@ -912,22 +920,9 @@
     });
   }
 
-  function acceptArtwork(trackId: number) {
-    void saveArtwork(trackId, () => prepClient.acceptAndWrite([trackId], [], true));
-  }
-
-  function skipArtwork(trackId: number) {
-    void saveArtwork(trackId, async () => {
-      await core.call('skip_proposed_artwork', { track_id: trackId });
-      return null;
-    });
-  }
-
   $effect(() => {
-    const trackId = track?.id;
+    void track?.id;
     artworkError = null;
-    trackArtwork = null;
-    if (trackId !== undefined) void loadArtwork(trackId);
   });
 
   let trackQuality = $state<TrackQuality | null>(null);
@@ -975,6 +970,43 @@
       () => ({ selected, playlist_id, in_view: untrack(() => pages.idsInView()) }),
       (focus) => core.call('focus_analysis', focus),
     );
+  });
+
+  // The review follows the selected row, and reads it again whenever the row is read again.
+  $effect(() => {
+    const shown = track;
+    const reviewing =
+      space === 'Library' && (inspectorTab === 'tags' || tableLayout.current.mode.mode === 'tag');
+    untrack(() => void tagReview.show(shown && reviewing ? shown.id : null));
+  });
+
+  $effect(() => onStorePage((url) => tagReview.storePageOpened(url)));
+
+  // Fixes read from file names wait until the tracks are listed for tagging, so Tag mode asks
+  // for them as it opens and as tracks arrive, and the table then shows the stages they give.
+  let fixesInFlight = false;
+  let fixesQueued = false;
+  async function readFileFixes() {
+    if (fixesInFlight) {
+      fixesQueued = true;
+      return;
+    }
+    fixesInFlight = true;
+    try {
+      do {
+        fixesQueued = false;
+        await core.call('prep_order', { query: null });
+      } while (fixesQueued);
+      void pages.refresh();
+    } catch {
+      // The table keeps the stages it has until the core can be read.
+    } finally {
+      fixesInFlight = false;
+    }
+  }
+  const tagging = $derived(space === 'Library' && tableLayout.current.mode.mode === 'tag');
+  $effect(() => {
+    if (tagging) untrack(() => void readFileFixes());
   });
 
   let keepingCopy = $state(false);
@@ -1066,7 +1098,6 @@
       if (next === 4) {
         void loadPlaylists();
         void refreshActivity();
-        void refreshPrepCount();
       } else if (next === 5) {
         void preview.refresh();
         void preview.loadSettings();
@@ -1089,7 +1120,6 @@
     if (next === 'Library' && previousSpace !== 'Library' && libraryDirty) {
       libraryDirty = false;
       void pages.refresh();
-      if (track) void loadArtwork(track.id);
     }
     previousSpace = next;
   });
@@ -1098,13 +1128,13 @@
     core.onLibraryChange(() => {
       sourcesRevision += 1;
       void loadPlaylists();
-      void refreshPrepCount();
       void filters.refreshQuick().catch(() => {
         // The chips keep their last counts until the core can be read.
       });
-      if (space === 'Library') {
+      if (tagging) {
+        void readFileFixes();
+      } else if (space === 'Library') {
         void pages.refresh();
-        if (track) void loadArtwork(track.id);
       } else {
         libraryDirty = true;
       }
@@ -1176,14 +1206,12 @@
     void pages.load();
     void listWaitingEdits();
     void loadPlaylists();
-    void refreshPrepCount();
   }
 
   function onScanned() {
     sourcesRevision += 1;
     void pages.refresh();
     void loadPlaylists();
-    void refreshPrepCount();
   }
 
   /** A field where Ctrl+Z belongs to the text. A ticked checkbox is not one. */
@@ -1215,7 +1243,6 @@
   }
 
   function focusSearch() {
-    if (space === 'Prep') prepPaletteOpen = true;
     void tick().then(() => document.getElementById(commandInput)?.focus());
   }
 
@@ -1244,7 +1271,7 @@
     'Everywhere',
     'Library',
     'Beat grid',
-    'Prep',
+    'Tag mode',
     ...(spaces.some(({ name }) => name === 'Mix') ? (['Mix'] as const) : []),
   ];
 
@@ -1289,6 +1316,27 @@
   void listWaitingEdits();
 </script>
 
+{#snippet tagsTab()}
+  <TagReview
+    review={tagReview}
+    searching={identifyingOnline}
+    onsearch={() => {
+      if (tagReview.item) void identifyTracksOnline([tagReview.item.track.id]);
+    }}
+    onedit={() => {
+      const ticked = library?.ticked() ?? null;
+      const id = tagReview.item?.track.id;
+      if (ticked && ticked.length > 0) openBatchTag(ticked);
+      else if (id !== undefined) openBatchTag([id]);
+    }}
+    onrename={() => {
+      const item = tagReview.item;
+      if (item) openRename({ kind: 'tracks', track_ids: [item.track.id] }, item.track.title);
+    }}
+    onopenproviders={openProviders}
+  />
+{/snippet}
+
 <svelte:window
   bind:innerWidth={windowWidth}
   {onkeydown}
@@ -1330,7 +1378,6 @@
       <Sidebar
         activeSpace={space}
         trackCount={pages.state.kind === 'ready' ? pages.libraryTotal : null}
-        {prepCount}
         wavePaused={space === 'Mix' && mixPlaying}
         {playlists}
         activePlaylistId={activePlaylist?.id ?? null}
@@ -1363,28 +1410,23 @@
 
   <div
     class="workspace"
-    class:tagging={space === 'Prep' && !prepPaletteOpen}
     onfocusin={(event) => {
       if (space === 'Library') lastInSearch = (event.target as Element).id === commandInput;
     }}
   >
-    {#if shellStage >= 2 && (space !== 'Prep' || prepPaletteOpen)}
+    {#if shellStage >= 2}
       <CommandBar
         {commands}
         inputId={commandInput}
-        search={space === 'Prep' ? '' : searchText}
+        search={searchText}
         examples={filters.quick.examples}
         onfocus={aimCommands}
-        onblur={() => (prepPaletteOpen = false)}
         onsearcheverywhere={space === 'Library' && pages.query.playlist_id != null
           ? () => selectPlaylist(null)
           : undefined}
         onresults={() => void enterResults()}
         parseFilter={(text) => filters.parse(text)}
-        onsearch={(text) => {
-          if (space === 'Prep' && text.trim()) space = 'Library';
-          setSearch(text);
-        }}
+        onsearch={setSearch}
         onfilter={(filter) => {
           space = 'Library';
           filters.remember(filter);
@@ -1400,36 +1442,6 @@
           {#await import('./lib/mix/Mix.svelte') then { default: Mix }}
             <Mix onplayingchange={(playing) => (mixPlaying = playing)} />
           {/await}
-        {:else if space === 'Prep'}
-          {#await import('./lib/prep/Prep.svelte') then { default: Prep }}
-            <Prep
-              client={prepClient}
-              batchQuery={prepBatchQuery}
-              batchLabel={prepBatchLabel}
-              batchTrackIds={prepTrackIds}
-              revision={sourcesRevision}
-              {activeOnlineJob}
-              {recentOnlineJob}
-              onopenactivity={openHistory}
-              onopenproviders={() => {
-                settingsFocusSection = 'providers';
-                settingsMounted = true;
-                settingsOpen = true;
-              }}
-              onclearbatch={() => {
-                prepBatchQuery = null;
-                prepBatchLabel = null;
-                prepTrackIds = null;
-              }}
-              onopenlibrary={() => (space = 'Library')}
-              onrename={openRename}
-              onpreview={previewTrack}
-              onfocustrack={(item) => void preview.focus(item.id)}
-              resumeTrackId={prepTrackId}
-              takeFocus={listTakesFocus}
-              onactivechange={(id) => (prepTrackId = id)}
-            />
-          {/await}
         {:else}
           <Library
             bind:this={library}
@@ -1444,9 +1456,13 @@
             {activePlaylist}
             loadFacets={() => core.call('library_facets')}
             {tableLayout}
-            onsendtoprep={sendToPrep}
-            onopeninprep={openTracksInPrep}
             onidentifyonline={(ids) => void identifyTracksOnline(ids)}
+            onsavesuggestions={(ids) => void saveSuggestions(ids)}
+            lookingUp={activeOnlineJob}
+            {lookedUp}
+            onlookupdetails={openHistory}
+            ondismisslookedup={() => (lookedUp = null)}
+            ontagkey={tagKey}
             onbatchtag={openBatchTag}
             onanalyse={(ids) => void analyseTracks(ids)}
             onshowinfolder={showInFolder}
@@ -1506,14 +1522,11 @@
         onfix={fixTrack}
         {fixing}
         onreplace={(item) => openReplace(item)}
-        identifying={identifyingOnline}
-        onopeninprep={(item) => openTracksInPrep([item.id])}
-        onidentifyonline={(item) => void identifyTracksOnline([item.id])}
+        tagReview={tagsTab}
         ontogglefavourite={toggleFavourite}
         onaddtoplaylist={addTracksToPlaylist}
         onremovefromplaylist={removeTracksFromPlaylist}
         oncreateplaylistandadd={createPlaylistAndAdd}
-        artwork={trackArtwork}
         quality={trackQuality}
         copies={trackCopies}
         onkeepcopy={(item, assetId) => void keepCopy(item, assetId)}
@@ -1521,8 +1534,6 @@
         {menuActions}
         {artworkError}
         onpickartwork={pickArtwork}
-        onacceptartwork={acceptArtwork}
-        onskipartwork={skipArtwork}
       />
     </div>
   {/if}
@@ -1583,20 +1594,11 @@
         sheetOpen = false;
         openReplace(item);
       }}
-      identifying={identifyingOnline}
-      onopeninprep={(item) => {
-        sheetOpen = false;
-        openTracksInPrep([item.id]);
-      }}
-      onidentifyonline={(item) => {
-        sheetOpen = false;
-        void identifyTracksOnline([item.id]);
-      }}
+      tagReview={tagsTab}
       ontogglefavourite={toggleFavourite}
       onaddtoplaylist={addTracksToPlaylist}
       onremovefromplaylist={removeTracksFromPlaylist}
       oncreateplaylistandadd={createPlaylistAndAdd}
-      artwork={trackArtwork}
       quality={trackQuality}
       copies={trackCopies}
       onkeepcopy={(item, assetId) => void keepCopy(item, assetId)}
@@ -1604,8 +1606,6 @@
       menuActions={sheetMenuActions}
       {artworkError}
       onpickartwork={pickArtwork}
-      onacceptartwork={acceptArtwork}
-      onskipartwork={skipArtwork}
     />
   </Sheet>
 {/if}
@@ -1697,8 +1697,11 @@
     sourceTrackTitle={track?.title ?? null}
     scopeLabel="Selected tracks"
     client={{
-      preview: (ids, tool) => prepClient.previewBatchTag(ids, tool),
-      apply: (ids, tool) => prepClient.applyBatchTag(ids, tool),
+      preview: (track_ids, tool) => core.call('preview_batch_tag', { track_ids, tool }),
+      apply: (track_ids, tool) =>
+        tagSaves.save(track_ids, { kind: 'edits', tool }, () =>
+          core.call('apply_batch_tag', { track_ids, tool }),
+        ),
     }}
     onapplied={(report) => {
       if (report.failed.length > 0) activityLine.fail(failuresText(report.failed));
@@ -1860,10 +1863,6 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-  }
-
-  .workspace.tagging {
-    grid-template-rows: minmax(0, 1fr);
   }
 
   .workspace-content {

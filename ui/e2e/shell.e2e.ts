@@ -239,12 +239,12 @@ test('? lists the shortcuts, outside a text field only', async ({ page }) => {
   await expect(sheet.getByRole('searchbox', { name: 'Find a shortcut' })).toBeFocused();
   await page.keyboard.type('favourites');
   await expect(sheet.getByText('Add to or remove from favourites')).toBeVisible();
-  await expect(sheet.getByText('Go to Prep')).toHaveCount(0);
+  await expect(sheet.getByText('Look up tags for the ticked tracks, or this one')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 
   await page.keyboard.press('?');
-  await expect(sheet.getByText('Go to Prep')).toBeVisible();
+  await expect(sheet.getByText('Look up tags for the ticked tracks, or this one')).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(sheet).toBeHidden();
 });
@@ -348,26 +348,23 @@ test('a provider key saved in Settings shows as configured, then clears', async 
   await settings.getByRole('button', { name: 'Close' }).click();
 });
 
-test('Prep has no horizontal page overflow at compact desktop viewports in both themes', async ({
+test('Tag mode has no horizontal page overflow at compact desktop viewports in both themes', async ({
   page,
 }) => {
   for (const scheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     for (const [width, height] of [[1100, 700] as const, [760, 480] as const]) {
       await open(page, width, height);
-      await page.getByRole('button', { name: 'Prep', exact: true }).click();
-      await expect(page.getByRole('toolbar', { name: 'Prep controls' })).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Filter tracks' })).toHaveValue('');
-      await expect(page.getByRole('combobox', { name: 'Commands' })).toBeHidden();
-      await page.keyboard.press('Control+k');
-      await expect(page.getByRole('combobox', { name: 'Commands' })).toBeFocused();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('combobox', { name: 'Commands' })).toBeHidden();
-      await expect(page.getByRole('slider', { name: 'Confidence threshold' })).toHaveCount(0);
+      const tagMode = page.getByRole('button', { name: 'Tag', exact: true });
+      await tagMode.click();
+      await expect(tagMode).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'To review' })).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       );
       expect(overflow).toBe(false);
+      await tagMode.click();
+      await expect(tagMode).toHaveAttribute('aria-pressed', 'false');
     }
   }
 });

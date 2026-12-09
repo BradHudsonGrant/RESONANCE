@@ -2,7 +2,7 @@
   import type { IconName } from '../design/Icon.svelte';
   import type { ShortcutId } from './shortcuts';
 
-  export type SpaceName = 'Library' | 'Prep' | 'Mix';
+  export type SpaceName = 'Library' | 'Mix';
 
   export interface Space {
     name: SpaceName;
@@ -19,7 +19,6 @@
    */
   export const spaces: Space[] = [
     { name: 'Library', icon: 'library', shortcut: 'openLibrary', command: 'Go to the library' },
-    { name: 'Prep', icon: 'prep', shortcut: 'openPrep', command: 'Go to Prep' },
     ...(import.meta.env.DEV
       ? [{ name: 'Mix', icon: 'mix', shortcut: 'openMix', command: 'Go to Mix' } as const]
       : []),
@@ -54,8 +53,6 @@
     activeSpace: SpaceName;
     /** Missing until the library has been read. */
     trackCount: number | null;
-    /** Tracks with pending Prep proposals, shown calmly when non-zero. */
-    prepCount?: number | null;
     /** Pauses the ambient dot wave while Mix is playing. */
     wavePaused?: boolean;
     playlists?: LibraryPlaylist[];
@@ -82,7 +79,6 @@
   let {
     activeSpace,
     trackCount,
-    prepCount = null,
     wavePaused = false,
     playlists = [],
     activePlaylistId = null,
@@ -596,11 +592,7 @@
 
 {#snippet spaceButton(space: Space)}
   {@const tooltipText =
-    space.name === 'Library' && activePlaylist
-      ? `Library · ${activePlaylist.name}`
-      : space.name === 'Prep' && prepCount != null && prepCount > 0
-        ? `Prep · ${prepCount.toLocaleString('en-GB')} pending`
-        : space.name}
+    space.name === 'Library' && activePlaylist ? `Library · ${activePlaylist.name}` : space.name}
   {@const subActive = space.name === 'Library' && activePlaylistId != null}
   <Tooltip text={tooltipText} shortcut={keyFor(space.shortcut)} side="right">
     <button
@@ -617,8 +609,6 @@
       <span class="label">{space.name}</span>
       {#if space.name === 'Library' && trackCount !== null}
         <span class="count numeric">{trackCount.toLocaleString('en-GB')}</span>
-      {:else if space.name === 'Prep' && prepCount != null && prepCount > 0}
-        <span class="count numeric">{prepCount.toLocaleString('en-GB')}</span>
       {/if}
     </button>
   </Tooltip>

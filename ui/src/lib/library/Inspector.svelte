@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import Button from '../design/Button.svelte';
   import { menuAnchor, type MenuAnchor, type MenuItem } from '../design/context-menu';
@@ -39,7 +40,6 @@
   import { artworkUrl } from '../ipc/artwork';
   import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
-  import type { TrackArtwork } from '../ipc/bindings/TrackArtwork';
   import type { TrackCopies } from '../ipc/bindings/TrackCopies';
   import type { TrackQuality } from '../ipc/bindings/TrackQuality';
   import { keyFor } from '../shell/shortcuts';
@@ -81,19 +81,14 @@
     fixing?: { status: ReadyStatusName } | null;
     /** Replaces the track's file with a better copy. */
     onreplace?: (track: LibraryTrack) => void;
-    onopeninprep?: (track: LibraryTrack) => void;
-    onidentifyonline?: (track: LibraryTrack) => void;
-    identifying?: boolean;
+    /** The Tags tab: the review of the track's matches and suggestions. */
+    tagReview?: Snippet;
     ontogglefavourite?: (track: LibraryTrack) => void;
     onaddtoplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
     onremovefromplaylist?: (playlistId: number, trackIds: number[]) => Promise<void> | void;
     oncreateplaylistandadd?: (name: string, trackIds: number[]) => Promise<void> | void;
-    /** The selected track's picture state, with any release picture waiting for a decision. */
-    artwork?: TrackArtwork | null;
     artworkError?: string | null;
     onpickartwork?: (trackId: number, file: File) => void;
-    onacceptartwork?: (trackId: number) => void;
-    onskipartwork?: (trackId: number) => void;
     /** The selected track's quality check. */
     quality?: TrackQuality | null;
     /** The selected track's other copies and versions. */
@@ -125,18 +120,13 @@
     onfix,
     fixing = null,
     onreplace,
-    onopeninprep,
-    onidentifyonline,
-    identifying = false,
+    tagReview,
     ontogglefavourite,
     onaddtoplaylist,
     onremovefromplaylist,
     oncreateplaylistandadd,
-    artwork = null,
     artworkError = null,
     onpickartwork,
-    onacceptartwork,
-    onskipartwork,
     quality = null,
     copies = null,
     onkeepcopy,
@@ -174,10 +164,6 @@
       },
     ];
   }
-
-  const proposed = $derived(
-    artwork && track && artwork.track_id === track.id ? artwork.proposed : null,
-  );
 
   let picker = $state<HTMLInputElement | null>(null);
   let dropping = $state(false);
@@ -265,13 +251,6 @@
       { label: 'Label', value: item.label },
       { label: 'Release', value: item.album },
       { label: 'Year', value: item.year, numeric: true },
-    ];
-  }
-
-  function tagRow(item: LibraryTrack): DetailCell[] {
-    return [
-      { label: 'Album artist', value: item.album_artist },
-      { label: 'Track number', value: item.track_number, numeric: true },
     ];
   }
 
@@ -495,62 +474,13 @@
             {/if}
           </div>
         {:else if tab === 'tags'}
-          {#if !isMissing && (onopeninprep || onidentifyonline)}
-            <div class="prep-actions" {@attach fixes('needs_tags')}>
-              {#if onopeninprep}
-                <Button size="sm" onclick={() => track && onopeninprep(track)}>
-                  <Icon name="prep" size="xs" />
-                  Open in Prep
-                </Button>
-              {/if}
-              {#if onidentifyonline}
-                <Button
-                  size="sm"
-                  disabled={identifying}
-                  onclick={() => track && onidentifyonline(track)}
-                >
-                  <Icon name="search" size="xs" />
-                  {identifying ? 'Looking up…' : 'Look up tags'}
-                </Button>
-              {/if}
+          {#if isMissing}
+            {@render relink('The file is missing, so its tags can’t be looked up or saved.')}
+          {:else if tagReview}
+            <div {@attach fixes('needs_tags')}>
+              {@render tagReview()}
             </div>
           {/if}
-
-          {#if proposed}
-            <section class="proposed" aria-label="Proposed cover">
-              <Thumb
-                size="md"
-                seed={trackSeed(track.location)}
-                src={artworkUrl(proposed.artwork)}
-                alt="Proposed cover"
-              />
-              <div class="proposed-copy">
-                <MonoLabel text="Cover" size="xs" tone="muted" />
-                <p class="proposed-note">Release cover from {proposed.provider}</p>
-                <div class="proposed-actions">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onclick={() => track && onacceptartwork?.(track.id)}
-                  >
-                    Use cover
-                  </Button>
-                  <Button size="sm" onclick={() => track && onskipartwork?.(track.id)}>Skip</Button>
-                </div>
-              </div>
-            </section>
-          {/if}
-
-          <div class="detail-row">
-            {#each tagRow(track) as cell (cell.label)}
-              {@render detail(cell)}
-            {/each}
-          </div>
-
-          <div class="cell">
-            <MonoLabel text="Comment" size="xs" tone="muted" />
-            <p class={['comment', { missing: !track.comment }]}>{track.comment || '—'}</p>
-          </div>
         {:else if tab === 'analysis'}
           {#if isMissing}
             {@render relink('The file is missing, so its beat grid and waveform can’t be shown.')}
@@ -787,31 +717,6 @@
     display: none;
   }
 
-  .proposed {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .proposed-copy {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .proposed-note {
-    margin: 0;
-    color: var(--color-text-2);
-    font-size: var(--text-sm);
-  }
-
-  .proposed-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
   @media (forced-colors: active) {
     .cover.dropping {
       outline-color: Highlight;
@@ -888,13 +793,6 @@
     justify-content: space-between;
     gap: var(--space-2);
     min-width: 0;
-  }
-
-  .prep-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
   }
 
   .warning {
@@ -979,13 +877,6 @@
 
   .missing {
     color: var(--color-muted);
-  }
-
-  .comment {
-    margin: 0;
-    color: var(--color-text-2);
-    font-size: var(--text-sm);
-    overflow-wrap: anywhere;
   }
 
   .location {

@@ -11,7 +11,7 @@
   import type { BatchTagTool } from '../ipc/bindings/BatchTagTool';
   import type { TagName } from '../ipc/bindings/TagName';
   import type { TextCaseName } from '../ipc/bindings/TextCaseName';
-  import { failuresText } from './prep-view';
+  import { failuresText } from './tag-review';
 
   export interface BatchTagClient {
     preview: (trackIds: number[], tool: BatchTagTool) => Promise<AcceptedProposals>;

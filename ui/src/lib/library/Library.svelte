@@ -7,6 +7,7 @@
   import Icon from '../design/Icon.svelte';
   import Sheet from '../design/Sheet.svelte';
   import Tooltip from '../design/Tooltip.svelte';
+  import type { ActivityJob } from '../ipc/bindings/ActivityJob';
   import type { LibraryPlaylist } from '../ipc/bindings/LibraryPlaylist';
   import type { LibraryFacets } from '../ipc/bindings/LibraryFacets';
   import type { LibraryTrack } from '../ipc/bindings/LibraryTrack';
@@ -18,6 +19,7 @@
   import type { TrackQuery } from '../ipc/bindings/TrackQuery';
   import { keyFor, pressed } from '../shell/shortcuts';
   import FilterDrawer from './FilterDrawer.svelte';
+  import LookUpStrip, { type LookedUp } from './LookUpStrip.svelte';
   import { FilterState, termsOf, withTerms } from './filters.svelte';
   import QuickFilterBar from './QuickFilterBar.svelte';
   import { trackCount } from './format';
@@ -43,10 +45,16 @@
     tableLayout?: TableLayoutState;
     /** Quick filters and token words, kept by the core. */
     filters?: FilterState;
-    /** The hook for sending a filter's tracks to Prep, wired when Prep lands. */
-    onsendtoprep?: (query: TrackQuery, label: string) => void;
-    onopeninprep?: (trackIds: number[]) => void;
     onidentifyonline?: (trackIds: number[]) => void;
+    /** Saves every suggestion waiting on these tracks. */
+    onsavesuggestions?: (trackIds: number[]) => void;
+    /** The running look-up, and what the last one found. */
+    lookingUp?: ActivityJob | null;
+    lookedUp?: LookedUp | null;
+    onlookupdetails?: () => void;
+    ondismisslookedup?: () => void;
+    /** Tag mode's keys on a row: true when the key was taken. */
+    ontagkey?: (event: KeyboardEvent, track: LibraryTrack) => boolean;
     /** Opens the batch tag tools sheet for the selected tracks. */
     onbatchtag?: (trackIds: number[]) => void;
     onanalyse?: (trackIds: number[]) => void;
@@ -87,9 +95,13 @@
     loadFacets,
     tableLayout = new TableLayoutState(),
     filters = new FilterState(),
-    onsendtoprep,
-    onopeninprep,
     onidentifyonline,
+    onsavesuggestions,
+    lookingUp = null,
+    lookedUp = null,
+    onlookupdetails,
+    ondismisslookedup,
+    ontagkey,
     onbatchtag,
     onanalyse,
     onshowinfolder,
@@ -224,6 +236,27 @@
       current = false;
     };
   });
+
+  /** Lists the tracks a look-up matched, in Tag mode. */
+  async function showToReview() {
+    if (mode.mode !== 'tag') await toggleMode('tag');
+    void pages.setQuery({ ...pages.query, pill: 'to_review' });
+  }
+
+  /** Tag mode's keys: Shift+A saves the ticked tracks, the rest act on the row. */
+  function rowKey(event: KeyboardEvent, track: LibraryTrack): boolean {
+    if (pressed(event, 'saveTicked')) {
+      if (selection.size === 0 || selection.pending) return false;
+      onsavesuggestions?.(selection.ids());
+      return true;
+    }
+    if (pressed(event, 'lookUpTags') && selection.size > 0) {
+      if (selection.pending) return false;
+      onidentifyonline?.(selection.ids());
+      return true;
+    }
+    return ontagkey?.(event, track) ?? false;
+  }
 
   async function runModeAction() {
     const pill = mode.action_pill;
@@ -468,16 +501,6 @@
               onsave={openSave}
               onclear={clearDrawerFilters}
               onchange={(change) => void filters.change(change)}
-              onsendtoprep={onsendtoprep
-                ? () =>
-                    onsendtoprep(
-                      pages.query,
-                      summaries
-                        .map((summary) => summary?.label)
-                        .filter(Boolean)
-                        .join(', ') || 'Filtered tracks',
-                    )
-                : undefined}
             />
           {/if}
         </div>
@@ -512,11 +535,6 @@
           >
             Add to playlist
           </Button>
-          {#if onopeninprep}
-            <Button size="sm" disabled={!actionable} onclick={() => onopeninprep(selection.ids())}>
-              Open in Prep
-            </Button>
-          {/if}
           {#if onidentifyonline}
             <Button
               size="sm"
@@ -525,6 +543,17 @@
             >
               Look up tags
             </Button>
+          {/if}
+          {#if mode.mode === 'tag' && onsavesuggestions}
+            <Tooltip text="Save every suggestion" shortcut={keyFor('saveTicked')}>
+              <Button
+                size="sm"
+                disabled={!actionable}
+                onclick={() => onsavesuggestions(selection.ids())}
+              >
+                Save suggestions
+              </Button>
+            </Tooltip>
           {/if}
           {#if onbatchtag}
             <Button size="sm" disabled={!actionable} onclick={() => onbatchtag(selection.ids())}>
@@ -558,6 +587,15 @@
           <Button variant="quiet" size="sm" onclick={() => clearSelection()}>Clear</Button>
         </div>
       </div>
+    {/if}
+    {#if lookingUp || lookedUp}
+      <LookUpStrip
+        job={lookingUp}
+        found={lookingUp ? null : lookedUp}
+        ondetails={onlookupdetails}
+        ondismiss={ondismisslookedup}
+        onshowfirst={() => void showToReview()}
+      />
     {/if}
   </div>
 
@@ -624,7 +662,6 @@
         {onrelink}
         {onfix}
         {onreplace}
-        {onopeninprep}
         {onanalyse}
         {onbatchtag}
         {onshowinfolder}
@@ -637,6 +674,7 @@
         {onremovefromplaylist}
         {oncreateplaylistandadd}
         {onmoveinplaylist}
+        onrowkey={mode.mode === 'tag' ? rowKey : undefined}
         layout={tableLayout}
         filterFields={filters.fields}
         onfilter={addFilter}

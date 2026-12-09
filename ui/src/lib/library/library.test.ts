@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CoreError } from '../ipc/client';
@@ -715,6 +716,7 @@ describe('Inspector and track formatting', () => {
       onclose,
       onpreview,
       ontogglefavourite,
+      tagReview: createRawSnippet(() => ({ render: () => '<p>Comment: Vinyl rip</p>' })),
     });
 
     const aside = screen.getByRole('complementary', { name: 'Inspector' });
@@ -809,29 +811,18 @@ describe('Inspector and track formatting', () => {
     expect(onaddtoplaylist).toHaveBeenCalledWith(2, [track.id]);
   });
 
-  it('shows the stored cover, takes a picked one and offers a proposed release cover', async () => {
+  it('shows the stored cover and takes a picked one', async () => {
     const track = { ...fakeTrack(0), artwork: 'a'.repeat(64) };
     const onpickartwork = vi.fn();
-    const onacceptartwork = vi.fn();
-    const onskipartwork = vi.fn();
     const { container } = render(Inspector, {
       track,
       tab: 'tags',
       onclose: vi.fn(),
-      artwork: {
-        track_id: track.id,
-        artwork: track.artwork,
-        proposed: { artwork: 'b'.repeat(64), provider: 'MusicBrainz' },
-        dirty_on_disk: false,
-      },
       onpickartwork,
-      onacceptartwork,
-      onskipartwork,
     });
 
     const images = [...container.querySelectorAll('img')].map((image) => image.getAttribute('src'));
-    expect(images).toEqual([`/artwork/${'a'.repeat(64)}`, `/artwork/${'b'.repeat(64)}`]);
-    expect(screen.getByText('Release cover from MusicBrainz')).toBeTruthy();
+    expect(images).toEqual([`/artwork/${'a'.repeat(64)}`]);
 
     const picture = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'cover.jpg', {
       type: 'image/jpeg',
@@ -841,11 +832,6 @@ describe('Inspector and track formatting', () => {
     Object.defineProperty(picker, 'files', { value: [picture], configurable: true });
     await fireEvent.change(picker);
     expect(onpickartwork).toHaveBeenCalledWith(track.id, picture);
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Use cover' }));
-    expect(onacceptartwork).toHaveBeenCalledWith(track.id);
-    await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(onskipartwork).toHaveBeenCalledWith(track.id);
   });
 
   it('draws the dot wave when a track has no cover or its cover fails to load', async () => {
@@ -891,56 +877,39 @@ describe('Inspector and track formatting', () => {
     expect(audioSummary('wav', null)).toBe('WAV');
   });
 
-  it('offers Open in Prep and Look up tags from selection bar, row menu, and Inspector', async () => {
+  it('offers Look up tags from the selection bar and the row menu', async () => {
     const { pages } = fakeLibrary(3);
     await pages.load();
-    const onopeninprep = vi.fn();
     const onidentifyonline = vi.fn();
 
-    render(Library, {
-      pages,
-      onscan: vi.fn(),
-      onopeninprep,
-      onidentifyonline,
-    });
+    render(Library, { pages, onscan: vi.fn(), onidentifyonline });
 
     const rows = screen.getAllByRole('row');
     await fireEvent.click(within(rows[1]!).getByRole('checkbox', { name: 'Tick Track 0' }));
     const selection = screen.getByRole('region', { name: 'Selected tracks' });
-    await fireEvent.click(within(selection).getByRole('button', { name: 'Open in Prep' }));
-    expect(onopeninprep).toHaveBeenCalledWith([1]);
-
     await fireEvent.click(within(selection).getByRole('button', { name: 'Look up tags' }));
     expect(onidentifyonline).toHaveBeenCalledWith([1]);
 
-    // Multi-track row actions menu exposes multi-track counts cleanly.
     await fireEvent.click(within(rows[2]!).getByRole('checkbox', { name: 'Tick Track 1' }));
     await fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Actions for Track 0' }));
     const rowMenu = screen.getByRole('menu', { name: 'Actions for 2 tracks' });
-    await fireEvent.click(within(rowMenu).getByRole('menuitem', { name: 'Open 2 tracks in Prep' }));
-    expect(onopeninprep).toHaveBeenCalledWith([1, 2]);
-    await fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Actions for Track 0' }));
-    const rowMenuAgain = screen.getByRole('menu', { name: 'Actions for 2 tracks' });
     await fireEvent.click(
-      within(rowMenuAgain).getByRole('menuitem', { name: 'Look up tags for 2 tracks' }),
+      within(rowMenu).getByRole('menuitem', { name: 'Look up tags for 2 tracks' }),
     );
     expect(onidentifyonline).toHaveBeenCalledWith([1, 2]);
+  });
 
-    const inspectorPrep = vi.fn();
-    const inspectorLookup = vi.fn();
+  it('shows the tag review in the Tags tab, and none for a missing file', async () => {
     const track = fakeTrack(1);
-    render(Inspector, {
+    const view = render(Inspector, {
       track,
       tab: 'tags',
       onclose: vi.fn(),
-      onopeninprep: inspectorPrep,
-      onidentifyonline: inspectorLookup,
+      tagReview: createRawSnippet(() => ({ render: () => '<p>The review</p>' })),
     });
-
-    const aside = screen.getByRole('complementary', { name: 'Inspector' });
-    await fireEvent.click(within(aside).getByRole('button', { name: 'Open in Prep' }));
-    expect(inspectorPrep).toHaveBeenCalledWith(track);
-    await fireEvent.click(within(aside).getByRole('button', { name: 'Look up tags' }));
-    expect(inspectorLookup).toHaveBeenCalledWith(track);
+    expect(screen.getByText('The review')).toBeTruthy();
+    await view.rerender({ track: { ...track, missing_since: 1 } });
+    expect(screen.queryByText('The review')).toBeNull();
+    expect(screen.getByText(/its tags can’t be looked up or saved/)).toBeTruthy();
   });
 });

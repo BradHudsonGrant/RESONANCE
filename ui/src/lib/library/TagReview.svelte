@@ -1,22 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import Button from '../design/Button.svelte';
   import Icon from '../design/Icon.svelte';
   import Provenance from '../design/Provenance.svelte';
   import Thumb from '../design/Thumb.svelte';
   import { artworkUrl } from '../ipc/artwork';
   import type { MatchCandidateSummary } from '../ipc/bindings/MatchCandidateSummary';
-  import type { PrepItem } from '../ipc/bindings/PrepItem';
   import type { StagedField } from '../ipc/bindings/StagedField';
-  import type { StoreSiteKind } from '../ipc/bindings/StoreSiteKind';
-  import type { TagName } from '../ipc/bindings/TagName';
-  import type { TrackCopies } from '../ipc/bindings/TrackCopies';
-  import CopiesAndVersions from '../library/CopiesAndVersions.svelte';
-  import { copyGroup } from '../library/copies';
-  import QualityFlags from '../library/QualityFlags.svelte';
+  import { linkIn } from '../ipc/store-window';
+  import { pressed } from '../shell/shortcuts';
   import MatchEvidenceHeader, { formatProviderName } from './MatchEvidenceHeader.svelte';
   import {
-    MISSING_LABELS,
+    TAG_LABELS,
     basisSentence,
     candidateTitle,
     lengthDifference,
@@ -26,107 +20,52 @@
     resolveActiveCoverIndex,
     reviewableFields,
     selectedCandidate,
-  } from './prep-view';
+  } from './tag-review';
+  import type { TagReviewState } from './tag-review-state.svelte';
 
   interface Props {
-    item: PrepItem;
-    busy: boolean;
+    review: TagReviewState;
+    /** A look-up is running, so another waits. */
     searching: boolean;
-    linkBusy: boolean;
-    compact: boolean;
-    chosenCover: number | undefined;
-    /** The fetched cover of a match the summary has no picture for yet. */
-    artFor: (index: number) => string | null;
-    onkeepcover: () => void;
-    canUndo: boolean;
-    onaccept: (fields: TagName[], includeArtwork: boolean) => void;
-    onskip: () => void;
-    onchoose: (index: number) => void;
-    oncover: (index: number) => void;
-    onlookup: (url: string) => Promise<boolean>;
-    /** The release page the store window shows for this track, ready to use. */
-    storePage?: string | null;
-    onfindstore?: (site: StoreSiteKind) => void;
-    onusestorepage?: () => void;
     onsearch: () => void;
     onedit: () => void;
     onrename?: () => void;
-    onpreview?: () => void;
-    onback: () => void;
-    onundo: () => void;
     onopenproviders?: () => void;
-    /** The track's copies and versions, once loaded. */
-    copies?: TrackCopies | null;
-    copyBusy?: boolean;
-    onkeepcopy?: (assetId: number) => void;
   }
-  let {
-    item,
-    busy,
-    searching,
-    linkBusy,
-    compact,
-    chosenCover,
-    artFor,
-    onkeepcover,
-    canUndo,
-    onaccept,
-    onskip,
-    onchoose,
-    oncover,
-    onlookup,
-    storePage = null,
-    onfindstore,
-    onusestorepage,
-    onsearch,
-    onedit,
-    onrename,
-    onpreview,
-    onback,
-    onundo,
-    onopenproviders,
-    copies = null,
-    copyBusy = false,
-    onkeepcopy,
-  }: Props = $props();
+  let { review, searching, onsearch, onedit, onrename, onopenproviders }: Props = $props();
 
+  const linkId = $props.id();
   let url = $state('');
   let urlFor = -1;
   $effect.pre(() => {
-    const id = item.track.id;
-    untrack(() => {
-      if (id !== urlFor) {
-        urlFor = id;
-        url = '';
-      }
-    });
+    const id = review.item?.track.id ?? -1;
+    if (id !== urlFor) {
+      urlFor = id;
+      url = '';
+    }
   });
 
-  const match = $derived(selectedCandidate(item));
-  const suggested = $derived(reviewableFields(item));
-  const cover = $derived(item.artwork.proposed);
-  const covers = $derived(item.candidates.filter((candidate) => candidate.has_artwork));
-  const activeCover = $derived(resolveActiveCoverIndex(item, chosenCover, covers));
-  const keepingFileCover = $derived(!cover && !!item.artwork.artwork);
+  const busy = $derived(review.busy);
+  const match = $derived(review.item ? selectedCandidate(review.item) : null);
+  const suggested = $derived(review.item ? reviewableFields(review.item) : []);
+  const cover = $derived(review.item?.artwork.proposed ?? null);
+  const covers = $derived(
+    review.item?.candidates.filter((candidate) => candidate.has_artwork) ?? [],
+  );
+  const activeCover = $derived(
+    review.item ? resolveActiveCoverIndex(review.item, review.chosenCover, covers) : null,
+  );
+  const keepingFileCover = $derived(!cover && !!review.item?.artwork.artwork);
   const total = $derived(suggested.length + (cover ? 1 : 0));
-  const source = $derived(match ? null : localSource(item));
-  const needsKey = $derived(item.steps.some((step) => step.outcome.kind === 'skipped_missing_key'));
-  const evidence = $derived(match?.evidence ?? item.evidence);
-
-  const heroArt = $derived(
-    cover?.artwork ?? item.artwork.artwork ?? (match ? matchArt(match) : null),
+  const source = $derived(match || !review.item ? null : localSource(review.item));
+  const needsKey = $derived(
+    review.item?.steps.some((step) => step.outcome.kind === 'skipped_missing_key') ?? false,
   );
-  const heroCaption = $derived(
-    cover
-      ? 'Suggested cover · ' + formatProviderName(cover.provider)
-      : item.artwork.artwork
-        ? 'Cover in the file'
-        : match && matchArt(match)
-          ? 'Cover of this match'
-          : 'No cover',
-  );
+  const evidence = $derived(match?.evidence ?? review.item?.evidence ?? null);
 
   const verdict = $derived.by(() => {
+    const item = review.item;
+    if (!item) return '';
     if (match && evidence) {
       return [
         basisSentence(evidence.basis),
@@ -152,40 +91,19 @@
     return total ? '' : 'Every tag is up to date';
   });
 
-  const fileRelease = $derived(
-    releaseLine({
-      album: currentOf('album'),
-      label: currentOf('label'),
-      catno: currentOf('catno'),
-      year: Number(currentOf('year')) || null,
-    }),
-  );
-
-  function currentOf(name: TagName) {
-    return item.fields.find((field) => field.field === name)?.current_value ?? null;
-  }
   function isSuggested(field: StagedField) {
     return field.changes && !field.locked_by_user;
-  }
-
-  /** Accepts every suggestion on this track. */
-  export function acceptAll() {
-    if (busy || !total) return;
-    onaccept(
-      suggested.map((field) => field.field),
-      !!cover,
-    );
   }
 
   async function lookup(event: SubmitEvent) {
     event.preventDefault();
     const link = url.trim();
-    if (!link || linkBusy) return;
-    if (await onlookup(link)) url = '';
+    if (!link || review.linkBusy) return;
+    if (await review.lookupLink(link)) url = '';
   }
 
   function matchArt(candidate: MatchCandidateSummary) {
-    return candidate.artwork_hash ?? artFor(candidate.index);
+    return candidate.artwork_hash ?? review.artFor(candidate.index);
   }
 
   function coverLabel(candidate: MatchCandidateSummary) {
@@ -195,71 +113,114 @@
       (candidate.album ? ', ' + candidate.album : '')
     );
   }
+
+  function typingIn(target: EventTarget | null) {
+    return (
+      target instanceof HTMLElement &&
+      (target.matches(
+        'input:not([type=checkbox]),textarea,select,[role="slider"],[role="combobox"],[role="listbox"]',
+      ) ||
+        target.isContentEditable)
+    );
+  }
+
+  /** Enter and S act on the track unless a control has focus and Enter is its own. */
+  function onkeydown(event: KeyboardEvent) {
+    const item = review.item;
+    if (event.defaultPrevented || !item || typingIn(event.target)) return;
+    const onControl =
+      event.target instanceof HTMLElement &&
+      !!event.target.closest('button,a[href],[role="button"],[role="tab"],summary');
+    const number = pressed(event, 'chooseMatch');
+    if (number && item.candidates.length > 1) {
+      const candidate = item.candidates[Number(number) - 1];
+      if (candidate) {
+        event.preventDefault();
+        void review.choose(candidate.index);
+      }
+    } else if (pressed(event, 'saveTrack') && !onControl) {
+      event.preventDefault();
+      if (review.waiting) void review.acceptAll();
+      else if (item.stage !== 'done' && !searching) onsearch();
+    } else if (pressed(event, 'skipTrack') && review.waiting) {
+      event.preventDefault();
+      void review.skip();
+    } else if (pressed(event, 'lookUpTags') && !searching) {
+      event.preventDefault();
+      onsearch();
+    }
+  }
+
+  // A release link pasted anywhere outside a text box is looked up for this track.
+  function onpaste(event: ClipboardEvent) {
+    if (event.defaultPrevented || !review.item || typingIn(event.target)) return;
+    if (document.querySelector('dialog[open], [role="menu"]')) return;
+    const link = linkIn(event.clipboardData?.getData('text/plain') ?? '');
+    if (!link) return;
+    event.preventDefault();
+    void review.lookupLink(link);
+  }
+
+  function droppedLink(transfer: DataTransfer | null) {
+    if (!transfer || transfer.types.includes('Files')) return false;
+    return transfer.types.includes('text/uri-list') || transfer.types.includes('text/plain');
+  }
+
+  function ondragover(event: DragEvent) {
+    if (!review.item || !droppedLink(event.dataTransfer)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function ondrop(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!review.item || !droppedLink(transfer)) return;
+    const link = linkIn(
+      transfer?.getData('text/uri-list') || transfer?.getData('text/plain') || '',
+    );
+    if (!link) return;
+    event.preventDefault();
+    void review.lookupLink(link);
+  }
 </script>
 
-<section class="review" aria-label="Review" aria-busy={busy}>
-  <div class="body">
-    {#if compact}
-      <span class="back-to-tracks"><Button size="sm" onclick={onback}>Back to tracks</Button></span>
-    {/if}
-    <header class="hero" class:compact>
-      <figure>
-        <Thumb
-          seed={item.track.id}
-          size={compact ? 'md' : 'xl'}
-          src={heroArt ? artworkUrl(heroArt) : null}
-          alt={heroCaption}
-        />
-        {#if !compact}<figcaption>{heroCaption}</figcaption>{/if}
-      </figure>
-      <div class="identity">
-        <h2 title={item.track.title}>{item.track.title}</h2>
-        <p class="artist">{item.track.artist || 'No artist'}</p>
-        {#if fileRelease}<p class="meta">{fileRelease}</p>{/if}
-        {#if verdict}
-          <p class="verdict">
-            {#if match}<span class="numeric confidence">{percent(match.confidence)}</span>{/if}
-            <span>{verdict}</span>
-          </p>
+<svelte:window {onpaste} />
+
+{#if review.item}
+  {@const item = review.item}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <section
+    class="review"
+    aria-label="Tag review"
+    aria-busy={busy}
+    {onkeydown}
+    {ondragover}
+    {ondrop}
+  >
+    <div class="verdict-row">
+      {#if verdict}
+        <p class="verdict">
+          {#if match}<span class="numeric confidence">{percent(match.confidence)}</span>{/if}
+          <span>{verdict}</span>
+        </p>
+      {/if}
+      <div class="verdict-actions">
+        {#if item.stage === 'not_searched' || item.stage === 'no_match' || source}
+          <Button size="sm" disabled={searching} title="Look up tags (F)" onclick={onsearch}>
+            <Icon name="search" size="xs" />{item.stage === 'no_match'
+              ? 'Look up again'
+              : 'Look up tags'}
+          </Button>
         {/if}
-        <div class="hero-actions">
-          {#if onpreview}
-            <Button size="sm" title="Preview (Space)" onclick={onpreview}>
-              <Icon name="play" size="xs" />Preview
-            </Button>
-          {/if}
-          {#if item.stage === 'not_searched' || item.stage === 'no_match' || source}
-            <Button size="sm" disabled={searching} title="Look up tags (F)" onclick={onsearch}>
-              <Icon name="search" size="xs" />{item.stage === 'no_match'
-                ? 'Look up again'
-                : 'Look up tags'}
-            </Button>
-          {/if}
-          {#if needsKey && onopenproviders}
-            <Button size="sm" onclick={onopenproviders}>Provider settings</Button>
-          {/if}
-        </div>
+        {#if needsKey && onopenproviders}
+          <Button size="sm" onclick={onopenproviders}>Provider settings</Button>
+        {/if}
       </div>
-    </header>
-
-    {#if item.quality.length}
-      <section class="group" aria-labelledby="prep-quality">
-        <h3 id="prep-quality">
-          Quality <span class="numeric">{item.quality.length.toLocaleString('en-GB')}</span>
-        </h3>
-        <QualityFlags flags={item.quality} />
-      </section>
-    {/if}
-
-    {#if copies && (copyGroup(copies).length > 1 || copies.versions.length)}
-      <section class="group" aria-label="Copies and versions">
-        <CopiesAndVersions {copies} busy={busy || copyBusy} onkeep={onkeepcopy} />
-      </section>
-    {/if}
+    </div>
 
     {#if item.candidates.length}
-      <section class="group" aria-labelledby="prep-matches">
-        <h3 id="prep-matches">
+      <section class="group" aria-labelledby="{linkId}-matches">
+        <h3 id="{linkId}-matches">
           Matches found <span class="numeric">{item.candidates.length.toLocaleString('en-GB')}</span
           >
         </h3>
@@ -273,7 +234,7 @@
                 aria-pressed={active}
                 disabled={busy}
                 title={position < 9 ? 'Use this match (' + (position + 1) + ')' : 'Use this match'}
-                onclick={() => onchoose(candidate.index)}
+                onclick={() => void review.choose(candidate.index)}
               >
                 <span class="keycap numeric" aria-hidden="true"
                   >{position < 9 ? position + 1 : ''}</span
@@ -303,15 +264,18 @@
       </section>
     {/if}
 
-    <section class="group" aria-labelledby="prep-tags">
+    <section class="group" aria-labelledby="{linkId}-tags">
       <div class="group-head">
-        <h3 id="prep-tags">
+        <h3 id="{linkId}-tags">
           Tags
           {#if total}<span class="numeric">{total.toLocaleString('en-GB')} suggested</span>{/if}
         </h3>
         {#if total}
-          <Button size="sm" disabled={busy} title="Save all (Enter)" onclick={acceptAll}
-            >Save all</Button
+          <Button
+            size="sm"
+            disabled={busy}
+            title="Save all (Enter)"
+            onclick={() => void review.acceptAll()}>Save all</Button
           >
         {/if}
       </div>
@@ -320,7 +284,9 @@
           <tr>
             <th scope="col">Tag</th>
             <th scope="col">In the file</th>
-            <th scope="col">Suggested</th>
+            <th scope="col"
+              ><span class="wide-only">Suggested</span><span class="narrow-only">Value</span></th
+            >
             <th scope="col" aria-label="Action"></th>
           </tr>
         </thead>
@@ -345,6 +311,15 @@
                   src={artworkUrl(cover.artwork)}
                   alt="Suggested cover"
                 />
+              {:else}
+                <span class={['in-file', { missing: !item.artwork.artwork }]}>
+                  {#if item.artwork.artwork}<Thumb
+                      seed={item.track.id}
+                      size="sm"
+                      src={artworkUrl(item.artwork.artwork)}
+                      alt="Cover in the file"
+                    />{:else}Missing{/if}
+                </span>
               {/if}
             </td>
             <td class="action">
@@ -353,7 +328,7 @@
                   size="sm"
                   disabled={busy}
                   aria-label="Save cover"
-                  onclick={() => onaccept([], true)}>Save</Button
+                  onclick={() => void review.accept([], true)}>Save</Button
                 >
               {/if}
             </td>
@@ -361,7 +336,7 @@
           {#each item.fields as field (field.field)}
             {@const offered = isSuggested(field)}
             <tr class:suggested={offered}>
-              <th scope="row">{MISSING_LABELS[field.field]}</th>
+              <th scope="row">{TAG_LABELS[field.field]}</th>
               <td class:old={offered} title={field.current_value ?? ''}>
                 {#if field.current_value && field.current_provenance === 'user'}<Provenance
                     origin={{ kind: 'confirmed' }}>{field.current_value}</Provenance
@@ -372,6 +347,8 @@
               <td title={field.proposed_value ?? ''}>
                 {#if offered}{field.proposed_value || 'Clear'}{:else if field.changes}<span
                     class="kept">{field.proposed_value}</span
+                  >{:else}<span class={['in-file', { missing: !field.current_value }]}
+                    >{field.current_value || 'Missing'}</span
                   >{/if}
                 {#if field.changes && field.provider === 'analysis' && field.confidence !== null}<span
                     class="source"
@@ -384,8 +361,8 @@
                   <Button
                     size="sm"
                     disabled={busy}
-                    aria-label={'Save ' + MISSING_LABELS[field.field]}
-                    onclick={() => onaccept([field.field], false)}>Save</Button
+                    aria-label={'Save ' + TAG_LABELS[field.field]}
+                    onclick={() => void review.accept([field.field], false)}>Save</Button
                   >
                 {:else if field.changes}
                   <span class="kept" title="You set this tag, so suggestions never change it"
@@ -400,20 +377,20 @@
     </section>
 
     {#if covers.length}
-      <section class="group" aria-labelledby="prep-covers">
-        <h3 id="prep-covers">
+      <section class="group" aria-labelledby="{linkId}-covers">
+        <h3 id="{linkId}-covers">
           Cover <span class="numeric"
             >{(covers.length + (item.artwork.artwork ? 1 : 0)).toLocaleString('en-GB')} to choose from</span
           >
         </h3>
-        <div class="cover-grid" role="group" aria-labelledby="prep-covers">
+        <div class="cover-grid" role="group" aria-labelledby="{linkId}-covers">
           {#if item.artwork.artwork}
             <button
               type="button"
               class="cover-tile"
               aria-pressed={keepingFileCover}
               disabled={busy}
-              onclick={onkeepcover}
+              onclick={() => void review.keepFileCover()}
             >
               <Thumb seed={item.track.id} size="lg" src={artworkUrl(item.artwork.artwork)} alt="" />
               <span class="cover-name">In the file</span>
@@ -430,7 +407,7 @@
               aria-label={coverLabel(candidate)}
               title={coverLabel(candidate)}
               disabled={busy}
-              onclick={() => oncover(candidate.index)}
+              onclick={() => void review.useCover(candidate.index)}
             >
               <Thumb
                 seed={candidate.index + item.track.id}
@@ -449,35 +426,33 @@
     {/if}
 
     <form class="link" onsubmit={lookup}>
-      <label for="prep-release-link"> Use a release link </label>
+      <label for="{linkId}-link">Use a release link</label>
       <input
-        id="prep-release-link"
+        id="{linkId}-link"
         type="url"
         bind:value={url}
         placeholder="Address of the release page"
         autocomplete="off"
       />
-      <Button type="submit" size="sm" disabled={busy || linkBusy || !url.trim()}
-        >{linkBusy ? 'Looking up' : 'Look up'}</Button
+      <Button type="submit" size="sm" disabled={busy || review.linkBusy || !url.trim()}
+        >{review.linkBusy ? 'Looking up' : 'Look up'}</Button
       >
-      {#if onfindstore}
-        <div class="stores">
-          <Button size="sm" disabled={busy} onclick={() => onfindstore('bandcamp')}
-            >Find on Bandcamp</Button
-          >
-          <Button size="sm" disabled={busy} onclick={() => onfindstore('soundcloud')}
-            >Find on SoundCloud</Button
-          >
-        </div>
-      {/if}
-      {#if storePage}
+      <div class="stores">
+        <Button size="sm" disabled={busy} onclick={() => void review.findOnStore('bandcamp')}
+          >Find on Bandcamp</Button
+        >
+        <Button size="sm" disabled={busy} onclick={() => void review.findOnStore('soundcloud')}
+          >Find on SoundCloud</Button
+        >
+      </div>
+      {#if review.storePage}
         <div class="store-page" role="status">
-          <span class="page-address" title={storePage}>{storePage}</span>
+          <span class="page-address" title={review.storePage}>{review.storePage}</span>
           <Button
             variant="primary"
             size="sm"
-            disabled={busy || linkBusy}
-            onclick={() => onusestorepage?.()}>Use this page</Button
+            disabled={busy || review.linkBusy}
+            onclick={() => void review.useStorePage()}>Use this page</Button
           >
         </div>
       {/if}
@@ -486,98 +461,44 @@
     <div class="details">
       <MatchEvidenceHeader evidence={item.evidence} steps={item.steps} {onopenproviders} />
     </div>
-  </div>
 
-  <footer class="actions">
-    {#if total}
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={busy}
-        title="Save all (Enter)"
-        onclick={acceptAll}
-      >
-        {total === 1 ? 'Save 1 change' : 'Save ' + total.toLocaleString('en-GB') + ' changes'}
-      </Button>
-      <Button size="sm" disabled={busy} title="Skip the suggestions (S)" onclick={onskip}
-        >Skip</Button
-      >
-    {/if}
-    <span class="spacer"></span>
-    {#if canUndo}
-      <Button
-        size="sm"
-        ariaLabel="Undo save"
-        title="Undo (Ctrl+Z)"
-        disabled={busy}
-        onclick={onundo}
-      >
-        <Icon name="undo" size="xs" />Undo
-      </Button>
-    {/if}
-    <Button size="sm" title="Edit tags (E)" onclick={onedit}>Edit tags</Button>
-    {#if onrename}
-      <Button size="sm" onclick={onrename}>Rename file</Button>
-    {/if}
-  </footer>
-</section>
+    <footer class="actions">
+      {#if total}
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy}
+          title="Save all (Enter)"
+          onclick={() => void review.acceptAll()}
+        >
+          {total === 1 ? 'Save 1 change' : 'Save ' + total.toLocaleString('en-GB') + ' changes'}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy}
+          title="Skip the suggestions (S)"
+          onclick={() => void review.skip()}>Skip</Button
+        >
+      {/if}
+      <span class="spacer"></span>
+      <Button size="sm" title="Edit tags (E)" onclick={onedit}>Edit tags</Button>
+      {#if onrename}
+        <Button size="sm" onclick={onrename}>Rename file</Button>
+      {/if}
+    </footer>
+  </section>
+{/if}
 
 <style>
   .review {
     min-width: 0;
-    min-height: 0;
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    container-type: inline-size;
-    background: var(--color-background);
-  }
-  .body {
-    min-width: 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: var(--space-5);
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+    container-type: inline-size;
   }
-  p,
-  figure {
+  p {
     margin: 0;
-  }
-  .hero {
-    display: grid;
-    grid-template-columns: var(--thumb-xl) minmax(0, 1fr);
-    gap: var(--space-5);
-    align-items: start;
-  }
-  /* A track opened on its own in a small window keeps its tags in view. */
-  .hero.compact {
-    grid-template-columns: var(--thumb-md) minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  figure {
-    display: grid;
-    gap: var(--space-2);
-  }
-  figcaption {
-    font-size: var(--text-xs);
-    color: var(--color-muted);
-  }
-  .identity {
-    min-width: 0;
-    display: grid;
-    gap: var(--space-1-5);
-    align-content: start;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-medium);
-    overflow-wrap: anywhere;
-  }
-  .artist {
-    font-size: var(--text-base);
-    color: var(--color-text-2);
   }
   .meta {
     min-width: 0;
@@ -585,11 +506,14 @@
     color: var(--color-text-2);
     overflow-wrap: anywhere;
   }
+  .verdict-row {
+    display: grid;
+    gap: var(--space-3);
+  }
   .verdict {
     display: flex;
     align-items: baseline;
     gap: var(--space-2-5);
-    margin-top: var(--space-2);
     font-size: var(--text-sm);
     color: var(--color-text-2);
   }
@@ -597,18 +521,20 @@
     font-size: var(--text-lg);
     color: var(--color-text);
   }
+  .verdict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2-5);
+  }
+  .verdict-actions:empty {
+    display: none;
+  }
   .source {
     margin-inline-start: var(--space-2);
     font-size: var(--text-sm);
     color: var(--color-text-2);
   }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2-5);
-    margin-top: var(--space-3);
-  }
-  .hero-actions :global(button),
+  .verdict-actions :global(button),
   .actions :global(button) {
     gap: var(--space-1-5);
   }
@@ -841,28 +767,34 @@
   .cover-tile[aria-pressed='true'] .cover-state {
     color: var(--color-text);
   }
-  .details {
-    margin-top: auto;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2-5);
-    padding: var(--space-3) var(--space-5);
+    padding-top: var(--space-3);
     border-top: var(--border-width) solid var(--color-border);
-    background: var(--color-surface);
   }
   .spacer {
     flex: 1;
   }
+  /* With room for one value, a tag with nothing suggested shows what the file holds. */
+  .in-file,
+  .narrow-only {
+    display: none;
+  }
+  .in-file:not(.missing) {
+    color: var(--color-text-2);
+  }
   @container (max-width: 520px) {
-    .hero {
-      grid-template-columns: minmax(0, 1fr);
-    }
     .tags th:nth-child(2),
-    .tags td:nth-child(2) {
+    .tags td:nth-child(2),
+    .wide-only {
       display: none;
+    }
+    .in-file,
+    .narrow-only {
+      display: inline;
     }
     .link {
       grid-template-columns: minmax(0, 1fr) auto;
