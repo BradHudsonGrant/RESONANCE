@@ -134,7 +134,7 @@ fn a_mode_adds_its_columns_pills_and_action_and_is_kept() {
     let api = library();
     let start = layout(&api, json!({ "command": "table_layout" }));
     assert_eq!(
-        serde_json::to_value(&start.mode.mode).unwrap(),
+        serde_json::to_value(start.mode.mode).unwrap(),
         json!("library")
     );
     assert!(start.mode_columns.is_empty());
