@@ -214,7 +214,7 @@ fn the_model_finds_the_grid_of_a_made_up_track() {
     let weights = PathBuf::from(std::env::var("RESONANCE_BEAT_THIS_ONNX").expect("weights path"));
     let cache = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("beats-trt-cache");
     let session =
-        ModelSession::open_on(&weights, ExecutionTarget::Cpu, &cache).expect("model session");
+        ModelSession::open_on(&weights, ExecutionTarget::Cpu, &cache, 2).expect("model session");
     let mut tracker = BeatTracker::new(session);
     for (bpm, first_kick) in [(124.0, 0), (128.0, 2), (174.0, 0)] {
         let track = track(steady(bpm, 128 + first_kick), first_kick);

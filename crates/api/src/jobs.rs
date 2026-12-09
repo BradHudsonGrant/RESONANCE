@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use resonance_core::analysis_stage::{AnalysisStep, job_fraction};
+use resonance_core::analysis_stage::{AnalysisStage, AnalysisStep, job_fraction};
 use resonance_core::jobs::{
     JOB_KIND_ANALYSE_LIBRARY, JOB_KIND_IDENTIFY_LIBRARY, JOB_KIND_IDENTIFY_ONLINE,
     JOB_KIND_RENAME_FILES, JOB_KIND_SCAN_SOURCE, Job, JobHold, JobStatus, JobTier, NewJob,
@@ -352,7 +352,14 @@ fn ns_to_ms(nanos: i64) -> i64 {
 }
 
 /// `step` is where an analysis is, with the title of the track it is on.
-fn to_activity_job(job: Job, mix_live: bool, step: Option<(AnalysisStep, String)>) -> ActivityJob {
+/// `step` is the track the activity line names, and `in_hand` the stage of every track the job
+/// is on.
+fn to_activity_job(
+    job: Job,
+    mix_live: bool,
+    step: Option<(AnalysisStep, String)>,
+    in_hand: &[AnalysisStage],
+) -> ActivityJob {
     let paused_for_mix = mix_live
         && !job.paused
         && job.tier.backs_off_for_mix()
@@ -363,11 +370,7 @@ fn to_activity_job(job: Job, mix_live: bool, step: Option<(AnalysisStep, String)
     let shown_step = step.as_ref().map(|(step, _)| ActivityStep {
         track_id: step.track_id,
         label: step.stage.label().to_owned(),
-        fraction: job_fraction(
-            job.done_items,
-            job.total_items.unwrap_or(0),
-            Some(step.stage),
-        ),
+        fraction: job_fraction(job.done_items, job.total_items.unwrap_or(0), in_hand),
     });
     let hold = if job.paused {
         Some(JobHold::Paused)
@@ -459,22 +462,23 @@ impl Api {
                 .active
                 .into_iter()
                 .map(|job| {
-                    let step = self
-                        .core
-                        .analysis_step(job.id)
+                    let steps = self.core.analysis_steps(job.id);
+                    let step = steps
+                        .first()
                         .map(|step| {
                             self.shown_title(step.track_id)
-                                .map(|title| Some((step, title?)))
+                                .map(|title| Some((*step, title?)))
                         })
                         .transpose()?
                         .flatten();
-                    Ok(to_activity_job(job, mix_live, step))
+                    let in_hand: Vec<AnalysisStage> = steps.iter().map(|step| step.stage).collect();
+                    Ok(to_activity_job(job, mix_live, step, &in_hand))
                 })
                 .collect::<Result<_, ApiError>>()?,
             recent: snapshot
                 .recent
                 .into_iter()
-                .map(|job| to_activity_job(job, mix_live, None))
+                .map(|job| to_activity_job(job, mix_live, None, &[]))
                 .collect(),
             mix_backoff_active: mix_live,
         })

@@ -54,21 +54,34 @@ impl AnalysisStage {
     }
 }
 
-/// The track a running analysis job is on, and the stage that track has reached.
+/// A track a running analysis job is on, and the stage that track has reached. A job can be on
+/// several tracks at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AnalysisStep {
     pub track_id: i64,
     pub stage: AnalysisStage,
 }
 
+/// What a running job reports: that it is about to take a track, that a track reached a stage,
+/// or that a track is finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnalysisUpdate {
+    Between,
+    Reached(AnalysisStep),
+    Finished { track_id: i64 },
+}
+
 /// How much of a job is done, from 0 to 1, when `done` of `total` tracks have finished and the
-/// next has reached `current`. It moves as each stage finishes, so a 1-track job does not sit
-/// at nothing for its whole run.
-pub fn job_fraction(done: u64, total: u64, current: Option<AnalysisStage>) -> f64 {
+/// tracks still in hand have reached `current`. It moves as each stage finishes, so a 1-track
+/// job does not sit at nothing for its whole run.
+pub fn job_fraction(done: u64, total: u64, current: &[AnalysisStage]) -> f64 {
     if total == 0 {
         return 0.0;
     }
-    let within = current.map_or(0.0, AnalysisStage::track_fraction_before);
+    let within: f64 = current
+        .iter()
+        .map(|stage| stage.track_fraction_before())
+        .sum();
     ((done as f64 + within) / total as f64).clamp(0.0, 1.0)
 }
 
@@ -87,8 +100,8 @@ pub enum TrackAnalysisState {
 pub struct PendingAnalysis<'a> {
     /// The tracks it covers. Empty means every track.
     pub track_ids: &'a [i64],
-    /// Where it is, if it has started a track.
-    pub step: Option<AnalysisStep>,
+    /// The tracks it is on, and where each is.
+    pub steps: &'a [AnalysisStep],
 }
 
 /// A track a job is on is analysing. Otherwise one a job covers is queued, unless it is already
@@ -100,7 +113,7 @@ pub fn track_analysis_state(
 ) -> TrackAnalysisState {
     if let Some(step) = jobs
         .iter()
-        .filter_map(|job| job.step)
+        .flat_map(|job| job.steps)
         .find(|step| step.track_id == track_id)
     {
         return TrackAnalysisState::Analysing(step.stage);
@@ -157,35 +170,52 @@ mod tests {
     fn a_one_track_job_moves_as_each_stage_finishes() {
         let fractions: Vec<f64> = AnalysisStage::ORDER
             .iter()
-            .map(|stage| job_fraction(0, 1, Some(*stage)))
+            .map(|stage| job_fraction(0, 1, &[*stage]))
             .collect();
         assert_eq!(fractions[0], 0.0);
         assert!(fractions.windows(2).all(|pair| pair[1] > pair[0]));
         assert!(fractions[4] < 1.0);
-        assert_eq!(job_fraction(1, 1, None), 1.0);
+        assert_eq!(job_fraction(1, 1, &[]), 1.0);
     }
 
     #[test]
-    fn a_many_track_job_counts_whole_tracks_and_the_stage_of_the_next() {
-        let at_key = job_fraction(2, 4, Some(AnalysisStage::Key));
+    fn a_many_track_job_counts_whole_tracks_and_the_stage_of_each_in_hand() {
+        let at_key = job_fraction(2, 4, &[AnalysisStage::Key]);
         let expected = (2.0 + AnalysisStage::Key.track_fraction_before()) / 4.0;
         assert!((at_key - expected).abs() < 1e-9);
-        assert_eq!(job_fraction(0, 0, Some(AnalysisStage::Beats)), 0.0);
-        assert_eq!(job_fraction(9, 4, None), 1.0);
+        let two = job_fraction(2, 4, &[AnalysisStage::Key, AnalysisStage::Phrases]);
+        let expected = (2.0
+            + AnalysisStage::Key.track_fraction_before()
+            + AnalysisStage::Phrases.track_fraction_before())
+            / 4.0;
+        assert!((two - expected).abs() < 1e-9);
+        assert_eq!(job_fraction(0, 0, &[AnalysisStage::Beats]), 0.0);
+        assert_eq!(job_fraction(9, 4, &[]), 1.0);
     }
 
     #[test]
     fn a_track_is_analysing_when_a_job_is_on_it() {
-        let jobs = [PendingAnalysis {
-            track_ids: &[1, 2],
-            step: Some(AnalysisStep {
+        let steps = [
+            AnalysisStep {
                 track_id: 2,
                 stage: AnalysisStage::Key,
-            }),
+            },
+            AnalysisStep {
+                track_id: 4,
+                stage: AnalysisStage::Beats,
+            },
+        ];
+        let jobs = [PendingAnalysis {
+            track_ids: &[1, 2, 4],
+            steps: &steps,
         }];
         assert_eq!(
             track_analysis_state(2, false, &jobs),
             TrackAnalysisState::Analysing(AnalysisStage::Key)
+        );
+        assert_eq!(
+            track_analysis_state(4, false, &jobs),
+            TrackAnalysisState::Analysing(AnalysisStage::Beats)
         );
         assert_eq!(
             track_analysis_state(1, false, &jobs),
@@ -201,7 +231,7 @@ mod tests {
     fn a_library_job_queues_only_tracks_not_yet_analysed() {
         let jobs = [PendingAnalysis {
             track_ids: &[],
-            step: None,
+            steps: &[],
         }];
         assert_eq!(
             track_analysis_state(7, false, &jobs),

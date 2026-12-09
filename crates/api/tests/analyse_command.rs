@@ -13,13 +13,13 @@ use std::time::{Duration, Instant};
 use resonance_analysis::beats;
 use resonance_analysis::registry::ModelRegistry;
 use resonance_api::Api;
-use resonance_api::analysis::{AnalysisReport, LibraryAnalyser};
+use resonance_api::analysis::{AnalysisPace, AnalysisReport, LibraryAnalyser};
 use resonance_api::command::{
     ActivityJobStatus, ActivitySnapshot, AnalysisSource, CueProposalKindName, PhraseRoleName,
     Request, Response, TrackAnalysis, TrackAnalysisProgress, TrackFilterPill, TrackQuery,
 };
 use resonance_db::Database;
-use resonance_fixtures::signal::Signal;
+use resonance_fixtures::signal::{ClickTrack, Signal};
 
 const RATE: u32 = 44_100;
 const BPM: f64 = 128.0;
@@ -421,6 +421,7 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
             None,
             &Mutex::default(),
             &AtomicBool::new(false),
+            AnalysisPace::Spare,
             |_, _, _| Ok(()),
         )
         .expect("second pass")
@@ -438,4 +439,57 @@ fn the_library_is_analysed_as_a_job_read_back_and_cached() {
         analysis(&api, club_id).proposed_cues,
         dismissed.proposed_cues
     );
+}
+
+#[test]
+#[ignore = "needs the Beat This! ONNX file"]
+fn several_tracks_at_once_give_the_same_results_as_one_at_a_time() {
+    let weights = PathBuf::from(std::env::var("RESONANCE_BEAT_THIS_ONNX").expect("weights path"));
+    let analysed = |name: &str, workers: usize| {
+        let (music, data) = library_with_tracks(name);
+        for (index, tempo) in [120.0, 124.0, 132.0].into_iter().enumerate() {
+            ClickTrack::at_tempo(tempo, 64, RATE)
+                .signal
+                .write_wav(&music.join(format!("clicks {index}.wav")))
+                .expect("clicks");
+        }
+        ModelRegistry::new(&data, vec![beats::model_spec()], false)
+            .install(beats::MODEL_ID, File::open(&weights).expect("weights open"))
+            .expect("weights installed");
+        let api = scanned_api(&music, &data);
+        let library = Mutex::new(Database::open(&data.join("library.db")).expect("library"));
+        let report = LibraryAnalyser::open(&data)
+            .expect("analyser")
+            .analyse_library(
+                &library,
+                None,
+                &Mutex::default(),
+                &AtomicBool::new(false),
+                AnalysisPace::Fixed(workers),
+                |_, _, _| Ok(()),
+            )
+            .expect("pass")
+            .expect("not interrupted");
+        let mut results: Vec<(String, TrackAnalysis)> = track_ids(&api)
+            .into_iter()
+            .map(|(track_id, title)| {
+                // Row ids follow the order tracks finish in, which several workers change.
+                let mut found = analysis(&api, track_id);
+                found.track_id = 0;
+                for cue in &mut found.proposed_cues {
+                    cue.id = 0;
+                }
+                (title, found)
+            })
+            .collect();
+        results.sort_by(|a, b| a.0.cmp(&b.0));
+        (report, results)
+    };
+    let (one_report, one) = analysed("api_analysis_one_worker", 1);
+    let (three_report, three) = analysed("api_analysis_three_workers", 3);
+    assert_eq!(one_report.analysed, 5);
+    assert_eq!(three_report, one_report);
+    assert_eq!(three.len(), 5);
+    assert!(three.iter().all(|(_, found)| found.analysed));
+    assert_eq!(three, one);
 }

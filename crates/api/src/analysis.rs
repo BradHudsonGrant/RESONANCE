@@ -3,9 +3,11 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use resonance_analysis::bars::BarFeatures;
@@ -13,7 +15,7 @@ use resonance_analysis::beats::{self, BeatTracker};
 use resonance_analysis::key::KeyDetector;
 use resonance_analysis::phrases::Phrases;
 use resonance_analysis::registry::ModelRegistry;
-use resonance_analysis::runtime::ModelSession;
+use resonance_analysis::runtime::{ExecutionTarget, ModelSession, SkippedTarget};
 use resonance_analysis::track::TrackAudio;
 use resonance_analysis::{Analyser, AnalysisError};
 use resonance_core::analysis::{AnalysisKey, AnalysisProvenance, AnalysisRun, AnalysisStatus};
@@ -22,8 +24,10 @@ use resonance_core::analysis_display::{
     tempo_drift_bpm, tuning_hint,
 };
 use resonance_core::analysis_order::{AnalysisFocus, AnalysisQueue};
+use resonance_core::analysis_pace::{MODEL_THREADS, analysis_workers, most_workers};
 use resonance_core::analysis_stage::{
-    AnalysisStage, AnalysisStep, PendingAnalysis, TrackAnalysisState, track_analysis_state,
+    AnalysisStage, AnalysisStep, AnalysisUpdate, PendingAnalysis, TrackAnalysisState,
+    track_analysis_state,
 };
 use resonance_core::bar_summary::SectionRole;
 use resonance_core::beat_grid::needs_grid_check;
@@ -44,6 +48,7 @@ use crate::command::{
     TrackAnalysis, TrackAnalysisProgress, TrackCueProposal,
 };
 use crate::error::ApiError;
+use crate::load_gauge::LoadGauge;
 use crate::{Api, LibraryCore};
 
 /// How often the library is told that analysed tracks changed while a job runs.
@@ -118,9 +123,29 @@ impl AnalysisReport {
     }
 }
 
-/// The analysers, loaded once for a pass over many tracks.
+/// How many tracks a pass analyses at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnalysisPace {
+    /// As many as the machine can spare, measured again as the pass runs.
+    Spare,
+    /// Exactly this many, so a measurement can compare counts.
+    Fixed(usize),
+}
+
+/// How often the machine is measured while a pass runs.
+const PACE_INTERVAL: Duration = Duration::from_secs(2);
+
+/// How long a worker waits before it looks again for room to work.
+const WORKER_WAIT: Duration = Duration::from_millis(100);
+
+/// The analysers, loaded once for a pass over many tracks. Each worker has its own beat-model
+/// session, opened when it first takes a track and kept for the next pass.
 pub struct LibraryAnalyser {
-    tracker: BeatTracker,
+    weights: PathBuf,
+    tensorrt_cache: PathBuf,
+    target: ExecutionTarget,
+    skipped: Vec<SkippedTarget>,
+    idle: Mutex<Vec<BeatTracker>>,
 }
 
 impl LibraryAnalyser {
@@ -130,182 +155,415 @@ impl LibraryAnalyser {
         let weights = registry
             .weights(beats::MODEL_ID)
             .map_err(LibraryAnalysisError::Model)?;
-        let session = ModelSession::open(&weights, &registry.tensorrt_cache())
+        let tensorrt_cache = registry.tensorrt_cache();
+        let session = ModelSession::open(&weights, &tensorrt_cache, MODEL_THREADS)
             .map_err(LibraryAnalysisError::Model)?;
         Ok(Self {
-            tracker: BeatTracker::new(session),
+            weights,
+            tensorrt_cache,
+            target: session.target(),
+            skipped: session.skipped().to_vec(),
+            idle: Mutex::new(vec![BeatTracker::new(session)]),
         })
     }
 
-    /// The beat model's session, to say where it runs.
-    pub fn beat_model(&self) -> &ModelSession {
-        self.tracker.session()
+    /// Where the beat model runs.
+    pub fn target(&self) -> ExecutionTarget {
+        self.target
+    }
+
+    /// The faster targets tried before it, and why each was passed over.
+    pub fn skipped(&self) -> &[SkippedTarget] {
+        &self.skipped
+    }
+
+    /// The most workers a pass at `pace` runs. On the GPU the model runs one track at a time
+    /// (ADR 0002).
+    fn most_workers(&self, pace: AnalysisPace) -> usize {
+        if self.target.uses_gpu() {
+            return 1;
+        }
+        match pace {
+            AnalysisPace::Fixed(count) => count.max(1),
+            AnalysisPace::Spare => {
+                most_workers(thread::available_parallelism().map_or(1, NonZeroUsize::get))
+            }
+        }
+    }
+
+    fn take_tracker(&self) -> Result<BeatTracker, LibraryAnalysisError> {
+        if let Some(tracker) = self
+            .idle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop()
+        {
+            return Ok(tracker);
+        }
+        ModelSession::open_on(
+            &self.weights,
+            self.target,
+            &self.tensorrt_cache,
+            MODEL_THREADS,
+        )
+        .map(BeatTracker::new)
+        .map_err(LibraryAnalysisError::Model)
+    }
+
+    fn give_back(&self, tracker: BeatTracker) {
+        self.idle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(tracker);
     }
 
     /// Analyses the primary file of every track, or only of `track_ids` when given. A recording
     /// is decoded once even when several tracks share it, and one every analyser has run on
     /// before with its current version and settings is skipped. `focus` says which go first and
-    /// is read again before each track. `progress` hears how many
-    /// candidates are done out of how many, and the track and stage reached as each stage
-    /// starts. `abort` stops between recordings, and an interrupt from `progress` between stages.
-    pub fn analyse_library(
-        &mut self,
+    /// is read again before each track. `pace` says how many tracks are analysed at once.
+    /// `progress` hears how many candidates are done out of how many, before each track is
+    /// taken, as each track reaches a stage, and as each is finished. `abort` stops before the
+    /// next track, and an interrupt from `progress` before the next track or stage.
+    pub fn analyse_library<F>(
+        &self,
         library: &Mutex<Database>,
         track_ids: Option<&[i64]>,
         focus: &Mutex<AnalysisFocus>,
         abort: &AtomicBool,
-        mut progress: impl FnMut(&AnalysisReport, u64, Option<AnalysisStep>) -> Result<(), JobInterrupt>,
-    ) -> Result<Result<AnalysisReport, JobInterrupt>, LibraryAnalysisError> {
+        pace: AnalysisPace,
+        progress: F,
+    ) -> Result<Result<AnalysisReport, JobInterrupt>, LibraryAnalysisError>
+    where
+        F: FnMut(&AnalysisReport, u64, AnalysisUpdate) -> Result<(), JobInterrupt> + Send,
+    {
         let candidates = lock(library).analysis_candidates(track_ids)?;
-        let total = candidates.len() as u64;
-        let keys = current_keys();
-        let mut report = AnalysisReport::default();
-        let mut seen: HashSet<ContentHash> = HashSet::new();
         let added: Vec<(i64, i64)> = candidates
             .iter()
             .map(|candidate| (candidate.track_id, candidate.added_ns))
             .collect();
-        let mut queue = AnalysisQueue::new(&added);
-        loop {
-            if abort.load(Ordering::Acquire) {
-                return Ok(Err(JobInterrupt::Cancelled));
+        let most = self.most_workers(pace).min(candidates.len().max(1));
+        let pass = Pass {
+            library,
+            focus,
+            abort,
+            candidates: &candidates,
+            total: candidates.len() as u64,
+            keys: current_keys(),
+            state: Mutex::new(PassState {
+                queue: AnalysisQueue::new(&added),
+                seen: HashSet::new(),
+                report: AnalysisReport::default(),
+                stop: None,
+                drained: false,
+            }),
+            progress: Mutex::new(progress),
+            allowed: AtomicUsize::new(match pace {
+                AnalysisPace::Fixed(count) => count.clamp(1, most),
+                AnalysisPace::Spare => 1,
+            }),
+            working: AtomicUsize::new(most),
+        };
+        thread::scope(|scope| {
+            for index in 0..most {
+                let pass = &pass;
+                scope.spawn(move || {
+                    if let Err(error) = self.work(pass, index) {
+                        pass.stop(Stop::Failed(error));
+                    }
+                    pass.working.fetch_sub(1, Ordering::AcqRel);
+                });
             }
-            if let Err(interrupt) = progress(&report, total, None) {
-                return Ok(Err(interrupt));
+            if pace == AnalysisPace::Spare && most > 1 {
+                pass.pace(most);
             }
-            // Taken after the wait above, which a paused job can spend hours in.
-            let next = queue.take(&focus.lock().unwrap_or_else(PoisonError::into_inner));
-            let Some(candidate) = next.map(|place| &candidates[place]) else {
-                return Ok(Ok(report));
-            };
-            let first_time = seen.insert(candidate.audio_hash);
-            if !first_time || all_cached(&lock(library), &candidate.audio_hash, &keys)? {
-                report.cached += 1;
-                // Analysed before its values were proposed, or shares a recording analysed
-                // earlier in this pass.
-                propose_analysed_tags(&mut lock(library), &[candidate.track_id])?;
+        });
+        let state = pass
+            .state
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        match state.stop {
+            Some(Stop::Failed(error)) => Err(error),
+            Some(Stop::Interrupted(interrupt)) => Ok(Err(interrupt)),
+            None => Ok(Ok(state.report)),
+        }
+    }
+
+    /// One worker: takes the next track while there is room for it, until the queue is empty or
+    /// the pass stops.
+    fn work<F>(&self, pass: &Pass<'_, F>, index: usize) -> Result<(), LibraryAnalysisError>
+    where
+        F: FnMut(&AnalysisReport, u64, AnalysisUpdate) -> Result<(), JobInterrupt> + Send,
+    {
+        let mut tracker = None;
+        let result = loop {
+            if pass.over() {
+                break Ok(());
+            }
+            if index >= pass.allowed.load(Ordering::Acquire) {
+                // A worker told to wait gives its session to the others.
+                if let Some(idle) = tracker.take() {
+                    self.give_back(idle);
+                }
+                thread::sleep(WORKER_WAIT);
                 continue;
             }
-            let mut stage_reached = |stage| {
-                let step = AnalysisStep {
-                    track_id: candidate.track_id,
-                    stage,
-                };
-                progress(&report, total, Some(step))
+            if pass.abort.load(Ordering::Acquire) {
+                pass.stop(Stop::Interrupted(JobInterrupt::Cancelled));
+                break Ok(());
+            }
+            if let Err(interrupt) = pass.report(AnalysisUpdate::Between) {
+                pass.stop(Stop::Interrupted(interrupt));
+                break Ok(());
+            }
+            let session = match tracker.as_mut() {
+                Some(session) => session,
+                None => match self.take_tracker() {
+                    Ok(opened) => tracker.insert(opened),
+                    // The first worker always has the session the analyser opened with, so a
+                    // later one that can't open its own leaves the work to the others.
+                    Err(_) if index > 0 => break Ok(()),
+                    Err(error) => break Err(error),
+                },
             };
-            match self.analyse_recording(library, candidate, &keys, &mut stage_reached)? {
-                Outcome::Analysed => report.analysed += 1,
-                Outcome::NoGrid => {
+            let Some((candidate, first_time)) = pass.take() else {
+                break Ok(());
+            };
+            if !first_time || all_cached(&lock(pass.library), &candidate.audio_hash, &pass.keys)? {
+                // Analysed before its values were proposed, or shares a recording analysed
+                // earlier in this pass.
+                propose_analysed_tags(&mut lock(pass.library), &[candidate.track_id])?;
+                pass.count(|report| report.cached += 1);
+                continue;
+            }
+            let track_id = candidate.track_id;
+            let outcome =
+                analyse_recording(session, pass.library, candidate, &pass.keys, &mut |stage| {
+                    pass.report(AnalysisUpdate::Reached(AnalysisStep { track_id, stage }))
+                });
+            let finished = pass.report(AnalysisUpdate::Finished { track_id });
+            match outcome {
+                Ok(Outcome::Analysed) => pass.count(|report| report.analysed += 1),
+                Ok(Outcome::NoGrid) => pass.count(|report| {
                     report.analysed += 1;
                     report.no_grid += 1;
+                }),
+                Ok(Outcome::Unreadable) => pass.count(|report| report.unreadable += 1),
+                Ok(Outcome::Interrupted(interrupt)) => {
+                    pass.stop(Stop::Interrupted(interrupt));
+                    break Ok(());
                 }
-                Outcome::Unreadable => report.unreadable += 1,
-                Outcome::Interrupted(interrupt) => return Ok(Err(interrupt)),
+                Err(error) => break Err(error),
             }
+            if let Err(interrupt) = finished {
+                pass.stop(Stop::Interrupted(interrupt));
+                break Ok(());
+            }
+        };
+        if let Some(idle) = tracker {
+            self.give_back(idle);
+        }
+        result
+    }
+}
+
+/// Why a pass stopped before its queue was empty.
+enum Stop {
+    Interrupted(JobInterrupt),
+    Failed(LibraryAnalysisError),
+}
+
+struct PassState {
+    queue: AnalysisQueue,
+    seen: HashSet<ContentHash>,
+    report: AnalysisReport,
+    stop: Option<Stop>,
+    /// The queue ran out, so workers waiting for room can go.
+    drained: bool,
+}
+
+/// What the workers of one pass share.
+struct Pass<'a, F> {
+    library: &'a Mutex<Database>,
+    focus: &'a Mutex<AnalysisFocus>,
+    abort: &'a AtomicBool,
+    candidates: &'a [AnalysisCandidate],
+    total: u64,
+    keys: [AnalysisKey; 4],
+    state: Mutex<PassState>,
+    progress: Mutex<F>,
+    /// How many workers may take a track now.
+    allowed: AtomicUsize,
+    /// Workers that have not finished.
+    working: AtomicUsize,
+}
+
+impl<F> Pass<'_, F>
+where
+    F: FnMut(&AnalysisReport, u64, AnalysisUpdate) -> Result<(), JobInterrupt> + Send,
+{
+    fn state(&self) -> std::sync::MutexGuard<'_, PassState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The pass stopped, or there is nothing left to take.
+    fn over(&self) -> bool {
+        let state = self.state();
+        state.stop.is_some() || state.drained
+    }
+
+    /// The first reason to stop wins.
+    fn stop(&self, stop: Stop) {
+        let mut state = self.state();
+        if state.stop.is_none() {
+            state.stop = Some(stop);
         }
     }
 
-    /// Decodes one file, reads its spectrum once, and runs beats, key, bar features and phrases
-    /// on it in that order, each using what the one before found. The library is locked only to store results.
-    fn analyse_recording(
-        &mut self,
-        library: &Mutex<Database>,
-        candidate: &AnalysisCandidate,
-        keys: &[AnalysisKey; 4],
-        stage_reached: &mut dyn FnMut(AnalysisStage) -> Result<(), JobInterrupt>,
-    ) -> Result<Outcome, LibraryAnalysisError> {
-        let [beat_key, key_key, bars_key, phrases_key] = keys;
-        let hash = &candidate.audio_hash;
-        let path = full_asset_path(&candidate.source_folder, &candidate.path);
-        macro_rules! reach {
-            ($stage:expr) => {
-                if let Err(interrupt) = stage_reached($stage) {
-                    return Ok(Outcome::Interrupted(interrupt));
-                }
-            };
-        }
-        reach!(AnalysisStage::Decoding);
-        // A file that cannot be decoded now may be fixed or replaced, so nothing is recorded
-        // and the next pass tries it again.
-        let Ok(decoded) = decode_file(&path) else {
-            return Ok(Outcome::Unreadable);
+    fn count(&self, change: impl FnOnce(&mut AnalysisReport)) {
+        change(&mut self.state().report);
+    }
+
+    /// The next track, and whether its recording is new to this pass.
+    fn take(&self) -> Option<(&AnalysisCandidate, bool)> {
+        let mut state = self.state();
+        // The focus is read now, since a paused job can wait hours before taking a track.
+        let Some(place) = state
+            .queue
+            .take(&self.focus.lock().unwrap_or_else(PoisonError::into_inner))
+        else {
+            state.drained = true;
+            return None;
         };
-        let (samples, rate, channels) = (&decoded.samples, decoded.sample_rate, decoded.channels);
+        let candidate = &self.candidates[place];
+        let first_time = state.seen.insert(candidate.audio_hash);
+        Some((candidate, first_time))
+    }
 
-        reach!(AnalysisStage::Beats);
-        let audio = TrackAudio::from_interleaved(samples, rate, channels)
-            .map_err(LibraryAnalysisError::Model)?;
-        let estimate = self
-            .tracker
-            .track(audio.beats())
-            .map_err(LibraryAnalysisError::Model)?;
-        let Some(estimate) = estimate else {
-            let mut db = lock(library);
-            for key in keys {
-                db.record_analysis_run(hash, &run(key, AnalysisStatus::Failed, None))?;
-            }
-            return Ok(Outcome::NoGrid);
+    /// Workers report one at a time. A paused job holds them all here.
+    fn report(&self, update: AnalysisUpdate) -> Result<(), JobInterrupt> {
+        let report = self.state().report;
+        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        progress(&report, self.total, update)
+    }
+
+    /// Measures the machine every few seconds and sets how many workers may run, until every
+    /// worker has finished.
+    fn pace(&self, most: usize) {
+        let Some(mut gauge) = LoadGauge::new() else {
+            return;
         };
-        let grid = &estimate.grid;
-        lock(library).store_beat_grid_auto(hash, grid, estimate.confidence)?;
-        lock(library).record_analysis_run(
-            hash,
-            &run(beat_key, AnalysisStatus::Done, Some(estimate.confidence)),
-        )?;
-
-        let bar_starts: Vec<f64> = (0..)
-            .map_while(|bar| {
-                grid.bar_start_s(bar)
-                    .filter(|start| *start <= decoded_seconds(&decoded))
-            })
-            .collect();
-        reach!(AnalysisStage::Key);
-        // A key that cannot be read leaves the bars untuned, which is how they were measured
-        // before tuning was known.
-        let key = KeyDetector.detect(audio.key(), &bar_starts);
-        {
-            let mut db = lock(library);
-            match &key {
-                Some(found) => {
-                    db.store_key_auto(hash, &found.reading)?;
-                    db.record_analysis_run(
-                        hash,
-                        &run(
-                            key_key,
-                            AnalysisStatus::Done,
-                            Some(found.reading.confidence),
-                        ),
-                    )?;
-                }
-                None => {
-                    db.record_analysis_run(hash, &run(key_key, AnalysisStatus::Failed, None))?
-                }
+        let mut measured = Instant::now();
+        while self.working.load(Ordering::Acquire) > 0 {
+            thread::sleep(WORKER_WAIT);
+            if measured.elapsed() < PACE_INTERVAL {
+                continue;
             }
+            measured = Instant::now();
+            let current = self.allowed.load(Ordering::Acquire);
+            let next = analysis_workers(current, gauge.read()).min(most);
+            self.allowed.store(next, Ordering::Release);
         }
-        let tuning_cents = key.map_or(0.0, |found| f64::from(found.reading.tuning_cents));
+    }
+}
 
-        reach!(AnalysisStage::BarFeatures);
-        let bars = BarFeatures.analyse(&audio.into_bars(tuning_cents), grid);
-        {
-            let mut db = lock(library);
-            db.store_bar_features_auto(hash, &bars.bars)?;
-            db.store_energy_auto(hash, &bars.profile, estimate.confidence)?;
-            db.record_analysis_run(
-                hash,
-                &run(bars_key, AnalysisStatus::Done, Some(estimate.confidence)),
-            )?;
-        }
+/// Decodes one file, reads its spectrum once, and runs beats, key, bar features and phrases on
+/// it in that order, each using what the one before found. The library is locked only to store
+/// results.
+fn analyse_recording(
+    tracker: &mut BeatTracker,
+    library: &Mutex<Database>,
+    candidate: &AnalysisCandidate,
+    keys: &[AnalysisKey; 4],
+    stage_reached: &mut dyn FnMut(AnalysisStage) -> Result<(), JobInterrupt>,
+) -> Result<Outcome, LibraryAnalysisError> {
+    let [beat_key, key_key, bars_key, phrases_key] = keys;
+    let hash = &candidate.audio_hash;
+    let path = full_asset_path(&candidate.source_folder, &candidate.path);
+    macro_rules! reach {
+        ($stage:expr) => {
+            if let Err(interrupt) = stage_reached($stage) {
+                return Ok(Outcome::Interrupted(interrupt));
+            }
+        };
+    }
+    reach!(AnalysisStage::Decoding);
+    // A file that cannot be decoded now may be fixed or replaced, so nothing is recorded
+    // and the next pass tries it again.
+    let Ok(decoded) = decode_file(&path) else {
+        return Ok(Outcome::Unreadable);
+    };
+    let (samples, rate, channels) = (&decoded.samples, decoded.sample_rate, decoded.channels);
 
-        reach!(AnalysisStage::Phrases);
-        let phrases = Phrases.analyse(&bars, samples, rate, channels);
-        let confidence = mean_confidence(&phrases.phrases);
+    reach!(AnalysisStage::Beats);
+    let audio = TrackAudio::from_interleaved(samples, rate, channels)
+        .map_err(LibraryAnalysisError::Model)?;
+    let estimate = tracker
+        .track(audio.beats())
+        .map_err(LibraryAnalysisError::Model)?;
+    let Some(estimate) = estimate else {
         let mut db = lock(library);
-        db.store_phrases_auto(hash, &phrases)?;
-        db.record_analysis_run(hash, &run(phrases_key, AnalysisStatus::Done, confidence))?;
-        let tracks = db.tracks_of_recording(hash)?;
-        propose_analysed_tags(&mut db, &tracks)?;
-        Ok(Outcome::Analysed)
+        for key in keys {
+            db.record_analysis_run(hash, &run(key, AnalysisStatus::Failed, None))?;
+        }
+        return Ok(Outcome::NoGrid);
+    };
+    let grid = &estimate.grid;
+    lock(library).store_beat_grid_auto(hash, grid, estimate.confidence)?;
+    lock(library).record_analysis_run(
+        hash,
+        &run(beat_key, AnalysisStatus::Done, Some(estimate.confidence)),
+    )?;
+
+    let bar_starts: Vec<f64> = (0..)
+        .map_while(|bar| {
+            grid.bar_start_s(bar)
+                .filter(|start| *start <= decoded_seconds(&decoded))
+        })
+        .collect();
+    reach!(AnalysisStage::Key);
+    // A key that cannot be read leaves the bars untuned, which is how they were measured
+    // before tuning was known.
+    let key = KeyDetector.detect(audio.key(), &bar_starts);
+    {
+        let mut db = lock(library);
+        match &key {
+            Some(found) => {
+                db.store_key_auto(hash, &found.reading)?;
+                db.record_analysis_run(
+                    hash,
+                    &run(
+                        key_key,
+                        AnalysisStatus::Done,
+                        Some(found.reading.confidence),
+                    ),
+                )?;
+            }
+            None => db.record_analysis_run(hash, &run(key_key, AnalysisStatus::Failed, None))?,
+        }
     }
+    let tuning_cents = key.map_or(0.0, |found| f64::from(found.reading.tuning_cents));
+
+    reach!(AnalysisStage::BarFeatures);
+    let bars = BarFeatures.analyse(&audio.into_bars(tuning_cents), grid);
+    {
+        let mut db = lock(library);
+        db.store_bar_features_auto(hash, &bars.bars)?;
+        db.store_energy_auto(hash, &bars.profile, estimate.confidence)?;
+        db.record_analysis_run(
+            hash,
+            &run(bars_key, AnalysisStatus::Done, Some(estimate.confidence)),
+        )?;
+    }
+
+    reach!(AnalysisStage::Phrases);
+    let phrases = Phrases.analyse(&bars, samples, rate, channels);
+    let confidence = mean_confidence(&phrases.phrases);
+    let mut db = lock(library);
+    db.store_phrases_auto(hash, &phrases)?;
+    db.record_analysis_run(hash, &run(phrases_key, AnalysisStatus::Done, confidence))?;
+    let tracks = db.tracks_of_recording(hash)?;
+    propose_analysed_tags(&mut db, &tracks)?;
+    Ok(Outcome::Analysed)
 }
 
 enum Outcome {
@@ -372,7 +630,7 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
             "Analysis needs the app's data folder to keep its beat model in.".to_owned(),
         );
     };
-    let mut analyser = match LibraryAnalyser::open(&data_folder) {
+    let analyser = match LibraryAnalyser::open(&data_folder) {
         Ok(analyser) => analyser,
         Err(error) => return JobOutcome::Failed(error.to_string()),
     };
@@ -385,9 +643,10 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
         track_ids,
         &core.analysis_focus,
         exec.abort_flag(),
-        |report, total, step| {
+        AnalysisPace::Spare,
+        |report, total, update| {
             let _ = exec.report_progress(report.done(), Some(total));
-            if core.set_analysis_step(job_id, step) {
+            if core.note_analysis_update(job_id, update) {
                 exec.push_progress();
             }
             if report.analysed > last_analysed
@@ -400,7 +659,7 @@ pub(crate) fn execute_analyse_job(exec: &JobExecution<'_>, core: &LibraryCore) -
             exec.wait_if_paused()
         },
     );
-    core.set_analysis_step(job_id, None);
+    core.clear_analysis_steps(job_id);
     match result {
         Ok(Ok(report)) => {
             if report.analysed > last_analysed {
@@ -481,11 +740,16 @@ impl Api {
             .filter(|job| job.kind == JOB_KIND_ANALYSE_LIBRARY)
             .filter_map(|job| Some((job.id, serde_json::from_str(&job.payload_json).ok()?)))
             .collect();
+        let steps: Vec<Vec<AnalysisStep>> = payloads
+            .iter()
+            .map(|(job_id, _)| self.core.analysis_steps(*job_id))
+            .collect();
         let pending: Vec<PendingAnalysis<'_>> = payloads
             .iter()
-            .map(|(job_id, payload)| PendingAnalysis {
+            .zip(&steps)
+            .map(|((_, payload), steps)| PendingAnalysis {
                 track_ids: &payload.track_ids,
-                step: self.core.analysis_step(*job_id),
+                steps,
             })
             .collect();
         analysis.progress =
@@ -699,25 +963,52 @@ fn kind_name(kind: CueProposalKind) -> CueProposalKindName {
 }
 
 impl LibraryCore {
-    /// Records where an analysis job is, or that it is between tracks. True when that changed.
-    pub(crate) fn set_analysis_step(&self, job_id: i64, step: Option<AnalysisStep>) -> bool {
-        let mut steps = self
+    /// Records the stage a track of an analysis job reached, or that it is finished. True when
+    /// that changed what the job is doing.
+    pub(crate) fn note_analysis_update(&self, job_id: i64, update: AnalysisUpdate) -> bool {
+        let mut all = self
             .analysis_steps
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let previous = match step {
-            Some(step) => steps.insert(job_id, step),
-            None => steps.remove(&job_id),
-        };
-        previous != step
+        let steps = all.entry(job_id).or_default();
+        match update {
+            AnalysisUpdate::Between => false,
+            AnalysisUpdate::Reached(step) => {
+                match steps.iter_mut().find(|held| held.track_id == step.track_id) {
+                    Some(held) if *held == step => false,
+                    Some(held) => {
+                        *held = step;
+                        true
+                    }
+                    None => {
+                        steps.push(step);
+                        true
+                    }
+                }
+            }
+            AnalysisUpdate::Finished { track_id } => {
+                let before = steps.len();
+                steps.retain(|held| held.track_id != track_id);
+                steps.len() != before
+            }
+        }
     }
 
-    pub(crate) fn analysis_step(&self, job_id: i64) -> Option<AnalysisStep> {
+    pub(crate) fn clear_analysis_steps(&self, job_id: i64) {
+        self.analysis_steps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&job_id);
+    }
+
+    /// The tracks an analysis job is on, the one it took first leading.
+    pub(crate) fn analysis_steps(&self, job_id: i64) -> Vec<AnalysisStep> {
         self.analysis_steps
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&job_id)
-            .copied()
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(crate) fn data_folder(&self) -> Option<PathBuf> {

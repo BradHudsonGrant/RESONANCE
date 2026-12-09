@@ -3857,6 +3857,7 @@ dependencies = [
  "resonance-library",
  "serde",
  "serde_json",
+ "sysinfo",
  "tokio",
  "tokio-tungstenite",
  "ts-rs",

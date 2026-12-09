@@ -101,7 +101,7 @@ const EXPECTED: [f32; 5] = [0.0, 4.0, 0.0, 9.0, 0.0];
 fn a_small_graph_runs_on_the_cpu() {
     let (weights, cache) = written_model("runtime_cpu");
     let mut session =
-        ModelSession::open_on(&weights, ExecutionTarget::Cpu, &cache).expect("session opens");
+        ModelSession::open_on(&weights, ExecutionTarget::Cpu, &cache, 2).expect("session opens");
     assert_eq!(session.target(), ExecutionTarget::Cpu);
     let outputs = session.run("x", input()).expect("inference runs");
     assert_eq!(outputs.len(), 1);
@@ -112,7 +112,7 @@ fn a_small_graph_runs_on_the_cpu() {
 #[test]
 fn the_preferred_targets_fall_back_until_one_opens_and_agree_with_the_cpu() {
     let (weights, cache) = written_model("runtime_preferred");
-    let mut session = ModelSession::open(&weights, &cache).expect("a target opens");
+    let mut session = ModelSession::open(&weights, &cache, 2).expect("a target opens");
     println!("opened on {}", session.target().name());
     let outputs = session.run("x", input()).expect("inference runs");
     assert_eq!(outputs[0].data, EXPECTED);
