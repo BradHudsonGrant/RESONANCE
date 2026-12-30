@@ -248,8 +248,8 @@ mod tests {
         let payload = json!({
             "results": [{
                 "wrapperType": "track",
-                "trackId": 1440857789u64,
-                "collectionId": 1440857781u64,
+                "trackId": 1000000789u64,
+                "collectionId": 1000000781u64,
                 "artistName": "Some Artist",
                 "trackName": "Night Drive (Extended Mix)",
                 "collectionName": "Night Drive - Single",
@@ -257,7 +257,7 @@ mod tests {
                 "releaseDate": "2022-04-01T07:00:00Z",
                 "trackTimeMillis": 412340u64,
                 "trackNumber": 1,
-                "trackViewUrl": "https://music.apple.com/gb/album/night-drive/1440857781?i=1440857789",
+                "trackViewUrl": "https://music.apple.com/gb/album/night-drive/1000000781?i=1000000789",
                 "previewUrl": "https://audio-ssl.itunes.apple.com/preview.m4a",
                 "artworkUrl100": "https://is1-ssl.mzstatic.com/image/100x100bb.jpg"
             }]

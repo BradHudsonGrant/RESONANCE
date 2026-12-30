@@ -188,7 +188,7 @@ Every column that a track can lack also has "is missing" and "is present", so "N
 - The column chooser opened by right-clicking a header starts with "Filter by Genre…", which opens the drawer with a new Genre condition.
 - Right-clicking a cell opens the row menu with the two filters its value suggests first, "Only tracks from this label" and "Hide this label", or "Only tracks without a label" when the cell is empty.
 - The filter drawer lists the active conditions, each as a field, a condition and a value, and "Add a condition" and "Add an any-of group" under them. The drawer applies each condition as soon as it is complete.
-- The command bar takes `/` filters: `/missing genre`, `/has artwork`, `/bitrate < 320`, `/bpm 125-132`, `/format flac`, `/year >= 2020`, `/label is Anjunadeep`, `/genre not techno`. The list under the field names the filter the text makes before Enter applies it.
+- The command bar takes `/` filters: `/missing genre`, `/has artwork`, `/bitrate < 320`, `/bpm 125-132`, `/format flac`, `/year >= 2020`, `/label is Amberdeep`, `/genre not techno`. The list under the field names the filter the text makes before Enter applies it.
 
 Every filter added counts once in the library database, for recommendations. Nothing leaves the machine.
 

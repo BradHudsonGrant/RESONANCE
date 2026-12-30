@@ -17,7 +17,7 @@ use crate::command::{BeatGridEdit, ShownBeatGrid, TrackBeatGrid};
 use crate::error::ApiError;
 use crate::mix_frame;
 
-fn track_row(library: &Database, track_id: i64) -> Result<TrackRow, ApiError> {
+pub(crate) fn track_row(library: &Database, track_id: i64) -> Result<TrackRow, ApiError> {
     library
         .track_by_id(track_id)
         .map_err(ApiError::library_unreadable)?
@@ -25,7 +25,7 @@ fn track_row(library: &Database, track_id: i64) -> Result<TrackRow, ApiError> {
 }
 
 /// How the track's file lines up with track time.
-struct Timeline {
+pub(crate) struct Timeline {
     alignment: AssetAlignment,
     rate: u32,
     /// The file's length, in its own seconds.
@@ -33,7 +33,7 @@ struct Timeline {
 }
 
 impl Timeline {
-    fn of(library: &Database, track_id: i64, row: &TrackRow) -> Result<Self, ApiError> {
+    pub(crate) fn of(library: &Database, track_id: i64, row: &TrackRow) -> Result<Self, ApiError> {
         let alignment = library
             .track_identity(track_id)
             .map_err(ApiError::library_unreadable)?
@@ -50,15 +50,15 @@ impl Timeline {
         })
     }
 
-    fn to_file(&self, track_s: f64) -> f64 {
+    pub(crate) fn to_file(&self, track_s: f64) -> f64 {
         self.alignment.track_to_asset_seconds(track_s, self.rate)
     }
 
-    fn to_track(&self, file_s: f64) -> f64 {
+    pub(crate) fn to_track(&self, file_s: f64) -> f64 {
         self.alignment.asset_to_track_seconds(file_s, self.rate)
     }
 
-    fn file_beats(&self, grid: &BeatGrid) -> Vec<f64> {
+    pub(crate) fn file_beats(&self, grid: &BeatGrid) -> Vec<f64> {
         grid.beats_s
             .iter()
             .map(|beat| self.to_file(*beat))

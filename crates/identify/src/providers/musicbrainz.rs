@@ -549,7 +549,7 @@ mod tests {
 
     #[test]
     fn only_mbids_are_followed() {
-        assert!(is_mbid("b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d"));
+        assert!(is_mbid("00000000-0000-4000-8000-000000000001"));
         assert!(!is_mbid("../../release?x=1"));
     }
 

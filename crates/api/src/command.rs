@@ -286,6 +286,35 @@ pub enum Request {
     },
     /// The audio device and what each deck holds. Positions and meters come as binary frames.
     MixStatus,
+    /// Puts a library track on a deck with its grid, cues and level, stopped at its first cue.
+    MixLoadTrack {
+        deck: MixDeck,
+        #[ts(type = "number")]
+        track_id: i64,
+    },
+    /// Does one thing to a deck or its channel. Where the controls stand comes back in the
+    /// telemetry frames, whichever input moved them.
+    DeckAct {
+        deck: MixDeck,
+        action: DeckActionCall,
+    },
+    /// Moves one of the mixer's shared controls.
+    MixerAct {
+        action: MixerActionCall,
+    },
+    /// Marks a pad's hot cue on a loaded track, in seconds of its file.
+    SetHotCue {
+        deck: MixDeck,
+        pad: u8,
+        at_s: f64,
+    },
+    ClearHotCue {
+        deck: MixDeck,
+        pad: u8,
+    },
+    /// Records the master to a new WAV file in the recordings folder.
+    StartRecording,
+    StopRecording,
     /// Loads a library track onto the single-track preview channel and plays from `start_ms`.
     PreviewLoadAndPlay {
         #[ts(type = "number")]
@@ -754,6 +783,13 @@ pub enum Response {
     MixLoad(MixState),
     MixPlay(MixState),
     MixStatus(MixState),
+    MixLoadTrack(MixState),
+    DeckAct(()),
+    MixerAct(()),
+    SetHotCue(MixState),
+    ClearHotCue(MixState),
+    StartRecording(MixState),
+    StopRecording(MixState),
     PreviewLoadAndPlay(PreviewState),
     PreviewTogglePlay(PreviewState),
     PreviewPause(PreviewState),
@@ -2421,6 +2457,174 @@ pub struct MixState {
     /// Missing until the first load opens the device.
     pub device: Option<MixDevice>,
     pub decks: Vec<MixDeckState>,
+    pub recording: Option<RecordingState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct RecordingState {
+    pub path: String,
+    pub seconds: f64,
+}
+
+/// Something done to a deck. Positions are in seconds of the file and lengths in beats.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DeckActionCall {
+    Play {
+        on: bool,
+    },
+    TogglePlay,
+    CuePress,
+    CueRelease,
+    Seek {
+        to_s: f64,
+    },
+    HotCue {
+        at_s: f64,
+    },
+    BeatJump {
+        beats: f64,
+    },
+    /// Speed against the track's own tempo, 1 for as recorded.
+    Tempo {
+        ratio: f64,
+    },
+    Nudge {
+        share: f64,
+    },
+    Keylock {
+        on: bool,
+    },
+    Sync {
+        on: bool,
+    },
+    LoopBeats {
+        beats: f64,
+    },
+    LoopIn,
+    LoopOut,
+    LoopScale {
+        by: f64,
+    },
+    LoopToggle,
+    Slip {
+        on: bool,
+    },
+    Touch {
+        on: bool,
+    },
+    Drag {
+        by_s: f64,
+    },
+    Trim {
+        db: f64,
+    },
+    /// 0 for a kill, 0.5 for flat, 1 for a full boost.
+    Eq {
+        band: EqBandName,
+        position: f64,
+    },
+    /// -1 for a closed low-pass, 0 for open, 1 for a closed high-pass.
+    Filter {
+        position: f64,
+    },
+    Fader {
+        position: f64,
+    },
+    Echo {
+        send: f64,
+    },
+    EchoBeats {
+        beats: f64,
+    },
+    Phones {
+        on: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum EqBandName {
+    Low,
+    Mid,
+    High,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum MixerActionCall {
+    /// -1 for deck A alone, 1 for deck B alone.
+    Crossfader {
+        position: f64,
+    },
+    /// A cut for scratching in place of an even blend.
+    CrossfaderCut {
+        on: bool,
+    },
+    Master {
+        db: f64,
+    },
+    PhonesLevel {
+        db: f64,
+    },
+    /// 0 for the cued decks alone, 1 for the master alone.
+    PhonesBlend {
+        blend: f64,
+    },
+    PhonesSplit {
+        on: bool,
+    },
+    Quantise {
+        on: bool,
+    },
+}
+
+/// What a deck knows about a library track on it. Times are in seconds of its file.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct MixTrack {
+    #[ts(type = "number")]
+    pub track_id: i64,
+    pub title: String,
+    pub artist: Option<String>,
+    pub artwork: Option<String>,
+    pub bpm: Option<f64>,
+    pub key: Option<TrackKey>,
+    pub beats_s: Vec<f64>,
+    pub first_downbeat: u32,
+    /// The beats are a guess the analyser is not sure of.
+    pub grid_needs_check: bool,
+    pub phrases: Vec<MixPhrase>,
+    pub cues: Vec<MixCue>,
+    /// The energy of each bar, 0 to 255, from the first downbeat.
+    pub energy: Vec<u8>,
+    pub trim_db: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct MixPhrase {
+    pub role: PhraseRoleName,
+    pub label: String,
+    pub start_s: f64,
+    pub end_s: f64,
+}
+
+/// A point to jump to. One on a pad has the pad's number, from 1 to 8.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct MixCue {
+    pub pad: Option<u8>,
+    pub label: String,
+    pub position_s: f64,
+    /// Where a loop ends.
+    pub end_s: Option<f64>,
+    /// Found by analysis and not set by hand.
+    pub proposed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -2444,6 +2648,8 @@ pub struct MixDeckState {
     pub path: Option<String>,
     pub duration_seconds: f64,
     pub playing: bool,
+    /// Missing for an empty deck and for a file loaded from outside the library.
+    pub track: Option<MixTrack>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

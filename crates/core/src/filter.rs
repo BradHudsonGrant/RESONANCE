@@ -1341,8 +1341,8 @@ mod tests {
             )
         );
         assert_eq!(
-            parsed("/label is Anjunadeep"),
-            filter(LibraryColumn::Label, Condition::Is("Anjunadeep".into()))
+            parsed("/label is Amberdeep"),
+            filter(LibraryColumn::Label, Condition::Is("Amberdeep".into()))
         );
         assert_eq!(
             parsed("/genre not Techno"),

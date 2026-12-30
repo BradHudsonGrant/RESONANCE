@@ -34,6 +34,7 @@ export class MixProbe {
     lateCallbacks: 0,
     starvedCallbacks: 0,
     streamErrors: 0,
+    unrecordedFrames: 0,
   };
   longestCallbackNs = 0;
   fewestCallbackFrames = Infinity;

@@ -101,7 +101,7 @@ mod tests {
             "author_name": "Some Artist - Topic",
             "thumbnail_url": "https://i.ytimg.com/vi/abc/hqdefault.jpg"
         });
-        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
+        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=aB3dE6gH9jK").unwrap();
         assert_eq!(candidate.artist.as_deref(), Some("Some Artist"));
         assert_eq!(candidate.title.as_deref(), Some("Night Drive"));
         assert_eq!(candidate.mix.as_deref(), Some("Club Mix"));
@@ -114,7 +114,7 @@ mod tests {
             "title": "PREMIERE: Some Artist - Night Cut (Dub) [CAT008]",
             "author_name": "Promo Channel"
         });
-        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
+        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=aB3dE6gH9jK").unwrap();
         assert_eq!(candidate.artist.as_deref(), Some("Some Artist"));
         assert_eq!(candidate.title.as_deref(), Some("Night Cut"));
         assert_eq!(candidate.mix.as_deref(), Some("Dub"));
@@ -128,7 +128,7 @@ mod tests {
             "title": "Night Drive - Extended Mix",
             "author_name": "Some Artist - Topic"
         });
-        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
+        let candidate = parse_oembed(&data, "https://www.youtube.com/watch?v=aB3dE6gH9jK").unwrap();
         assert_eq!(candidate.artist.as_deref(), Some("Some Artist"));
         assert_eq!(candidate.title.as_deref(), Some("Night Drive"));
         assert_eq!(candidate.mix.as_deref(), Some("Extended Mix"));

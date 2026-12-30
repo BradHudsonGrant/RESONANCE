@@ -5,7 +5,7 @@
 //! Numbers are little-endian. The page reads these frames in `ui/src/lib/mix/frames.ts`, which
 //! has to match the offsets here.
 //!
-//! A telemetry frame is 144 bytes:
+//! A telemetry frame is 368 bytes:
 //!
 //! | Offset | Type | Field |
 //! | --- | --- | --- |
@@ -23,9 +23,11 @@
 //! | 44 | u32 | late callbacks |
 //! | 48 | u32 | starved callbacks |
 //! | 52 | u32 | stream errors |
-//! | 56 | 32 bytes | deck A |
-//! | 88 | 32 bytes | deck B |
-//! | 120 | 24 bytes | preview channel |
+//! | 56 | u32 | frames left out of a recording |
+//! | 64 | 120 bytes | deck A |
+//! | 184 | 120 bytes | deck B |
+//! | 304 | 24 bytes | preview channel |
+//! | 328 | 40 bytes | mixer |
 //!
 //! Counts are totals since the device opened, wrapping at 2^32. Each deck is:
 //!
@@ -36,7 +38,35 @@
 //! | 16 | f32 | left meter, 0 to 1 |
 //! | 20 | f32 | right meter, 0 to 1 |
 //! | 24 | u32 | generation, 0 for an empty deck |
-//! | 28 | u8 | 1 while playing |
+//! | 28 | u8 | 1 playing, 2 keylock, 4 sync, 8 in the headphones |
+//! | 32 | f64 | seconds of track played a second, 0 while stopped |
+//! | 40 | f64 | the deck's speed against the track's own tempo |
+//! | 48 | f64 | beats from the start of the grid, NaN without one |
+//! | 56 | f64 | the cue point, in seconds |
+//! | 64 | f64 | start of the running loop, NaN without one |
+//! | 72 | f64 | end of the running loop, NaN without one |
+//! | 80 | f32 | trim in dB |
+//! | 84 | 3 f32 | EQ knobs, low, mid and high, 0 to 1 |
+//! | 96 | f32 | filter knob, -1 to 1 |
+//! | 100 | f32 | fader, 0 to 1 |
+//! | 104 | f32 | echo send, 0 to 1 |
+//! | 108 | f32 | echo length in beats |
+//! | 112 | f32 | gain from the fader and crossfader to the master |
+//! | 116 | f32 | how much of the track is decoded, 0 to 1 |
+//!
+//! The mixer is:
+//!
+//! | Offset | Type | Field |
+//! | --- | --- | --- |
+//! | 0 | f32 | master left meter, 0 to 1 |
+//! | 4 | f32 | master right meter, 0 to 1 |
+//! | 8 | f32 | how far the limiter turned the master down, in dB |
+//! | 12 | f32 | seconds recorded, NaN when not recording |
+//! | 16 | f32 | crossfader, -1 to 1 |
+//! | 20 | f32 | master level in dB |
+//! | 24 | f32 | headphone level in dB |
+//! | 28 | f32 | headphone blend, 0 to 1 |
+//! | 32 | u8 | 1 crossfader cut, 2 split headphones, 4 quantise |
 //!
 //! The preview channel is 24 bytes:
 //!
@@ -58,15 +88,18 @@
 //! | 8 | u32 | bins per second |
 //! | 12 | u32 | bins |
 
+use resonance_core::deck::{ChannelState, MixerState};
+use resonance_core::mixer::CrossfaderCurve;
 use resonance_core::waveform::{BIN_BYTES, BINS_PER_SECOND, Waveform};
-use resonance_engine::{DeckId, DeckTelemetry, PreviewTelemetry, Telemetry};
+use resonance_engine::{DeckId, DeckTelemetry, MasterTelemetry, PreviewTelemetry, Telemetry};
 
 pub const TELEMETRY: u8 = 1;
 pub const WAVEFORM: u8 = 2;
-pub const TELEMETRY_LENGTH: usize = 144;
-const DECKS_AT: usize = 56;
-const DECK_LENGTH: usize = 32;
-const PREVIEW_AT: usize = 120;
+pub const TELEMETRY_LENGTH: usize = 368;
+const DECKS_AT: usize = 64;
+const DECK_LENGTH: usize = 120;
+const PREVIEW_AT: usize = 304;
+const MIXER_AT: usize = 328;
 const WAVEFORM_HEADER_LENGTH: usize = 16;
 
 struct Writer {
@@ -105,13 +138,26 @@ impl Writer {
         self
     }
 
+    /// A knob's position or a level, which the page needs no more than 32 bits of.
+    fn level(&mut self, value: f64) -> &mut Self {
+        self.f32(value as f32)
+    }
+
+    fn flags(&mut self, flags: &[bool]) -> &mut Self {
+        self.u8(flags
+            .iter()
+            .enumerate()
+            .map(|(bit, on)| u8::from(*on) << bit)
+            .sum())
+    }
+
     fn pad_to(&mut self, length: usize) -> &mut Self {
         self.bytes.resize(length, 0);
         self
     }
 }
 
-pub fn telemetry(telemetry: &Telemetry) -> Vec<u8> {
+pub fn telemetry(telemetry: &Telemetry, mixer: &MixerState) -> Vec<u8> {
     let engine = &telemetry.engine;
     let mut frame = Writer::new(TELEMETRY, TELEMETRY_LENGTH);
     frame
@@ -127,13 +173,16 @@ pub fn telemetry(telemetry: &Telemetry) -> Vec<u8> {
         .count(engine.missing_frames)
         .count(engine.late_callbacks)
         .count(engine.starved_callbacks)
-        .count(engine.stream_errors);
+        .count(engine.stream_errors)
+        .count(engine.unrecorded_frames);
     for (index, deck) in telemetry.decks.iter().enumerate() {
         frame.pad_to(DECKS_AT + index * DECK_LENGTH);
-        write_deck(&mut frame, deck);
+        write_deck(&mut frame, deck, &mixer.channels[index]);
     }
     frame.pad_to(PREVIEW_AT);
     write_preview(&mut frame, &telemetry.preview);
+    frame.pad_to(MIXER_AT);
+    write_mixer(&mut frame, &telemetry.master, mixer);
     frame.pad_to(TELEMETRY_LENGTH);
     frame.bytes
 }
@@ -146,14 +195,50 @@ fn write_preview(frame: &mut Writer, preview: &PreviewTelemetry) {
         .u8(u8::from(preview.playing));
 }
 
-fn write_deck(frame: &mut Writer, deck: &DeckTelemetry) {
+fn write_deck(frame: &mut Writer, deck: &DeckTelemetry, channel: &ChannelState) {
+    let [loop_start, loop_end] = deck.looping.unwrap_or([f64::NAN; 2]);
+    let start = frame.bytes.len();
     frame
         .f64(deck.position_seconds)
         .f64(deck.duration_seconds)
         .f32(deck.meter[0])
         .f32(deck.meter[1])
         .u32(deck.generation)
-        .u8(u8::from(deck.playing));
+        .flags(&[deck.playing, deck.keylock, deck.sync, channel.phones])
+        .pad_to(start + 32)
+        .f64(deck.rate)
+        .f64(deck.tempo)
+        .f64(deck.beat.unwrap_or(f64::NAN))
+        .f64(deck.cue_seconds)
+        .f64(loop_start)
+        .f64(loop_end)
+        .level(channel.trim_db)
+        .level(channel.eq[0])
+        .level(channel.eq[1])
+        .level(channel.eq[2])
+        .level(channel.filter)
+        .level(channel.fader)
+        .level(channel.echo)
+        .level(channel.echo_beats)
+        .f32(deck.to_master)
+        .f32(deck.decoded);
+}
+
+fn write_mixer(frame: &mut Writer, master: &MasterTelemetry, mixer: &MixerState) {
+    frame
+        .f32(master.meter[0])
+        .f32(master.meter[1])
+        .f32(master.limited_db)
+        .level(master.recorded_seconds.unwrap_or(f64::NAN))
+        .level(mixer.crossfader)
+        .level(mixer.master_db)
+        .level(mixer.phones_db)
+        .level(mixer.phones_blend)
+        .flags(&[
+            mixer.curve == CrossfaderCurve::Cut,
+            mixer.phones_split,
+            mixer.quantise,
+        ]);
 }
 
 pub fn waveform(deck: DeckId, generation: u32, waveform: &Waveform) -> Vec<u8> {
@@ -196,18 +281,31 @@ mod tests {
                 DeckTelemetry {
                     generation: 3,
                     playing: true,
+                    sync: true,
                     position_seconds: 61.25,
                     duration_seconds: 300.5,
+                    rate: 1.03,
+                    tempo: 1.02,
+                    beat: Some(128.5),
+                    cue_seconds: 15.0,
+                    looping: Some([60.0, 62.0]),
                     meter: [0.75, 0.5],
+                    to_master: 0.25,
+                    decoded: 1.0,
+                    ..DeckTelemetry::default()
                 },
                 DeckTelemetry {
                     generation: 4,
-                    playing: false,
-                    position_seconds: 0.0,
                     duration_seconds: 200.0,
                     meter: [0.0, 0.25],
+                    ..DeckTelemetry::default()
                 },
             ],
+            master: MasterTelemetry {
+                meter: [0.9, 0.8],
+                limited_db: 1.5,
+                recorded_seconds: Some(12.0),
+            },
             preview: PreviewTelemetry {
                 generation: 9,
                 playing: true,
@@ -225,37 +323,66 @@ mod tests {
                 late_callbacks: 5,
                 starved_callbacks: 1,
                 stream_errors: 0,
+                unrecorded_frames: 6,
                 window_min_frames: 470,
                 window_max_frames: 490,
                 window_max_callback_ns: 51_000,
             },
         };
+        let mut mixer = MixerState::default();
+        mixer.channels[0].eq = [0.0, 0.25, 0.75];
+        mixer.channels[0].phones = true;
+        mixer.channels[1].fader = 0.5;
+        mixer.crossfader = -0.5;
 
-        let frame = telemetry(&reading);
+        let frame = telemetry(&reading, &mixer);
 
         assert_eq!(frame.len(), TELEMETRY_LENGTH);
         assert_eq!(frame[0], TELEMETRY);
-        let header: Vec<u32> = (1..14).map(|field| u32_at(&frame, field * 4)).collect();
+        let header: Vec<u32> = (1..15).map(|field| u32_at(&frame, field * 4)).collect();
         assert_eq!(
             header,
             [
-                48_000, 256, 480, 1056, 470, 490, 51_000, 1000, 2, 300, 5, 1, 0
+                48_000, 256, 480, 1056, 470, 490, 51_000, 1000, 2, 300, 5, 1, 0, 6
             ]
         );
-        assert_eq!(f64_at(&frame, 56), 61.25);
-        assert_eq!(f64_at(&frame, 64), 300.5);
-        assert_eq!(f32_at(&frame, 72), 0.75);
-        assert_eq!(f32_at(&frame, 76), 0.5);
-        assert_eq!(u32_at(&frame, 80), 3);
-        assert_eq!(frame[84], 1);
-        assert_eq!(f64_at(&frame, 96), 200.0);
-        assert_eq!(f32_at(&frame, 108), 0.25);
-        assert_eq!(u32_at(&frame, 112), 4);
-        assert_eq!(frame[116], 0);
-        assert_eq!(f64_at(&frame, 120), 12.5);
-        assert_eq!(f64_at(&frame, 128), 245.0);
-        assert_eq!(u32_at(&frame, 136), 9);
-        assert_eq!(frame[140], 1);
+        for (at, value) in [
+            (0, 61.25),
+            (8, 300.5),
+            (32, 1.03),
+            (40, 1.02),
+            (48, 128.5),
+            (56, 15.0),
+            (64, 60.0),
+            (72, 62.0),
+            (128, 200.0),
+        ] {
+            assert_eq!(f64_at(&frame, DECKS_AT + at), value, "at {at}");
+        }
+        for (at, value) in [
+            (16, 0.75),
+            (20, 0.5),
+            (84, 0.0),
+            (88, 0.25),
+            (92, 0.75),
+            (100, 1.0),
+            (112, 0.25),
+            (116, 1.0),
+            (220, 0.5),
+        ] {
+            assert_eq!(f32_at(&frame, DECKS_AT + at), value, "at {at}");
+        }
+        assert_eq!(u32_at(&frame, DECKS_AT + 24), 3);
+        assert_eq!(frame[DECKS_AT + 28], 0b1101);
+        assert_eq!(frame[DECKS_AT + DECK_LENGTH + 28], 0);
+        assert!(f64_at(&frame, DECKS_AT + DECK_LENGTH + 48).is_nan());
+        assert_eq!(f64_at(&frame, PREVIEW_AT), 12.5);
+        assert_eq!(f64_at(&frame, PREVIEW_AT + 8), 245.0);
+        assert_eq!(u32_at(&frame, PREVIEW_AT + 16), 9);
+        assert_eq!(frame[PREVIEW_AT + 20], 1);
+        let mixed: Vec<f32> = (0..5).map(|n| f32_at(&frame, MIXER_AT + 4 * n)).collect();
+        assert_eq!(mixed, [0.9, 0.8, 1.5, 12.0, -0.5]);
+        assert_eq!(frame[MIXER_AT + 32], 0b100);
     }
 
     #[test]

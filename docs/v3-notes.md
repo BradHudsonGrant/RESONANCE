@@ -16,7 +16,7 @@ What it did:
 - Identify. Discogs, MusicBrainz, Bandcamp and SoundCloud lookups with a review queue, apply and revert.
 - Tags. Writing tags and cover art for every format through lofty, and renaming files from a pattern.
 - Convert and repair. Lossless to 320 kbps MP3 with a true-peak ceiling, and a re-encode repair for damaged MP3s.
-- Intake. An inbox folder (`Unsorted`) with identify, check, convert, file into a crate, flatten and delete.
+- Intake. An inbox folder with identify, check, convert, file into a crate, flatten and delete.
 - Organise. Two classifiers (style and role in a set), a review board, move plans, apply and undo.
 - Sets and mixing. A set generator, a two-deck engine with EQ, filter, loops, hot cues, sync and beat-locked crossfades, and playlist export.
 - rekordbox. Import of beat grids and hot cues from `collection.xml`, into the database only.

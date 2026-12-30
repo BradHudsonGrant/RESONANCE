@@ -939,7 +939,7 @@ fn notes(analysis: &TrackAnalysis, edges: Option<PhraseEdges>) -> Vec<AnalysisNo
         .collect()
 }
 
-fn role_name(role: SectionRole) -> PhraseRoleName {
+pub(crate) fn role_name(role: SectionRole) -> PhraseRoleName {
     match role {
         SectionRole::Intro => PhraseRoleName::Intro,
         SectionRole::Buildup => PhraseRoleName::Buildup,

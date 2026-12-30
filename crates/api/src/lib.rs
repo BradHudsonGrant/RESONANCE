@@ -14,6 +14,7 @@ mod identity;
 mod inspector;
 mod jobs;
 mod load_gauge;
+mod mix;
 pub mod mix_frame;
 mod online;
 pub mod overviews;
@@ -39,10 +40,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use command::{
-    AppInfo, FavouriteState, IdentifyReport, KeptTrackPage, LibraryFacets, LibraryTrack, MixDeck,
-    MixDeckState, MixDevice, MixState, PreviewState, ReadyStatusName, Request, Response,
-    ScanReport, TagProvenance, TrackAudio, TrackFilterPill, TrackKey, TrackPage, TrackPlaylist,
-    TrackQuery, TrackReady,
+    AppInfo, FavouriteState, IdentifyReport, KeptTrackPage, LibraryFacets, LibraryTrack,
+    PreviewState, ReadyStatusName, Request, Response, ScanReport, TagProvenance, TrackAudio,
+    TrackFilterPill, TrackKey, TrackPage, TrackPlaylist, TrackQuery, TrackReady,
 };
 use error::ApiError;
 use identity::{run_identify_pass, to_command_report};
@@ -55,7 +55,7 @@ use resonance_core::ready::ReadyStatus;
 use resonance_core::search::{FilterPill as CoreFilterPill, TrackQuery as CoreTrackQuery};
 use resonance_core::staging::effective_tags;
 use resonance_db::{Database, TrackRow};
-use resonance_engine::{DeckId, Mix, MixStatus, PreviewStatus};
+use resonance_engine::{Mix, PreviewStatus};
 use resonance_identify::credentials::CredentialStore;
 use resonance_identify::http::{HttpClient, NetworkClient};
 use resonance_identify::pipeline::Pipeline;
@@ -106,6 +106,7 @@ pub struct Api {
     mix: Arc<Mix>,
     pub(crate) core: Arc<LibraryCore>,
     preview_meta: Mutex<Option<PreviewTrackMeta>>,
+    deck_tracks: Mutex<mix::DeckTracks>,
     credentials: Arc<dyn CredentialStore>,
     http: Arc<dyn HttpClient>,
 }
@@ -209,6 +210,7 @@ impl Api {
             mix,
             core,
             preview_meta: Mutex::new(None),
+            deck_tracks: Mutex::default(),
             credentials,
             http,
         };
@@ -475,22 +477,25 @@ impl Api {
                 .set_ignored_folders(&folders)
                 .map(Response::SetIgnoredFolders),
             Request::MixLoad { deck, path } => {
-                let status = self
-                    .mix
-                    .load(deck_id(deck), Path::new(&path))
-                    .map_err(ApiError::audio_failed)?;
-                self.jobs.set_mix_live(self.mix.any_deck_playing());
-                Ok(Response::MixLoad(mix_state(status)))
+                self.mix_load(deck, Path::new(&path)).map(Response::MixLoad)
             }
             Request::MixPlay { deck, playing } => {
-                let status = self
-                    .mix
-                    .play(deck_id(deck), playing)
-                    .map_err(ApiError::audio_failed)?;
-                self.jobs.set_mix_live(self.mix.any_deck_playing());
-                Ok(Response::MixPlay(mix_state(status)))
+                self.mix_play(deck, playing).map(Response::MixPlay)
             }
-            Request::MixStatus => Ok(Response::MixStatus(mix_state(self.mix.status()))),
+            Request::MixStatus => self.mix_status().map(Response::MixStatus),
+            Request::MixLoadTrack { deck, track_id } => self
+                .mix_load_track(deck, track_id)
+                .map(Response::MixLoadTrack),
+            Request::DeckAct { deck, action } => self.deck_act(deck, action).map(Response::DeckAct),
+            Request::MixerAct { action } => self.mixer_act(action).map(Response::MixerAct),
+            Request::SetHotCue { deck, pad, at_s } => {
+                self.set_hot_cue(deck, pad, at_s).map(Response::SetHotCue)
+            }
+            Request::ClearHotCue { deck, pad } => {
+                self.clear_hot_cue(deck, pad).map(Response::ClearHotCue)
+            }
+            Request::StartRecording => self.start_recording().map(Response::StartRecording),
+            Request::StopRecording => self.stop_recording().map(Response::StopRecording),
             Request::PreviewLoadAndPlay { track_id, start_ms } => self
                 .preview_load_and_play(track_id, start_ms)
                 .map(Response::PreviewLoadAndPlay),
@@ -995,39 +1000,6 @@ fn preview_state_from(meta: &Option<PreviewTrackMeta>, status: PreviewStatus) ->
     }
 }
 
-fn deck_id(deck: MixDeck) -> DeckId {
-    match deck {
-        MixDeck::A => DeckId::A,
-        MixDeck::B => DeckId::B,
-    }
-}
-
-fn mix_state(status: MixStatus) -> MixState {
-    MixState {
-        device: status.device.map(|device| MixDevice {
-            name: device.name,
-            sample_rate: device.sample_rate,
-            channels: device.channels,
-            requested_buffer_frames: device.requested_buffer_frames,
-            period_frames: device.period_frames,
-        }),
-        decks: status
-            .decks
-            .into_iter()
-            .map(|deck| MixDeckState {
-                deck: match deck.deck {
-                    DeckId::A => MixDeck::A,
-                    DeckId::B => MixDeck::B,
-                },
-                generation: deck.generation,
-                path: deck.path.map(|path| path.to_string_lossy().into_owned()),
-                duration_seconds: deck.duration_seconds,
-                playing: deck.playing,
-            })
-            .collect(),
-    }
-}
-
 pub(crate) fn core_pill(pill: TrackFilterPill) -> CoreFilterPill {
     match pill {
         TrackFilterPill::All => CoreFilterPill::All,
@@ -1202,6 +1174,7 @@ mod tests {
     use crate::command::{SortDirection, TrackSortField};
 
     use super::*;
+    use crate::command::MixDeck;
 
     fn api_with(files: &[ScannedFile]) -> Api {
         let mut database = Database::open_in_memory().unwrap();
@@ -1423,7 +1396,7 @@ mod tests {
                     (TagField::Title, "Zebra"),
                     (TagField::Bpm, "128"),
                     (TagField::Key, "Am"),
-                    (TagField::Label, "Virgin"),
+                    (TagField::Label, "Verdant"),
                     (TagField::Year, "2020"),
                 ],
             ),
@@ -1433,7 +1406,7 @@ mod tests {
                     (TagField::Title, "Alpha"),
                     (TagField::Bpm, "124"),
                     (TagField::Key, "11A"),
-                    (TagField::Label, "Anjunadeep"),
+                    (TagField::Label, "Amberdeep"),
                     (TagField::Year, "2023"),
                 ],
             ),
@@ -1495,7 +1468,7 @@ mod tests {
             Response::LibraryFacets(facets) => facets,
             other => panic!("expected facets, got {other:?}"),
         };
-        assert_eq!(facets.labels, vec!["Anjunadeep", "Virgin"]);
+        assert_eq!(facets.labels, vec!["Amberdeep", "Verdant"]);
         assert_eq!(facets.bpm_min, Some(124.0));
         assert_eq!(facets.bpm_max, Some(128.0));
         assert_eq!(facets.year_min, Some(2020));

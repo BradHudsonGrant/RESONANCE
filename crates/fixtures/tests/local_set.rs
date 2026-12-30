@@ -200,7 +200,7 @@ fn a_folder_whose_name_ends_in_a_space_is_read_like_any_other() {
     let library = library("trailing_space");
     let source = fs::canonicalize(&library.source).expect("the source resolves");
     write(
-        &source.join("House/Solid Kick /fifth.aiff"),
+        &source.join("House/Loud Drum /fifth.aiff"),
         &vec![8; MEGABYTE],
     );
 

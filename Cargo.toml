@@ -97,6 +97,10 @@ debug = false
 [profile.dev.package.resonance-analysis]
 opt-level = 3
 
+# The audio callback has a deadline in the dev core too.
+[profile.dev.package.resonance-engine]
+opt-level = 3
+
 [profile.release]
 debug = "line-tables-only"
 

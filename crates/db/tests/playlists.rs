@@ -33,7 +33,7 @@ fn seed_catalogue() -> Database {
             AudioFormat::Flac,
             &[
                 (TagField::Title, "Alpha Pulse"),
-                (TagField::Artist, "Bicep"),
+                (TagField::Artist, "Basalt"),
                 (TagField::Bpm, "124"),
                 (TagField::Key, "8A"),
             ],
@@ -43,7 +43,7 @@ fn seed_catalogue() -> Database {
             AudioFormat::Mp3,
             &[
                 (TagField::Title, "Bravo Dusk"),
-                (TagField::Artist, "Four Tet"),
+                (TagField::Artist, "Four Tides"),
                 (TagField::Bpm, "128"),
                 (TagField::Key, "Am"),
             ],
@@ -53,7 +53,7 @@ fn seed_catalogue() -> Database {
             AudioFormat::Flac,
             &[
                 (TagField::Title, "Charlie Mist"),
-                (TagField::Artist, "Bicep"),
+                (TagField::Artist, "Basalt"),
                 (TagField::Bpm, "132"),
                 (TagField::Key, "5A"),
             ],
@@ -63,7 +63,7 @@ fn seed_catalogue() -> Database {
             AudioFormat::Aiff,
             &[
                 (TagField::Title, "Delta Run"),
-                (TagField::Artist, "Overmono"),
+                (TagField::Artist, "Overmoor"),
                 (TagField::Bpm, "136"),
                 (TagField::Key, "8A"),
             ],
@@ -251,7 +251,7 @@ fn playlist_queries_combine_search_filters_sorts_without_temp_btree() {
     db.set_track_favourite(charlie, true)
         .expect("favourites charlie");
 
-    let col = db.create_playlist("Bicep Box", None).expect("creates");
+    let col = db.create_playlist("Basalt Box", None).expect("creates");
     db.add_tracks_to_playlist(col.id, &[delta, alpha, charlie, bravo])
         .expect("adds all four");
 
@@ -301,7 +301,7 @@ fn playlist_queries_combine_search_filters_sorts_without_temp_btree() {
 
     let search_q = TrackQuery {
         playlist_id: Some(col.id),
-        text: Some("bicep".to_owned()),
+        text: Some("basalt".to_owned()),
         filters: ["bpm 120-135", "format flac"]
             .map(|text| resonance_core::filter::parse_command(text).expect("filter reads"))
             .to_vec(),
@@ -398,7 +398,7 @@ fn exclusion_source_removal_and_external_file_moves_keep_playlists_consistent() 
         AudioFormat::Flac,
         &[
             (TagField::Title, "Alpha Pulse"),
-            (TagField::Artist, "Bicep"),
+            (TagField::Artist, "Basalt"),
             (TagField::Bpm, "124"),
             (TagField::Key, "8A"),
         ],
@@ -413,7 +413,7 @@ fn exclusion_source_removal_and_external_file_moves_keep_playlists_consistent() 
         AudioFormat::Mp3,
         &[
             (TagField::Title, "Bravo Dusk"),
-            (TagField::Artist, "Four Tet"),
+            (TagField::Artist, "Four Tides"),
             (TagField::Bpm, "128"),
             (TagField::Key, "Am"),
         ],

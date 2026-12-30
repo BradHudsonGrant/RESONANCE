@@ -110,7 +110,7 @@ fn sample_telemetry(api: &Api, readings: &watch::Sender<Option<TelemetryFrame>>)
             && let Some(telemetry) = api.mix().telemetry()
         {
             readings.send_replace(Some(TelemetryFrame {
-                bytes: mix_frame::telemetry(&telemetry).into(),
+                bytes: mix_frame::telemetry(&telemetry, &api.mix().mixer_state()).into(),
                 generations: telemetry.decks.map(|deck| deck.generation),
             }));
         }

@@ -623,11 +623,11 @@ mod tests {
             stem(
                 "{artist} - {title}",
                 &[
-                    (TagField::Artist, "AC/DC"),
+                    (TagField::Artist, "AB/CD"),
                     (TagField::Title, "What? \"Now\": <Live> *|\\\u{7}")
                 ]
             ),
-            "AC-DC - What 'Now'- Live"
+            "AB-CD - What 'Now'- Live"
         );
     }
 

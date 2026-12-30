@@ -476,7 +476,7 @@ mod tests {
         let album = json!({
             "id": 2001,
             "title": "Night Drive EP",
-            "label": "Defected",
+            "label": "Daybreak",
             "release_date": "2021-05-01",
             "record_type": "ep",
             "genres": { "data": [{ "name": "House" }] }
@@ -484,7 +484,7 @@ mod tests {
         let c = build_candidate(&track, Some(&album)).unwrap();
         assert_eq!(c.artwork_url, None);
         assert_eq!(c.artwork_provider, None);
-        assert_eq!(c.label.as_deref(), Some("Defected"));
+        assert_eq!(c.label.as_deref(), Some("Daybreak"));
         assert_eq!(c.genre.as_deref(), Some("House"));
         assert_eq!(c.release_kind, ReleaseKind::SingleOrEp);
         assert_eq!(c.isrc.as_deref(), Some("GBXYZ2100001"));

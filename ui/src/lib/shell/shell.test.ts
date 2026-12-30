@@ -609,8 +609,8 @@ describe('CommandBar', () => {
 
     const input = screen.getByRole('combobox', { name: 'Commands' });
     await fireEvent.focus(input);
-    await fireEvent.input(input, { target: { value: 'daft punk' } });
-    expect(onsearch).toHaveBeenLastCalledWith('daft punk');
+    await fireEvent.input(input, { target: { value: 'dusk pilot' } });
+    expect(onsearch).toHaveBeenLastCalledWith('dusk pilot');
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
   });
 
@@ -656,10 +656,10 @@ describe('CommandBar', () => {
     const input = screen.getByRole<HTMLInputElement>('combobox', { name: 'Commands' });
     expect(screen.queryByRole('button', { name: 'Search everywhere' })).toBeNull();
 
-    await fireEvent.input(input, { target: { value: 'daft punk' } });
+    await fireEvent.input(input, { target: { value: 'dusk pilot' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Search everywhere' }));
     expect(onsearcheverywhere).toHaveBeenCalledOnce();
-    expect(input.value).toBe('daft punk');
+    expect(input.value).toBe('dusk pilot');
     expect(document.activeElement).toBe(input);
   });
 
@@ -676,7 +676,7 @@ describe('CommandBar', () => {
     await fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(onresults).not.toHaveBeenCalled();
 
-    await fireEvent.input(input, { target: { value: 'daft punk' } });
+    await fireEvent.input(input, { target: { value: 'dusk pilot' } });
     await fireEvent.keyDown(input, { key: 'ArrowDown' });
     await fireEvent.keyDown(input, { key: 'Enter' });
     expect(onresults).toHaveBeenCalledTimes(2);

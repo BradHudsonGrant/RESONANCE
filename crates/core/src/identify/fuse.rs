@@ -756,8 +756,8 @@ mod tests {
             provider: "discogs".to_owned(),
             artist: Some("Some Artist".to_owned()),
             title: Some("Night Drive".to_owned()),
-            label: Some("Defected".to_owned()),
-            catno: Some("DFTD001".to_owned()),
+            label: Some("Daybreak".to_owned()),
+            catno: Some("DYBK001".to_owned()),
             genre: Some("Electronic".to_owned()),
             subgenre: Some("House".to_owned()),
             year: Some(2020),
@@ -780,8 +780,8 @@ mod tests {
         let ranked = fuse_and_rank(&known, Some(412_000), vec![deezer, discogs, mb]);
         assert_eq!(ranked.len(), 1);
         let best = &ranked[0].candidate;
-        assert_eq!(best.label.as_deref(), Some("Defected"));
-        assert_eq!(best.catno.as_deref(), Some("DFTD001"));
+        assert_eq!(best.label.as_deref(), Some("Daybreak"));
+        assert_eq!(best.catno.as_deref(), Some("DYBK001"));
         assert_eq!(best.genre.as_deref(), Some("Electronic"));
         assert_eq!(best.subgenre.as_deref(), Some("House"));
         assert_eq!(best.year, Some(2019));
@@ -881,15 +881,15 @@ mod tests {
             artist: Some("Some Artist".to_owned()),
             title: Some("Night Drive".to_owned()),
             album: Some("Club Anthems 2024".to_owned()),
-            label: Some("Defected".to_owned()),
-            catno: Some("DFTD100".to_owned()),
+            label: Some("Daybreak".to_owned()),
+            catno: Some("DYBK100".to_owned()),
             release_kind: ReleaseKind::Compilation,
             ..Candidate::default()
         };
         let ranked = fuse_and_rank(&known, Some(360_000), vec![deezer, discogs]);
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].candidate.album.as_deref(), Some("Night Drive EP"));
-        assert_eq!(ranked[0].candidate.label.as_deref(), Some("Defected"));
+        assert_eq!(ranked[0].candidate.label.as_deref(), Some("Daybreak"));
     }
 
     #[test]

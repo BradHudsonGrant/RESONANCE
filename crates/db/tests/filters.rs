@@ -46,9 +46,9 @@ fn library() -> Database {
                 900,
                 &[
                     (TagField::Title, "One"),
-                    (TagField::Artist, "Daft Punk"),
+                    (TagField::Artist, "Dusk Pilot"),
                     (TagField::Genre, "French House"),
-                    (TagField::Label, "Virgin"),
+                    (TagField::Label, "Verdant"),
                     (TagField::Bpm, "123"),
                     (TagField::Key, "Am"),
                     (TagField::Year, "2001"),
@@ -61,7 +61,7 @@ fn library() -> Database {
                 320,
                 &[
                     (TagField::Title, "Two"),
-                    (TagField::Artist, "Bicep"),
+                    (TagField::Artist, "Basalt"),
                     (TagField::Genre, "Techno"),
                     (TagField::Bpm, "128"),
                     (TagField::Year, "2020"),
@@ -74,8 +74,8 @@ fn library() -> Database {
                 192,
                 &[
                     (TagField::Title, "Three"),
-                    (TagField::Artist, "Tiësto"),
-                    (TagField::Label, "Anjunadeep"),
+                    (TagField::Artist, "Tiëlla"),
+                    (TagField::Label, "Amberdeep"),
                     (TagField::Bpm, "138"),
                 ],
             ),
@@ -92,7 +92,7 @@ fn library() -> Database {
                 &[
                     (TagField::Title, "Five"),
                     (TagField::Genre, "techno"),
-                    (TagField::Label, "Virgin"),
+                    (TagField::Label, "Verdant"),
                 ],
             ),
         ],
@@ -144,7 +144,7 @@ fn text_conditions_match_ignoring_case_and_keep_untagged_tracks_on_is_not() {
     let db = library();
     assert_eq!(shown(&db, &["genre is techno"]), ["Five", "Two"]);
     assert_eq!(shown(&db, &["genre contains house"]), ["One"]);
-    assert_eq!(shown(&db, &["artist starts with bi"]), ["Two"]);
+    assert_eq!(shown(&db, &["artist starts with bas"]), ["Two"]);
     assert_eq!(
         shown(&db, &["genre not techno"]),
         ["One", "four_untitled", "Three"]
@@ -154,7 +154,7 @@ fn text_conditions_match_ignoring_case_and_keep_untagged_tracks_on_is_not() {
         ["Five", "Two", "four_untitled"]
     );
     assert_eq!(
-        shown(&db, &["label not virgin, anjunadeep"]),
+        shown(&db, &["label not verdant, amberdeep"]),
         ["Two", "four_untitled"]
     );
     // Wildcards the user types are plain characters.
@@ -277,7 +277,7 @@ fn filters_never_read_file_tags() {
     for text in [
         "missing genre",
         "genre contains house",
-        "label is virgin",
+        "label is verdant",
         "bitrate < 320",
         "format flac",
         "track number is 9",
