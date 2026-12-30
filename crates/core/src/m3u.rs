@@ -509,7 +509,7 @@ mod tests {
         );
         assert_eq!(normalise_path("../up/d.mp3"), "../up/d.mp3");
         assert_eq!(normalise_path("C:/"), "C:/");
-        assert_eq!(normalise_path("Solid Kick /e.mp3"), "Solid Kick /e.mp3");
+        assert_eq!(normalise_path("Loud Drum /e.mp3"), "Loud Drum /e.mp3");
     }
 
     #[test]

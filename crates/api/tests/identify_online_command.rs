@@ -35,7 +35,7 @@ impl HttpClient for Providers {
             .starts_with("https://musicbrainz.org/ws/2/recording")
         {
             json!({ "recordings": [{
-                "id": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d", "score": 100,
+                "id": "00000000-0000-4000-8000-000000000001", "score": 100,
                 "title": "Night Drive", "length": 1_500,
                 "artist-credit": [{ "name": "Some Artist" }],
                 "releases": [{ "id": "c0a1b2c3-0000-4000-8000-000000000001",
@@ -1027,7 +1027,7 @@ fn only_selected_online_lookup_pre_fingerprints_reidentifies_scoped_prep_queue_a
                 && request.params.iter().any(|(_, v)| v.contains("Night"))
             {
                 json!({ "recordings": [{
-                    "id": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d", "score": 100,
+                    "id": "00000000-0000-4000-8000-000000000001", "score": 100,
                     "title": "Night Drive", "length": 2_000,
                     "artist-credit": [{ "name": "Some Artist" }],
                     "releases": [{

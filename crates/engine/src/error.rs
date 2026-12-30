@@ -10,6 +10,15 @@ pub enum EngineError {
         path: PathBuf,
         reason: String,
     },
+    /// Longer than a deck holds in memory.
+    TooLong {
+        path: PathBuf,
+        minutes: usize,
+    },
+    Recording {
+        path: PathBuf,
+        source: io::Error,
+    },
     Thread(io::Error),
     /// The output thread ended before it said whether the device opened.
     OutputGone,
@@ -24,6 +33,14 @@ impl fmt::Display for EngineError {
             Self::Device(source) => write!(f, "The audio device refused the stream: {source}"),
             Self::Unreadable { path, reason } => {
                 write!(f, "{} could not be played: {reason}", path.display())
+            }
+            Self::TooLong { path, minutes } => write!(
+                f,
+                "{} is over {minutes} minutes long, which is more than a deck holds",
+                path.display()
+            ),
+            Self::Recording { path, source } => {
+                write!(f, "{} could not be recorded to: {source}", path.display())
             }
             Self::Thread(source) => write!(f, "An audio thread could not start: {source}"),
             Self::OutputGone => f.write_str("The audio output stopped while it was opening"),

@@ -713,8 +713,8 @@ fn named_remix_tokens_match(a: &[String], ja: bool, b: &[String], jb: bool) -> b
         return true;
     }
 
-    // Anchored prefix containment (e.g. `DJ Koze Remix` == `DJ Koze Pink Moon Remix`) when
-    // neither side introduces a collaborator joiner (`Bicep & Hammer` != `Bicep`).
+    // Anchored prefix containment (e.g. `DJ Kite Remix` == `DJ Kite Pale Moon Remix`) when
+    // neither side introduces a collaborator joiner (`Basalt & Hammer` != `Basalt`).
     if ja || jb || a_core.len() == b_core.len() {
         return false;
     }
@@ -890,7 +890,7 @@ fn catno_match(ours: Option<&str>, theirs: Option<&str>) -> CatnoMatch {
 }
 
 fn catno_stem(key: &str) -> &str {
-    // Strips trailing digital format letters/numbers such as `DFTD412D2` -> `DFTD412`.
+    // Strips trailing digital format letters/numbers such as `DYBK412D2` -> `DYBK412`.
     let trimmed = key.trim_end_matches(['D', 'V', '1', '2']);
     if trimmed.len() >= 4 && trimmed.chars().any(|c| c.is_ascii_digit()) {
         trimmed
@@ -1044,11 +1044,11 @@ mod tests {
     #[test]
     fn named_remix_rejects_different_djs_qualifiers_and_extra_collaborators() {
         let mut ours = known();
-        ours.mix = Some("Carl Cox Remix".to_owned());
+        ours.mix = Some("Carl Coll Remix".to_owned());
         let craig = score(
             &ours,
             Some(360_000),
-            candidate("Night Drive (Carl Craig Remix)", 360_000),
+            candidate("Night Drive (Carl Crane Remix)", 360_000),
         );
         assert!(craig.confidence <= DIFFERENT_VERSION_CAP);
 
@@ -1060,21 +1060,21 @@ mod tests {
         );
         assert!(dub.confidence <= DIFFERENT_VERSION_CAP);
 
-        ours.mix = Some("Bicep Remix".to_owned());
+        ours.mix = Some("Basalt Remix".to_owned());
         let duo = score(
             &ours,
             Some(360_000),
-            candidate("Night Drive (Bicep & Hammer Remix)", 360_000),
+            candidate("Night Drive (Basalt & Hammer Remix)", 360_000),
         );
         assert!(duo.confidence <= DIFFERENT_VERSION_CAP);
 
-        ours.mix = Some("DJ Koze Remix".to_owned());
-        let koze = score(
+        ours.mix = Some("DJ Kite Remix".to_owned());
+        let kite = score(
             &ours,
             Some(360_000),
-            candidate("Night Drive (DJ Koze Pink Moon Remix)", 360_000),
+            candidate("Night Drive (DJ Kite Pale Moon Remix)", 360_000),
         );
-        assert!(koze.confidence >= crate::identify::STOP_THRESHOLD);
+        assert!(kite.confidence >= crate::identify::STOP_THRESHOLD);
     }
 
     #[test]
@@ -1213,11 +1213,11 @@ mod tests {
         ));
         assert!(!mix_family_matches(
             Some("The Remix"),
-            Some("The Blessed Madonna Remix")
+            Some("The Silver Marlow Remix")
         ));
         assert_eq!(
-            mix_search_hint(Some("The Koze Remix")).as_deref(),
-            Some("koze")
+            mix_search_hint(Some("The Kite Remix")).as_deref(),
+            Some("kite")
         );
 
         let known_plain = KnownTags {
@@ -1329,23 +1329,23 @@ mod tests {
         love_edit.mix = Some("Love Edit".to_owned());
         let love_machine_artist = Candidate {
             provider: "discogs".to_owned(),
-            artist: Some("Love Machine".to_owned()),
+            artist: Some("Lamp Machine".to_owned()),
             title: Some("Night Drive".to_owned()),
             duration_ms: Some(360_000),
             ..Candidate::default()
         };
         assert!(score(&love_edit, Some(360_000), love_machine_artist).confidence <= ZERO_TEXT_CAP);
 
-        let mut bicep_remix = known();
-        bicep_remix.mix = Some("Bicep Remix".to_owned());
-        let bicep_artist = Candidate {
+        let mut basalt_remix = known();
+        basalt_remix.mix = Some("Basalt Remix".to_owned());
+        let basalt_artist = Candidate {
             provider: "bandcamp".to_owned(),
-            artist: Some("Bicep".to_owned()),
+            artist: Some("Basalt".to_owned()),
             title: Some("Night Drive".to_owned()),
             duration_ms: Some(360_000),
             ..Candidate::default()
         };
-        assert!(score(&bicep_remix, Some(360_000), bicep_artist).confidence > 0.85);
+        assert!(score(&basalt_remix, Some(360_000), basalt_artist).confidence > 0.85);
 
         assert_eq!(
             mix_search_hint(Some("Will & Nova Edit")).as_deref(),

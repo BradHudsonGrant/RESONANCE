@@ -8,14 +8,18 @@ const EASE = 0.1;
 
 /**
  * A deck's playhead between readings from the core. The audio clock is the only clock: each
- * reading says where the deck is, and in between the playhead moves on with page time while the
- * deck plays. Small differences are eased out over a few readings so the waveform never jumps.
+ * reading says where the deck is and how fast it moves, and in between the playhead moves on
+ * with page time. Small differences are eased out over a few readings so the waveform never
+ * jumps, and a running loop is followed round.
  */
 export class DeckClock {
   #base = 0;
   #at = 0;
+  #rate = 0;
   #playing = false;
   #generation = 0;
+  #loopStart: number | null = null;
+  #loopEnd: number | null = null;
   /** The last reading's distance from where the playhead had got to, in seconds. */
   lastError = 0;
 
@@ -29,13 +33,21 @@ export class DeckClock {
         ? predicted + error * EASE
         : reading.positionSeconds;
     this.#at = now;
+    this.#rate = reading.rate;
     this.#playing = reading.playing;
     this.#generation = reading.generation;
+    this.#loopStart = reading.loopStart;
+    this.#loopEnd = reading.loopEnd;
     this.lastError = sameRun ? error : 0;
   }
 
   at(now: number): number {
-    return this.#playing ? this.#base + (now - this.#at) / 1000 : this.#base;
+    if (this.#rate === 0) return this.#base;
+    const position = this.#base + ((now - this.#at) / 1000) * this.#rate;
+    const start = this.#loopStart;
+    const end = this.#loopEnd;
+    if (start === null || end === null || this.#base >= end || position < end) return position;
+    return start + ((position - start) % (end - start));
   }
 
   get playing(): boolean {

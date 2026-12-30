@@ -513,7 +513,7 @@ fn strip_promo_prefix(text: &str) -> String {
 }
 
 /// Strips leading DJ key/BPM prefixes such as `8A - 124 - Title` or `124 BPM - Title`, leaving
-/// numeric artist names (`808 State`, `4B`, `112`) untouched.
+/// numeric artist names (`909 Harbour`, `4B`, `112`) untouched.
 fn strip_dj_prefix(text: &str) -> String {
     let mut current = text.trim();
     let mut stripped_key = false;
@@ -1521,7 +1521,7 @@ mod tests {
 
     #[test]
     fn web_addresses_go_but_names_with_dots_stay() {
-        assert_eq!(clean_text("Mr. Oizo").as_deref(), Some("Mr. Oizo"));
+        assert_eq!(clean_text("Mr. Orlo").as_deref(), Some("Mr. Orlo"));
         assert_eq!(
             clean_text("Title - www.site.example").as_deref(),
             Some("Title")
@@ -1572,12 +1572,12 @@ mod tests {
     #[test]
     fn numbers_that_are_part_of_a_name_are_kept() {
         assert_eq!(
-            parse_path("2 Unlimited - Tune.mp3").artist.as_deref(),
-            Some("2 Unlimited")
+            parse_path("2 Unlisted - Tune.mp3").artist.as_deref(),
+            Some("2 Unlisted")
         );
         assert_eq!(
-            parse_path("808 State - Tune.mp3").artist.as_deref(),
-            Some("808 State")
+            parse_path("909 Harbour - Tune.mp3").artist.as_deref(),
+            Some("909 Harbour")
         );
         assert_eq!(parse_path("Tune.mp3").title.as_deref(), Some("Tune"));
     }
@@ -1613,14 +1613,14 @@ mod tests {
     #[test]
     fn utf8_vinyl_only_stripping_and_comment_url_extraction_never_panic() {
         let known = normalise_tags(&tags(&[
-            (TagField::Title, "Café del Mar (Extended Mix) (Vinyl Only)"),
+            (TagField::Title, "Café del Sol (Extended Mix) (Vinyl Only)"),
             (
                 TagField::Comment,
                 "From https://artist.bandcamp.com/album/sunset ISRC USRC12345678",
             ),
             (TagField::CatNo, "none"),
         ]));
-        assert_eq!(known.title.as_deref(), Some("Café del Mar"));
+        assert_eq!(known.title.as_deref(), Some("Café del Sol"));
         assert_eq!(known.mix.as_deref(), Some("Extended Mix"));
         assert_eq!(known.isrc.as_deref(), Some("USRC12345678"));
         assert_eq!(known.catno, None);
@@ -1641,7 +1641,7 @@ mod tests {
         assert_eq!(normalise_label("Records"), "records");
         assert!(is_generic_distributor_label("DistroKid"));
         assert!(is_generic_distributor_label("Self-Released"));
-        assert!(!is_generic_distributor_label("Defected Records"));
+        assert!(!is_generic_distributor_label("Daybreak Records"));
 
         let bare = normalise_tags(&tags(&[(TagField::Title, "Premiere Night Drive")]));
         assert_eq!(bare.title.as_deref(), Some("Premiere Night Drive"));
@@ -1661,7 +1661,7 @@ mod tests {
 
     #[test]
     fn fold_latin_and_catno_and_dj_prefix_and_artist_split_guardrails_hold() {
-        assert_eq!(normalise_tokens("Tie\u{0308}sto"), vec!["tiesto"]);
+        assert_eq!(normalise_tokens("Tie\u{0308}lla"), vec!["tiella"]);
 
         for not_catno in [
             "SUMMER 2024",
@@ -1678,13 +1678,13 @@ mod tests {
         }
         assert_eq!(find_catno("Track [100M012]"), Some("100M012".to_owned()));
 
-        let artist_4b = parse_path("4B - Pop Dat.mp3");
+        let artist_4b = parse_path("4B - Tap That.mp3");
         assert_eq!(artist_4b.artist.as_deref(), Some("4B"));
-        assert_eq!(artist_4b.title.as_deref(), Some("Pop Dat"));
+        assert_eq!(artist_4b.title.as_deref(), Some("Tap That"));
 
-        let artist_112 = parse_path("112 - Peaches & Cream.mp3");
+        let artist_112 = parse_path("112 - Plums & Custard.mp3");
         assert_eq!(artist_112.artist.as_deref(), Some("112"));
-        assert_eq!(artist_112.title.as_deref(), Some("Peaches & Cream"));
+        assert_eq!(artist_112.title.as_deref(), Some("Plums & Custard"));
 
         let prefixed = parse_path("8A - 124 - Some Artist - Night Drive.mp3");
         assert_eq!(prefixed.artist.as_deref(), Some("Some Artist"));
@@ -1702,10 +1702,9 @@ mod tests {
         assert_eq!(split_ext.title.as_deref(), Some("Night Drive"));
         assert_eq!(split_ext.mix.as_deref(), Some("Extended Mix"));
 
-        let split_club =
-            normalise_tags(&tags(&[(TagField::Title, "Some Artist - Club Tropicana")]));
+        let split_club = normalise_tags(&tags(&[(TagField::Title, "Some Artist - Club Veranda")]));
         assert_eq!(split_club.artist.as_deref(), Some("Some Artist"));
-        assert_eq!(split_club.title.as_deref(), Some("Club Tropicana"));
+        assert_eq!(split_club.title.as_deref(), Some("Club Veranda"));
 
         let unsplit_part = normalise_tags(&tags(&[(TagField::Title, "Prelude - Part 1")]));
         assert_eq!(unsplit_part.artist, None);

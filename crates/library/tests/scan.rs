@@ -420,7 +420,7 @@ fn a_file_that_is_not_really_audio_is_listed_without_facts_and_reported_once() {
 fn a_folder_whose_name_ends_in_a_space_is_scanned_like_any_other() {
     let library = library("trailing_space");
     let music = fs::canonicalize(&library.music).expect("the music folder resolves");
-    let awkward = music.join("House/Solid Kick /seventh.wav");
+    let awkward = music.join("House/Loud Drum /seventh.wav");
     folder_for(&awkward);
     tone().write_wav(&awkward).expect("the WAV writes");
     let mut database = database();
@@ -432,7 +432,7 @@ fn a_folder_whose_name_ends_in_a_space_is_scanned_like_any_other() {
     assert!(
         tracks
             .iter()
-            .any(|track| track.file.path == "House/Solid Kick /seventh.wav")
+            .any(|track| track.file.path == "House/Loud Drum /seventh.wav")
     );
 }
 

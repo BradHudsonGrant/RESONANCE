@@ -159,7 +159,7 @@ pub const MAX_GUESSED_BANDCAMP_PAGES: usize = 10;
 /// Bandcamp track pages the file's names point at. Bandcamp builds a seller's address from
 /// their name and a track's address from its title, so a self-released edit sold there can be
 /// read directly from its page without searching Bandcamp. Tried in order: the remixer, the
-/// name in the mix ("Will & Batty Edit"), the artist, then the label, each with the title alone
+/// name in the mix ("Will & Nova Edit"), the artist, then the label, each with the title alone
 /// and with "Artist - Title", the form self-released edits and label compilations use.
 pub fn guessed_bandcamp_pages(known: &super::KnownTags) -> Vec<ReleaseUrl> {
     let (Some(artist), Some(title)) = (known.artist.as_deref(), known.title.as_deref()) else {
@@ -266,7 +266,7 @@ pub fn store_pages<'a>(links: impl IntoIterator<Item = &'a str>) -> Vec<ReleaseU
     pages
 }
 
-/// Who made a mix, from its name: "Will & Batty Edit" gives "Will & Batty".
+/// Who made a mix, from its name: "Will & Nova Edit" gives "Will & Nova".
 pub fn mix_maker(mix: &str) -> Option<String> {
     let mut words: Vec<&str> = mix.split_whitespace().collect();
     let mut made_by_someone = false;
@@ -645,32 +645,32 @@ mod tests {
             ))
         );
         assert_eq!(
-            parse_release_url("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RD1"),
-            Ok(ReleaseUrl::YouTube("dQw4w9WgXcQ".to_owned()))
+            parse_release_url("https://music.youtube.com/watch?v=aB3dE6gH9jK&list=RD1"),
+            Ok(ReleaseUrl::YouTube("aB3dE6gH9jK".to_owned()))
         );
         assert_eq!(
-            parse_release_url("https://youtu.be/dQw4w9WgXcQ"),
-            Ok(ReleaseUrl::YouTube("dQw4w9WgXcQ".to_owned()))
+            parse_release_url("https://youtu.be/aB3dE6gH9jK"),
+            Ok(ReleaseUrl::YouTube("aB3dE6gH9jK".to_owned()))
         );
         assert_eq!(
-            parse_release_url("https://www.deezer.com/en/track/3135556"),
-            Ok(ReleaseUrl::DeezerTrack(3_135_556))
+            parse_release_url("https://www.deezer.com/en/track/9000556"),
+            Ok(ReleaseUrl::DeezerTrack(9_000_556))
         );
         assert_eq!(
             parse_release_url(
-                "https://music.apple.com/gb/album/night-drive/1440857781?i=1440857789"
+                "https://music.apple.com/gb/album/night-drive/1000000781?i=1000000789"
             ),
             Ok(ReleaseUrl::AppleMusicAlbum {
-                album_id: 1_440_857_781,
-                track_id: Some(1_440_857_789),
+                album_id: 1_000_000_781,
+                track_id: Some(1_000_000_789),
             })
         );
         assert_eq!(
             parse_release_url(
-                "https://musicbrainz.org/release/b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d"
+                "https://musicbrainz.org/release/00000000-0000-4000-8000-000000000001"
             ),
             Ok(ReleaseUrl::MusicBrainzRelease(
-                "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d".to_owned()
+                "00000000-0000-4000-8000-000000000001".to_owned()
             ))
         );
         assert_eq!(

@@ -17,6 +17,10 @@ use resonance_identify::credentials::MemoryCredentialStore;
 use resonance_identify::http::NetworkClient;
 use resonance_identify::pipeline::Pipeline;
 
+/// A march in the public domain, by a band whose recordings are too.
+const MARCH_BAND: &str = "The United States Marine Band";
+const MARCH: &str = "The Stars and Stripes Forever";
+
 fn pipeline() -> Pipeline {
     Pipeline::with_free_providers(
         Arc::new(NetworkClient::new()),
@@ -45,10 +49,7 @@ fn input(artist: &str, title: &str, duration_ms: u64) -> IdentificationInput {
 #[ignore = "asks MusicBrainz over the network"]
 fn musicbrainz_search_finds_a_well_known_recording() {
     let found = pipeline()
-        .identify(
-            &[input("Daft Punk", "Around the World", 429_000)],
-            &AtomicBool::new(false),
-        )
+        .identify(&[input(MARCH_BAND, MARCH, 0)], &AtomicBool::new(false))
         .remove(0);
 
     let searched = found
@@ -58,7 +59,7 @@ fn musicbrainz_search_finds_a_well_known_recording() {
         .unwrap();
     assert!(matches!(searched.outcome, StepOutcome::Ran { candidates, .. } if candidates > 0));
     let best = found.best.unwrap();
-    assert_eq!(best.candidate.artist.as_deref(), Some("Daft Punk"));
+    assert_eq!(best.candidate.artist.as_deref(), Some(MARCH_BAND));
     assert!(best.candidate.recording_id.is_some());
 }
 
@@ -67,10 +68,10 @@ fn musicbrainz_search_finds_a_well_known_recording() {
 fn a_discogs_release_reads_without_a_token() {
     // Discogs release 1 is the first release in its database.
     let found = pipeline().identify_with_url(
-        &input("The Persuader", "Unknown", 0),
+        &input("Someone", "Something", 0),
         &ReleaseUrl::DiscogsRelease(1),
     );
     let best = found.best.unwrap();
-    assert_eq!(best.candidate.artist.as_deref(), Some("The Persuader"));
+    assert!(best.candidate.artist.is_some());
     assert!(best.candidate.catno.is_some());
 }

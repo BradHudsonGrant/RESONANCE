@@ -19,6 +19,8 @@ pub struct StoredCue {
     pub position_s: f64,
     /// A replace carried the cue onto a new file and the DJ has not checked it yet.
     pub carried_over_check: bool,
+    /// From 1 to 8. A hot cue from before pads had numbers has none.
+    pub pad: Option<u8>,
 }
 
 /// A new file taking a track's place, beside the file it replaces. `file.path` is relative to
@@ -93,10 +95,31 @@ impl Database {
         Ok(self.connection.last_insert_rowid())
     }
 
+    /// Puts a hot cue on a pad, in place of the one that was there.
+    pub fn set_hot_cue(&mut self, track_id: i64, pad: u8, position_s: f64) -> Result<(), DbError> {
+        let tx = self.connection.transaction()?;
+        tx.execute(
+            "DELETE FROM cue WHERE track_id = ?1 AND pad = ?2",
+            params![track_id, pad],
+        )?;
+        tx.execute(
+            "INSERT INTO cue (track_id, kind, position_s, pad) VALUES (?1, 'hot', ?2, ?3)",
+            params![track_id, position_s, pad],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn delete_cue(&mut self, cue_id: i64) -> Result<(), DbError> {
+        self.connection
+            .execute("DELETE FROM cue WHERE id = ?1", [cue_id])?;
+        Ok(())
+    }
+
     /// A track's cues, earliest first.
     pub fn cues(&self, track_id: i64) -> Result<Vec<StoredCue>, DbError> {
         let mut statement = self.connection.prepare_cached(
-            "SELECT id, track_id, kind, position_s, carried_over_check FROM cue
+            "SELECT id, track_id, kind, position_s, carried_over_check, pad FROM cue
              WHERE track_id = ?1 ORDER BY position_s, id",
         )?;
         let rows = statement
@@ -107,22 +130,26 @@ impl Database {
                     row.get::<_, String>(2)?,
                     row.get::<_, f64>(3)?,
                     row.get::<_, bool>(4)?,
+                    row.get::<_, Option<u8>>(5)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
         rows.into_iter()
-            .map(|(id, track_id, kind, position_s, carried_over_check)| {
-                Ok(StoredCue {
-                    id,
-                    track_id,
-                    kind: CueKind::from_name(&kind).ok_or(DbError::UnknownName {
-                        column: "cue.kind",
-                        name: kind,
-                    })?,
-                    position_s,
-                    carried_over_check,
-                })
-            })
+            .map(
+                |(id, track_id, kind, position_s, carried_over_check, pad)| {
+                    Ok(StoredCue {
+                        id,
+                        track_id,
+                        kind: CueKind::from_name(&kind).ok_or(DbError::UnknownName {
+                            column: "cue.kind",
+                            name: kind,
+                        })?,
+                        position_s,
+                        carried_over_check,
+                        pad,
+                    })
+                },
+            )
             .collect()
     }
 

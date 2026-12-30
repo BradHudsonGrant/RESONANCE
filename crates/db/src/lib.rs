@@ -90,7 +90,7 @@ pub(crate) fn placeholders(count: usize) -> String {
 
 /// Numbered and forward-only. A database is brought up to date by running the ones it has not
 /// seen, in order, and an old one is never edited.
-const MIGRATIONS: [&str; 39] = [
+const MIGRATIONS: [&str; 40] = [
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_sources.sql"),
     include_str!("../migrations/0003_identity.sql"),
@@ -130,6 +130,7 @@ const MIGRATIONS: [&str; 39] = [
     include_str!("../migrations/0037_playlists.sql"),
     include_str!("../migrations/0038_playlist_folders.sql"),
     include_str!("../migrations/0039_operation_playlists.sql"),
+    include_str!("../migrations/0040_cue_pads.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -1028,13 +1029,13 @@ mod tests {
             .expect("track 1 inserts");
         v3.execute(
             "INSERT INTO asset (track_id, source_id, path, size_bytes, modified_ns, format)
-             VALUES (1, 1, 'Trance/tiesto_cut.mp3', 100, 1000, 'mp3')",
+             VALUES (1, 1, 'Trance/tiella_cut.mp3', 100, 1000, 'mp3')",
             [],
         )
         .expect("asset 1 inserts");
         v3.execute_batch(
             "INSERT INTO file_tag (asset_id, field, value) VALUES
-                (1, 'artist', 'Tiësto'),
+                (1, 'artist', 'Tiëlla'),
                 (1, 'bpm', '127,5'),
                 (1, 'key', 'A minor'),
                 (1, 'year', '2021-05-14');",
@@ -1052,7 +1053,7 @@ mod tests {
         let found = db
             .query_tracks_page(
                 &TrackQuery {
-                    text: Some("tiesto".to_owned()),
+                    text: Some("tiella".to_owned()),
                     filters: ["bpm 127-128", "key 8A", "year 2021"]
                         .map(|text| {
                             resonance_core::filter::parse_command(text).expect("filter reads")
@@ -1065,7 +1066,7 @@ mod tests {
             )
             .expect("query runs");
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].file.title(), "tiesto_cut");
+        assert_eq!(found[0].file.title(), "tiella_cut");
 
         // Legacy tracks with 1970 modified_ns are excluded from the 30-day Recent window.
         assert_eq!(
@@ -1103,7 +1104,7 @@ mod tests {
         .expect("asset inserts");
         v4.execute(
             "INSERT INTO asset_fts (rowid, title, artist, album, genre, label, path)
-             VALUES (1, 'Ghost Check', 'Bicep', '', '', '', '01/ghost_check.flac')",
+             VALUES (1, 'Ghost Check', 'Basalt', '', '', '', '01/ghost_check.flac')",
             [],
         )
         .expect("fts row inserts");

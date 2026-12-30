@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use resonance_engine::{DeckId, Device, EngineError, EngineTelemetry, Mix, OutputMode};
+use resonance_engine::{
+    DeckId, Device, EngineError, EngineTelemetry, LoadOptions, Mix, OutputMode,
+};
 
 /// Both decks playing through the default output device, counted by the audio callback.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,7 +49,7 @@ pub fn play(
     let mix = Mix::with_output_mode(mode);
     let mut device = None;
     for (deck, track) in DeckId::ALL.into_iter().zip(tracks) {
-        device = mix.load(deck, track)?.device;
+        device = mix.load(deck, track, LoadOptions::default())?.device;
     }
     let device = device.ok_or(EngineError::OutputGone)?;
     thread::sleep(FILL);
@@ -90,7 +92,7 @@ pub fn play(
         let settled = started.elapsed() > FILL;
         for ((deck, track), status) in DeckId::ALL.into_iter().zip(tracks).zip(&telemetry.decks) {
             if settled && !status.playing {
-                mix.load(deck, track)?;
+                mix.load(deck, track, LoadOptions::default())?;
                 thread::sleep(FILL);
                 mix.play(deck, true)?;
             }

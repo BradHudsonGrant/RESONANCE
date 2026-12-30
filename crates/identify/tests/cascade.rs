@@ -31,7 +31,7 @@ use resonance_identify::provider::{IdentifyError, Lookup, MetadataProvider, Quer
 use resonance_identify::rate::RateLimit;
 use serde_json::{Value, json};
 
-const RECORDING: &str = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d";
+const RECORDING: &str = "00000000-0000-4000-8000-000000000001";
 const FINGERPRINT: &str = "AQAAT0mUaEkSRZEGAA";
 
 type Matcher = Box<dyn Fn(&HttpRequest) -> bool + Send + Sync>;
@@ -1037,7 +1037,7 @@ fn deezer_isrc_bridge_gets_musicbrainz_caa_cover_and_excludes_deezer_art() {
             json!({
                 "id": 77,
                 "title": "Night Drive EP",
-                "label": "Defected",
+                "label": "Daybreak",
                 "release_date": "2021-05-01",
                 "record_type": "ep",
                 "genres": { "data": [{ "name": "House" }] }
@@ -1056,7 +1056,7 @@ fn deezer_isrc_bridge_gets_musicbrainz_caa_cover_and_excludes_deezer_art() {
                     "status": "Official",
                     "date": "2021-05-01",
                     "cover-art-archive": { "front": true },
-                    "label-info": [{ "catalog-number": "DFTD099", "label": { "name": "Defected" } }],
+                    "label-info": [{ "catalog-number": "DYBK099", "label": { "name": "Daybreak" } }],
                     "release-group": { "primary-type": "EP" }
                 }]
             }]}),
@@ -1428,7 +1428,7 @@ fn step_6_supports_soundcloud_and_youtube_oembed() {
 
     let yt = pipeline.identify_with_url(
         &input(1, 412_000, false),
-        &ReleaseUrl::YouTube("dQw4w9WgXcQ".to_owned()),
+        &ReleaseUrl::YouTube("aB3dE6gH9jK".to_owned()),
     );
     let yt_best = yt.best.as_ref().unwrap();
     assert_eq!(yt_best.candidate.mix.as_deref(), Some("Extended Mix"));
@@ -1503,10 +1503,10 @@ fn deezer_mix_hint_fallback_prioritises_matching_remix_enrichment() {
         )
         .route_when(
             "https://api.deezer.com/search/track",
-            |req| param(req, "q") == Some("Some Artist Night Drive koze"),
+            |req| param(req, "q") == Some("Some Artist Night Drive kite"),
             json!({ "data": [{
                 "id": 12,
-                "title": "Night Drive (DJ Koze Remix)",
+                "title": "Night Drive (DJ Kite Remix)",
                 "duration": 420,
                 "artist": { "name": "Some Artist" },
                 "album": { "id": 71, "title": "Night Drive Remixes" }
@@ -1517,7 +1517,7 @@ fn deezer_mix_hint_fallback_prioritises_matching_remix_enrichment() {
             "https://api.deezer.com/track/12",
             json!({
                 "id": 12,
-                "title": "Night Drive (DJ Koze Remix)",
+                "title": "Night Drive (DJ Kite Remix)",
                 "duration": 420,
                 "isrc": "DEABC2200012",
                 "artist": { "name": "Some Artist" },
@@ -1526,18 +1526,18 @@ fn deezer_mix_hint_fallback_prioritises_matching_remix_enrichment() {
         )
         .route(
             "https://api.deezer.com/album/71",
-            json!({ "id": 71, "title": "Night Drive Remixes", "label": "Pampa", "record_type": "ep" }),
+            json!({ "id": 71, "title": "Night Drive Remixes", "label": "Palmgrove", "record_type": "ep" }),
         );
     let (_, pipeline, _) = setup(fixture, &[]);
 
     let mut track = input(1, 420_000, false);
-    track.path = "Downloads/Some Artist - Night Drive (DJ Koze Remix).mp3".to_owned();
+    track.path = "Downloads/Some Artist - Night Drive (DJ Kite Remix).mp3".to_owned();
     let found = pipeline.identify(&[track], &never()).remove(0);
 
     let best = found.best.as_ref().unwrap();
-    assert_eq!(best.candidate.label.as_deref(), Some("Pampa"));
+    assert_eq!(best.candidate.label.as_deref(), Some("Palmgrove"));
     assert_eq!(best.candidate.isrc.as_deref(), Some("DEABC2200012"));
-    assert_eq!(best.candidate.mix.as_deref(), Some("DJ Koze Remix"));
+    assert_eq!(best.candidate.mix.as_deref(), Some("DJ Kite Remix"));
 }
 
 #[test]
@@ -1561,7 +1561,7 @@ fn discogs_reaches_tier_3_for_remix_split_va_tracks_and_resists_bare_catno() {
         )
         .route_when(
             "https://api.discogs.com/database/search",
-            |req| param(req, "q").is_some_and(|q| q.contains("solomun")),
+            |req| param(req, "q").is_some_and(|q| q.contains("solenne")),
             json!({ "results": [{ "id": 202 }] }).to_string(),
         )
         .route(
@@ -1577,7 +1577,7 @@ fn discogs_reaches_tier_3_for_remix_split_va_tracks_and_resists_bare_catno() {
                 "formats": [{ "name": "Vinyl", "descriptions": ["12\"", "EP"] }],
                 "tracklist": [{
                     "position": "B1",
-                    "title": "Some Artist - Night Drive (Solomun Remix)",
+                    "title": "Some Artist - Night Drive (Solenne Remix)",
                     "duration": "6:52"
                 }]
             }),
@@ -1585,13 +1585,13 @@ fn discogs_reaches_tier_3_for_remix_split_va_tracks_and_resists_bare_catno() {
     let (_, pipeline, _) = setup(fixture, &[ProviderKey::Discogs]);
 
     let mut track = input(1, 412_000, false);
-    track.path = "Downloads/Some Artist - Night Drive (Solomun Remix).mp3".to_owned();
+    track.path = "Downloads/Some Artist - Night Drive (Solenne Remix).mp3".to_owned();
     let found = pipeline.identify(&[track], &never()).remove(0);
 
     let best = found.best.as_ref().unwrap();
     assert_eq!(best.candidate.provider, "discogs");
     assert_eq!(best.candidate.artist.as_deref(), Some("Some Artist"));
-    assert_eq!(best.candidate.mix.as_deref(), Some("Solomun Remix"));
+    assert_eq!(best.candidate.mix.as_deref(), Some("Solenne Remix"));
     assert_eq!(best.candidate.catno.as_deref(), Some("DIY099"));
     assert_eq!(
         best.candidate.subgenre.as_deref(),

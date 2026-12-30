@@ -14,25 +14,48 @@ import {
 
 /** The same reading as the Rust test in crates/api/src/mix_frame.rs, laid out by hand. */
 function telemetryFrame(): ArrayBuffer {
-  const frame = new ArrayBuffer(144);
+  const frame = new ArrayBuffer(368);
   const view = new DataView(frame);
+  const f32 = (at: number, value: number) => view.setFloat32(at, value, true);
+  const f64 = (at: number, value: number) => view.setFloat64(at, value, true);
   view.setUint8(0, TELEMETRY);
-  [48_000, 256, 480, 1056, 470, 490, 51_000, 1000, 2, 300, 5, 1, 0].forEach((value, field) =>
+  [48_000, 256, 480, 1056, 470, 490, 51_000, 1000, 2, 300, 5, 1, 0, 6].forEach((value, field) =>
     view.setUint32(4 + field * 4, value, true),
   );
-  view.setFloat64(56, 61.25, true);
-  view.setFloat64(64, 300.5, true);
-  view.setFloat32(72, 0.75, true);
-  view.setFloat32(76, 0.5, true);
-  view.setUint32(80, 3, true);
-  view.setUint8(84, 1);
-  view.setFloat64(96, 200, true);
-  view.setFloat32(108, 0.25, true);
-  view.setUint32(112, 4, true);
-  view.setFloat64(120, 42.5, true);
-  view.setFloat64(128, 180.0, true);
-  view.setUint32(136, 7, true);
-  view.setUint8(140, 1);
+  const [a, b, preview, mixer] = [64, 184, 304, 328] as const;
+  f64(a, 61.25);
+  f64(a + 8, 300.5);
+  f32(a + 16, 0.75);
+  f32(a + 20, 0.5);
+  view.setUint32(a + 24, 3, true);
+  view.setUint8(a + 28, 0b1101);
+  f64(a + 32, 1.03);
+  f64(a + 40, 1.02);
+  f64(a + 48, 128.5);
+  f64(a + 56, 15);
+  f64(a + 64, 60);
+  f64(a + 72, 62);
+  f32(a + 88, 0.25);
+  f32(a + 92, 0.75);
+  f32(a + 100, 1);
+  f32(a + 112, 0.25);
+  f32(a + 116, 1);
+  f64(b + 8, 200);
+  f32(b + 20, 0.25);
+  view.setUint32(b + 24, 4, true);
+  f64(b + 48, NaN);
+  f64(b + 64, NaN);
+  f64(b + 72, NaN);
+  f32(b + 100, 0.5);
+  f64(preview, 42.5);
+  f64(preview + 8, 180.0);
+  view.setUint32(preview + 16, 7, true);
+  view.setUint8(preview + 20, 1);
+  f32(mixer, 0.5);
+  f32(mixer + 8, 1.5);
+  f32(mixer + 12, NaN);
+  f32(mixer + 16, -0.5);
+  view.setUint8(mixer + 32, 0b100);
   return frame;
 }
 
@@ -56,25 +79,51 @@ describe('readTelemetry', () => {
       lateCallbacks: 5,
       starvedCallbacks: 1,
       streamErrors: 0,
+      unrecordedFrames: 6,
     });
-    expect(telemetry.decks).toEqual([
-      {
-        generation: 3,
-        playing: true,
-        positionSeconds: 61.25,
-        durationSeconds: 300.5,
-        meterLeft: 0.75,
-        meterRight: 0.5,
-      },
-      {
-        generation: 4,
-        playing: false,
-        positionSeconds: 0,
-        durationSeconds: 200,
-        meterLeft: 0,
-        meterRight: 0.25,
-      },
-    ]);
+    expect(telemetry.decks[0]).toMatchObject({
+      generation: 3,
+      playing: true,
+      keylock: false,
+      sync: true,
+      phones: true,
+      positionSeconds: 61.25,
+      durationSeconds: 300.5,
+      meterLeft: 0.75,
+      meterRight: 0.5,
+      rate: 1.03,
+      tempo: 1.02,
+      beat: 128.5,
+      cueSeconds: 15,
+      loopStart: 60,
+      loopEnd: 62,
+      low: 0,
+      mid: 0.25,
+      high: 0.75,
+      fader: 1,
+      toMaster: 0.25,
+      decoded: 1,
+    });
+    expect(telemetry.decks[1]).toMatchObject({
+      generation: 4,
+      playing: false,
+      durationSeconds: 200,
+      meterRight: 0.25,
+      rate: 0,
+      beat: null,
+      loopStart: null,
+      loopEnd: null,
+      fader: 0.5,
+    });
+    expect(telemetry.mixer).toMatchObject({
+      meterLeft: 0.5,
+      limitedDb: 1.5,
+      recordedSeconds: null,
+      crossfader: -0.5,
+      crossfaderCut: false,
+      phonesSplit: false,
+      quantise: true,
+    });
     expect(telemetry.preview).toEqual({
       generation: 7,
       playing: true,

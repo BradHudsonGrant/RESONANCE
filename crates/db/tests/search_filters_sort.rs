@@ -36,15 +36,15 @@ fn seed_catalogue() -> Database {
     let source = db.source("D:\\Club").expect("source adds");
     let files = [
         scanned(TrackSpec {
-            path: "01/daft.flac",
+            path: "01/dusk.flac",
             format: AudioFormat::Flac,
             duration_ms: Some(320_000),
             tags: &[
-                (TagField::Title, "One More Time"),
-                (TagField::Artist, "Daft Punk"),
-                (TagField::Album, "Discovery"),
+                (TagField::Title, "One Last Tide"),
+                (TagField::Artist, "Dusk Pilot"),
+                (TagField::Album, "Distances"),
                 (TagField::Genre, "French House"),
-                (TagField::Label, "Virgin"),
+                (TagField::Label, "Verdant"),
                 (TagField::Comment, "classic club weapon"),
                 (TagField::Bpm, "122.7"),
                 (TagField::Key, "10A"),
@@ -52,15 +52,15 @@ fn seed_catalogue() -> Database {
             ],
         }),
         scanned(TrackSpec {
-            path: "02/tiesto.mp3",
+            path: "02/tiella.mp3",
             format: AudioFormat::Mp3,
             duration_ms: Some(240_000),
             tags: &[
                 (TagField::Title, "Adagio"),
-                (TagField::Artist, "Tiësto"),
-                (TagField::Album, "Just Be"),
+                (TagField::Artist, "Tiëlla"),
+                (TagField::Album, "Just So"),
                 (TagField::Genre, "Trance"),
-                (TagField::Label, "Anjunadeep"),
+                (TagField::Label, "Amberdeep"),
                 (TagField::Bpm, "138,5"),
                 (TagField::Key, "Am"),
                 (TagField::Year, "2004-05-15"),
@@ -73,7 +73,7 @@ fn seed_catalogue() -> Database {
             tags: &[
                 (TagField::Title, "alpha groove"),
                 (TagField::Artist, ""),
-                (TagField::Label, "Anjunadeep"),
+                (TagField::Label, "Amberdeep"),
                 (TagField::Key, "2A"),
                 (TagField::Year, "2022"),
             ],
@@ -84,7 +84,7 @@ fn seed_catalogue() -> Database {
             duration_ms: Some(410_000),
             tags: &[
                 (TagField::Title, "Bravo Lift"),
-                (TagField::Artist, "Bicep"),
+                (TagField::Artist, "Basalt"),
                 (TagField::Bpm, "128"),
                 (TagField::Key, "AM"),
                 (TagField::Year, "2020"),
@@ -129,17 +129,17 @@ fn fts_prefix_diacritics_all_columns_and_punctuation_safety() {
         titles(
             &db,
             &TrackQuery {
-                text: Some("daf dis".to_owned()),
+                text: Some("dus dis".to_owned()),
                 ..TrackQuery::default()
             }
         ),
-        vec!["One More Time"]
+        vec!["One Last Tide"]
     );
     assert_eq!(
         titles(
             &db,
             &TrackQuery {
-                text: Some("tiesto".to_owned()),
+                text: Some("tiella".to_owned()),
                 ..TrackQuery::default()
             }
         ),
@@ -153,7 +153,7 @@ fn fts_prefix_diacritics_all_columns_and_punctuation_safety() {
                 ..TrackQuery::default()
             }
         ),
-        vec!["One More Time"]
+        vec!["One Last Tide"]
     );
     assert_eq!(
         titles(
@@ -252,7 +252,7 @@ fn filters_handle_bpm_key_aliases_year_label_format_favourites_and_recent() {
         titles(
             &db,
             &TrackQuery {
-                filters: filters(&["label is anjunadeep"]),
+                filters: filters(&["label is amberdeep"]),
                 ..TrackQuery::default()
             }
         ),
@@ -267,7 +267,7 @@ fn filters_handle_bpm_key_aliases_year_label_format_favourites_and_recent() {
                 ..TrackQuery::default()
             }
         ),
-        vec!["One More Time", "alpha groove"]
+        vec!["One Last Tide", "alpha groove"]
     );
 
     let all = db.tracks().expect("tracks read");
@@ -331,7 +331,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
             "Adagio",
             "alpha groove",
             "Bravo Lift",
-            "One More Time",
+            "One Last Tide",
             "untitled_demo"
         ]
     );
@@ -346,7 +346,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
         ),
         vec![
             "untitled_demo",
-            "One More Time",
+            "One Last Tide",
             "Bravo Lift",
             "alpha groove",
             "Adagio"
@@ -365,7 +365,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
         ),
         vec![
             "Bravo Lift",
-            "One More Time",
+            "One Last Tide",
             "Adagio",
             "untitled_demo",
             "alpha groove"
@@ -383,7 +383,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
         vec![
             "untitled_demo",
             "Adagio",
-            "One More Time",
+            "One Last Tide",
             "Bravo Lift",
             "alpha groove"
         ]
@@ -400,7 +400,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
             }
         ),
         vec![
-            "One More Time",
+            "One Last Tide",
             "untitled_demo",
             "Bravo Lift",
             "Adagio",
@@ -420,7 +420,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
             "Adagio",
             "Bravo Lift",
             "untitled_demo",
-            "One More Time",
+            "One Last Tide",
             "alpha groove"
         ]
     );
@@ -439,7 +439,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
             "alpha groove",
             "Adagio",
             "untitled_demo",
-            "One More Time",
+            "One Last Tide",
             "Bravo Lift"
         ]
     );
@@ -471,7 +471,7 @@ fn all_sorts_put_nulls_last_follow_camelot_and_paginate_cleanly() {
     assert_eq!([page1, page2, page3].concat(), titles(&db, &bpm_query));
 
     let facets = db.library_facets().expect("facets read");
-    assert_eq!(facets.labels, vec!["Anjunadeep", "Virgin"]);
+    assert_eq!(facets.labels, vec!["Amberdeep", "Verdant"]);
     assert_eq!(facets.bpm_min, Some(122.7));
     assert_eq!(facets.bpm_max, Some(138.5));
     assert_eq!(facets.year_min, Some(2001));
@@ -509,7 +509,7 @@ fn unfiltered_sorts_use_indices_without_temp_sort() {
     let fts_steps = db
         .explain_track_query(
             &TrackQuery {
-                text: Some("daft".to_owned()),
+                text: Some("dusk".to_owned()),
                 ..TrackQuery::default()
             },
             0,

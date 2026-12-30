@@ -500,7 +500,7 @@ mod tests {
 
     #[test]
     fn ordinary_folders_are_not_ignored() {
-        for name in ["House", "_new", "replaced", "Garage n Grime", "trash"] {
+        for name in ["House", "_new", "replaced", "Drums n Bells", "trash"] {
             assert!(!is_ignored_folder(name), "{name} should be scanned");
         }
     }

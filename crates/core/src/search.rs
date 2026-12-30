@@ -157,12 +157,12 @@ mod tests {
     #[test]
     fn fts_query_wraps_each_token_as_quoted_prefix() {
         assert_eq!(
-            build_fts_match_query("daft pun").as_deref(),
-            Some("\"daft\"* \"pun\"*")
+            build_fts_match_query("dusk pil").as_deref(),
+            Some("\"dusk\"* \"pil\"*")
         );
         assert_eq!(
-            build_fts_match_query("  Tiësto ").as_deref(),
-            Some("\"Tiësto\"*")
+            build_fts_match_query("  Tiëlla ").as_deref(),
+            Some("\"Tiëlla\"*")
         );
     }
 

@@ -165,7 +165,7 @@ mod tests {
                 "title": "Night Drive (Extended Mix)",
                 "album": "Night Drive EP",
                 "release_date": "2021-06-11",
-                "label": "Defected",
+                "label": "Daybreak",
                 "song_link": "https://lis.tn/NightDrive",
                 "apple_music": { "isrc": "GBABC2100001", "durationInMillis": 412_000u64 },
                 "deezer": { "preview": "https://cdns-preview.dzcdn.net/x.mp3" }

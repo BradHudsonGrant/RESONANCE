@@ -9,10 +9,11 @@ export const WAVEFORM = 2;
 export const OVERVIEWS = 3;
 /** Bytes in one waveform bin or overview column: peak, then the low, mid and high band levels. */
 export const BIN_BYTES = 4;
-const TELEMETRY_LENGTH = 144;
-const DECKS_AT = 56;
-const DECK_LENGTH = 32;
-const PREVIEW_AT = 120;
+const TELEMETRY_LENGTH = 368;
+const DECKS_AT = 64;
+const DECK_LENGTH = 120;
+const PREVIEW_AT = 304;
+const MIXER_AT = 328;
 const WAVEFORM_HEADER_LENGTH = 16;
 const OVERVIEWS_HEADER_LENGTH = 12;
 
@@ -26,6 +27,49 @@ export interface DeckReading {
   /** From 0 at the meter's floor to 1 at full scale. */
   meterLeft: number;
   meterRight: number;
+  keylock: boolean;
+  sync: boolean;
+  /** Sent to the headphones. */
+  phones: boolean;
+  /** Seconds of track played a second. Zero while stopped, and below it when scratched back. */
+  rate: number;
+  /** The deck's speed against the track's own tempo, playing or not. */
+  tempo: number;
+  /** Beats from the start of the grid, or null without one. */
+  beat: number | null;
+  cueSeconds: number;
+  loopStart: number | null;
+  loopEnd: number | null;
+  trimDb: number;
+  /** Knob positions from 0 for a kill through 0.5 for flat to 1. */
+  low: number;
+  mid: number;
+  high: number;
+  /** From -1 for a closed low-pass to 1 for a closed high-pass. */
+  filter: number;
+  fader: number;
+  echo: number;
+  echoBeats: number;
+  /** Gain from the fader and the crossfader to the master. */
+  toMaster: number;
+  /** How much of the track is in memory, from 0 to 1. */
+  decoded: number;
+}
+
+export interface MixerReading {
+  meterLeft: number;
+  meterRight: number;
+  /** How far the limiter has turned the master down, in dB. */
+  limitedDb: number;
+  /** Null while nothing is being recorded. */
+  recordedSeconds: number | null;
+  crossfader: number;
+  masterDb: number;
+  phonesDb: number;
+  phonesBlend: number;
+  crossfaderCut: boolean;
+  phonesSplit: boolean;
+  quantise: boolean;
 }
 
 /** Counts from the audio thread. Totals wrap at 2^32; `window` values cover one reading. */
@@ -43,6 +87,7 @@ export interface EngineReading {
   lateCallbacks: number;
   starvedCallbacks: number;
   streamErrors: number;
+  unrecordedFrames: number;
 }
 
 export interface PreviewReading {
@@ -57,6 +102,7 @@ export interface Telemetry {
   decks: [DeckReading, DeckReading];
   preview: PreviewReading;
   engine: EngineReading;
+  mixer: MixerReading;
 }
 
 export interface WaveformFrame {
@@ -75,6 +121,41 @@ function emptyDeck(): DeckReading {
     durationSeconds: 0,
     meterLeft: 0,
     meterRight: 0,
+    keylock: false,
+    sync: false,
+    phones: false,
+    rate: 0,
+    tempo: 1,
+    beat: null,
+    cueSeconds: 0,
+    loopStart: null,
+    loopEnd: null,
+    trimDb: 0,
+    low: 0.5,
+    mid: 0.5,
+    high: 0.5,
+    filter: 0,
+    fader: 1,
+    echo: 0,
+    echoBeats: 0.75,
+    toMaster: 1,
+    decoded: 0,
+  };
+}
+
+function emptyMixer(): MixerReading {
+  return {
+    meterLeft: 0,
+    meterRight: 0,
+    limitedDb: 0,
+    recordedSeconds: null,
+    crossfader: 0,
+    masterDb: 0,
+    phonesDb: 0,
+    phonesBlend: 0,
+    crossfaderCut: false,
+    phonesSplit: false,
+    quantise: true,
   };
 }
 
@@ -105,7 +186,9 @@ export function emptyTelemetry(): Telemetry {
       lateCallbacks: 0,
       starvedCallbacks: 0,
       streamErrors: 0,
+      unrecordedFrames: 0,
     },
+    mixer: emptyMixer(),
   };
 }
 
@@ -118,6 +201,10 @@ export function readTelemetry(frame: ArrayBuffer, into: Telemetry): void {
   if (frame.byteLength < TELEMETRY_LENGTH) throw new Error('A telemetry frame was cut short.');
   const view = new DataView(frame);
   const u32 = (at: number) => view.getUint32(at, true);
+  const f32 = (at: number) => view.getFloat32(at, true);
+  const f64 = (at: number) => view.getFloat64(at, true);
+  // The core writes NaN for a value it does not have.
+  const known = (value: number) => (Number.isNaN(value) ? null : value);
   const engine = into.engine;
   engine.sampleRate = u32(4);
   engine.requestedBufferFrames = u32(8);
@@ -132,21 +219,55 @@ export function readTelemetry(frame: ArrayBuffer, into: Telemetry): void {
   engine.lateCallbacks = u32(44);
   engine.starvedCallbacks = u32(48);
   engine.streamErrors = u32(52);
+  engine.unrecordedFrames = u32(56);
   for (let index = 0; index < 2; index++) {
     const at = DECKS_AT + index * DECK_LENGTH;
     const deck = into.decks[index]!;
-    deck.positionSeconds = view.getFloat64(at, true);
-    deck.durationSeconds = view.getFloat64(at + 8, true);
-    deck.meterLeft = view.getFloat32(at + 16, true);
-    deck.meterRight = view.getFloat32(at + 20, true);
-    deck.generation = view.getUint32(at + 24, true);
-    deck.playing = view.getUint8(at + 28) === 1;
+    deck.positionSeconds = f64(at);
+    deck.durationSeconds = f64(at + 8);
+    deck.meterLeft = f32(at + 16);
+    deck.meterRight = f32(at + 20);
+    deck.generation = u32(at + 24);
+    const flags = view.getUint8(at + 28);
+    deck.playing = (flags & 1) !== 0;
+    deck.keylock = (flags & 2) !== 0;
+    deck.sync = (flags & 4) !== 0;
+    deck.phones = (flags & 8) !== 0;
+    deck.rate = f64(at + 32);
+    deck.tempo = f64(at + 40);
+    deck.beat = known(f64(at + 48));
+    deck.cueSeconds = f64(at + 56);
+    deck.loopStart = known(f64(at + 64));
+    deck.loopEnd = known(f64(at + 72));
+    deck.trimDb = f32(at + 80);
+    deck.low = f32(at + 84);
+    deck.mid = f32(at + 88);
+    deck.high = f32(at + 92);
+    deck.filter = f32(at + 96);
+    deck.fader = f32(at + 100);
+    deck.echo = f32(at + 104);
+    deck.echoBeats = f32(at + 108);
+    deck.toMaster = f32(at + 112);
+    deck.decoded = f32(at + 116);
   }
   const preview = into.preview;
   preview.positionSeconds = view.getFloat64(PREVIEW_AT, true);
   preview.durationSeconds = view.getFloat64(PREVIEW_AT + 8, true);
   preview.generation = view.getUint32(PREVIEW_AT + 16, true);
   preview.playing = view.getUint8(PREVIEW_AT + 20) === 1;
+  const mixer = into.mixer;
+  mixer.meterLeft = f32(MIXER_AT);
+  mixer.meterRight = f32(MIXER_AT + 4);
+  mixer.limitedDb = f32(MIXER_AT + 8);
+  mixer.recordedSeconds = known(f32(MIXER_AT + 12));
+  mixer.crossfader = f32(MIXER_AT + 16);
+  mixer.masterDb = f32(MIXER_AT + 20);
+  mixer.phonesDb = f32(MIXER_AT + 24);
+  mixer.phonesBlend = f32(MIXER_AT + 28);
+  const shared = view.getUint8(MIXER_AT + 32);
+  mixer.crossfaderCut = (shared & 1) !== 0;
+  mixer.phonesSplit = (shared & 2) !== 0;
+  mixer.quantise = (shared & 4) !== 0;
 }
 
 export function readWaveform(frame: ArrayBuffer): WaveformFrame {
